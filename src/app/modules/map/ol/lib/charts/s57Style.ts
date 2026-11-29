@@ -196,6 +196,27 @@ export class S57Style {
     });
   }
 
+  // A complex line repeats a vector symbol along the line. Until those
+  // symbols are drawn, a dashed line in the symbol's colour and pen width
+  // shows where the boundary, track or cable runs.
+  private getComplexLineStyle(lineStyleName: string): Style | null {
+    const lineStyle = this.s57Service.getLineStyle(lineStyleName);
+    const color = lineStyle
+      ? this.s57Service.getColor(lineStyle.colorName)
+      : undefined;
+    if (!lineStyle || !color) {
+      console.debug('Unsupported complex linestyle:', lineStyleName);
+      return null;
+    }
+    return new Style({
+      stroke: new Stroke({
+        color: color,
+        width: lineStyle.width,
+        lineDash: [4, 4]
+      })
+    });
+  }
+
   //https://github.com/OpenCPN/OpenCPN/blob/20a781ecc507443e5aaa1d33d0cb91852feb07ee/libs/s52plib/src/s52cnsy.cpp#L2121
   private GetCSQQUALIN01(feature: FeatureLike): string[] {
     const retval: string[] = [];
@@ -1034,6 +1055,9 @@ export class S57Style {
                 break;
               case 'LS':
                 style = this.getLineStyle(instrParts[2]);
+                break;
+              case 'LC':
+                style = this.getComplexLineStyle(instrParts[2]);
                 break;
               default:
                 //debugger
