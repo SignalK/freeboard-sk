@@ -98,6 +98,18 @@ describe('S57 complex line styles (LC)', () => {
     expect(strokes(splitLine('RECTRC'))).toEqual(strokes(line('RECTRC')));
   });
 
+  // COALNE's rule is CS(QUAPOS01), which gives LC(LOWACC21) for a
+  // coastline of low positional accuracy
+  it('draws a low-accuracy coastline', () => {
+    const coastline = line('COALNE');
+    coastline.set('QUAPOS', '4');
+
+    const lineStyles = strokes(coastline);
+
+    expect(lineStyles.length).toBe(1);
+    expect(lineStyles[0].getColor()).toBe(service.getColor('CSTLN'));
+  });
+
   // NEWOBJ01 is referenced by a lookup but not defined in chartsymbols.xml
   it('draws nothing for a line style chartsymbols.xml does not define', () => {
     expect(strokes(line('NEWOBJ'))).toEqual([]);

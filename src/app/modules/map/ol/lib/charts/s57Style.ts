@@ -230,7 +230,7 @@ export class S57Style {
     }
     if (bquapos) {
       if (2 <= quapos && quapos < 10) {
-        retval.push('LC(LOWACC21');
+        retval.push('LC(LOWACC21)');
       }
     } else {
       if (featureProperties['layer'] === 'COALNE') {
