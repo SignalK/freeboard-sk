@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
+  DOUBLE_PRESS_MS,
   LONG_PRESS_MS,
   MovablePanelDirective
 } from './movable-panel.directive';
@@ -353,6 +354,83 @@ describe('MovablePanelDirective', () => {
       vi.advanceTimersByTime(LONG_PRESS_MS);
       expect(move()).toBe(true);
       pointer(window, 'pointerup', { pointerType: 'touch' });
+    });
+  });
+
+  describe('back to its default place', () => {
+    function press(target: EventTarget, init: PointerInit = {}) {
+      pointer(target, 'pointerdown', { x: 50, y: 500, ...init });
+      pointer(window, 'pointerup', { x: 50, y: 500, ...init });
+    }
+
+    it('returns on a double-click off the controls, and forgets where it was', async () => {
+      savePlacement(KEY, { corner: 'top-right', x: 20, y: 30 });
+      await mount();
+      fixture.componentInstance.resting = 140;
+      fixture.detectChanges();
+      expect(panel.style.right).toBe('20px');
+
+      press(label);
+      press(label);
+
+      expect(loadPlacement(KEY)).toBeNull();
+      expect(panel.style.left).toBe('');
+      expect(panel.style.right).toBe('');
+      expect(panel.style.top).toBe('');
+      expect(panel.style.bottom).toBe('140px');
+
+      // Back under Freeboard's placement: it follows the resting offset again.
+      fixture.componentInstance.resting = 60;
+      fixture.detectChanges();
+      expect(panel.style.bottom).toBe('60px');
+    });
+
+    it('returns on a double-tap', async () => {
+      savePlacement(KEY, { corner: 'top-left', x: 110, y: 170 });
+      await mount();
+      vi.useFakeTimers();
+      press(label, { pointerType: 'touch' });
+      vi.advanceTimersByTime(100);
+      press(label, { pointerType: 'touch' });
+
+      expect(loadPlacement(KEY)).toBeNull();
+      expect(shown(panel)).toEqual({ x: 10, y: 470 });
+    });
+
+    it('stays put for two presses too far apart', async () => {
+      savePlacement(KEY, { corner: 'top-left', x: 110, y: 170 });
+      await mount();
+      vi.useFakeTimers();
+      press(label);
+      vi.advanceTimersByTime(DOUBLE_PRESS_MS + 1);
+      press(label);
+
+      expect(loadPlacement(KEY)).not.toBeNull();
+      expect(shown(panel)).toEqual({ x: 110, y: 170 });
+    });
+
+    it('stays put for a double-click on a button', async () => {
+      savePlacement(KEY, { corner: 'top-left', x: 110, y: 170 });
+      await mount();
+      press(button);
+      press(button);
+
+      expect(loadPlacement(KEY)).not.toBeNull();
+      expect(shown(panel)).toEqual({ x: 110, y: 170 });
+    });
+
+    it('stays where a drag right after a click drops it', async () => {
+      await mount();
+      press(label);
+      pointer(label, 'pointerdown', { x: 50, y: 500 });
+      pointer(window, 'pointermove', { x: 150, y: 200 });
+      pointer(window, 'pointerup', { x: 150, y: 200 });
+
+      expect(loadPlacement(KEY)).toEqual({
+        corner: 'top-left',
+        x: 110,
+        y: 170
+      });
     });
   });
 
