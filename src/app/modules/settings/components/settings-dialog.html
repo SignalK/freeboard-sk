@@ -114,6 +114,16 @@
                   </div>
                   <div class="setting-card-row-item">
                     <mat-checkbox
+                      [(ngModel)]="facade.settings.display.widgetPanel"
+                      (change)="persistModel()"
+                      label="after"
+                      matTooltip="Show the Widgets button, which opens a side panel of widget pages for readings you want now and then, such as tank levels."
+                    >
+                      Enable widget panel
+                    </mat-checkbox>
+                  </div>
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
                       [(ngModel)]="facade.settings.display.positionBar"
                       (change)="persistModel()"
                       label="after"

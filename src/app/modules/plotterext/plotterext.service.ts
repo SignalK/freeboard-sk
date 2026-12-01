@@ -84,6 +84,7 @@ import {
   WIDGET_CELL_GAP,
   WidgetCandidate,
   WidgetContribution,
+  WidgetPanelPage,
   cellHeightPx,
   parseSize,
   ScreenClass,
@@ -97,6 +98,12 @@ import {
   findOrigin,
   occupancy
 } from './widget-placement';
+import {
+  type WidgetPanel,
+  blankPage,
+  prunePages,
+  shownPages
+} from './widget-panel';
 import {
   applyDecorate,
   type DecorationOverride,
@@ -232,6 +239,33 @@ export class PlotterExtensionService {
     return this.activeWidgets().filter((p) => shownOn(p, screen));
   });
   readonly initialized = signal(false);
+
+  /** Whether the widget panel is open in the side drawer. */
+  readonly widgetPanelOpen = signal(false);
+  /** The widget panel page on screen, by its position in `panelPages()`. */
+  readonly widgetPanelPage = signal(0);
+  // Bumped when the stored panel changes (an edit here, or settings loaded),
+  // as the config itself is not a signal.
+  private readonly panelRevision = signal(0);
+  // the id the blank page at the end of the panel gets once it is stored
+  private readonly blankPageId = signal(uuid.v4());
+  /** The stored widget panel. A copy, so each change is a new value. */
+  readonly panel = computed<WidgetPanel>(() => {
+    this.panelRevision();
+    const { pages, widgets } = this.app.config.plotterExtensions.panel;
+    return { pages: [...pages], widgets: [...widgets] };
+  });
+  /** The widget panel's pages, ending with a blank one (see shownPages). */
+  readonly panelPages = computed(() =>
+    shownPages(this.panel(), blankPage(this.blankPageId()))
+  );
+  /** Panel widgets whose extension is present and compatible. */
+  readonly activePanelWidgets = computed(() => {
+    const manifests = this.manifests();
+    return this.panel().widgets.filter((p) =>
+      this.isActivePlacement(p, manifests)
+    );
+  });
 
   // Bumped on window resize so the size-derived offset computeds below — which
   // call cellHeightPx() (reads window.innerWidth) — re-evaluate after an
@@ -945,6 +979,7 @@ export class PlotterExtensionService {
   ): boolean {
     const panel = this.iframePanel(extension, panelId);
     if (!panel) return false;
+    this.widgetPanelOpen.set(false);
     const key = `${extension}/${panelId}`;
     this.openPanels.update((panels) => {
       // Keep the target plus any keepAlive panels; drop non-keepAlive panels
@@ -968,6 +1003,12 @@ export class PlotterExtensionService {
       ];
     });
     return true;
+  }
+
+  /** Open or close the widget panel, which shares the drawer with extension panels. */
+  setWidgetPanelOpen(open: boolean) {
+    if (open) this.closeVisiblePanel();
+    this.widgetPanelOpen.set(open);
   }
 
   /** Close the visible drawer panel (hide keepAlive, destroy others). */
@@ -1822,6 +1863,24 @@ export class PlotterExtensionService {
     };
   }
 
+  private followingPanel = false;
+
+  /**
+   * Follow settings loads and saves: loaded settings may hold another panel,
+   * and the panel closes when the user switches it off.
+   */
+  private followPanelOnce(): void {
+    if (this.followingPanel) return;
+    this.followingPanel = true;
+    this.panelRevision.update((n) => n + 1);
+    this.app.config$.subscribe((event) => {
+      if (event === 'ready') this.panelRevision.update((n) => n + 1);
+      if (!this.app.config.display.widgetPanel) {
+        this.widgetPanelOpen.set(false);
+      }
+    });
+  }
+
   private followingDisplay = false;
 
   /**
@@ -2238,6 +2297,7 @@ export class PlotterExtensionService {
     this.initialized.set(true);
     this.attachEmbeddingHostOnce();
     this.followDisplayOnce();
+    this.followPanelOnce();
   }
 
   // ---------- discovery ----------
@@ -2339,6 +2399,16 @@ export class PlotterExtensionService {
     pressedCell: { col: number; row: number }
   ): WidgetCandidate[] {
     const result: WidgetCandidate[] = [];
+    for (const choice of this.widgetChoices()) {
+      const origin = this.findOrigin(anchor, choice.widget, pressedCell);
+      if (origin) result.push({ ...choice, origin });
+    }
+    return result;
+  }
+
+  /** Every widget this host can place, across compatible extensions. */
+  widgetChoices(): Array<Omit<WidgetCandidate, 'origin'>> {
+    const result: Array<Omit<WidgetCandidate, 'origin'>> = [];
     for (const [extension, manifest] of Object.entries(this.manifests())) {
       if (!this.isCompatible(manifest)) continue;
       for (const widget of manifest.widgets ?? []) {
@@ -2349,15 +2419,7 @@ export class PlotterExtensionService {
         ) {
           continue;
         }
-        const origin = this.findOrigin(anchor, widget, pressedCell);
-        if (origin) {
-          result.push({
-            extension,
-            extensionName: manifest.name,
-            widget,
-            origin
-          });
-        }
+        result.push({ extension, extensionName: manifest.name, widget });
       }
     }
     return result;
@@ -2417,7 +2479,11 @@ export class PlotterExtensionService {
       await import('./add-widget-dialog.component');
     this.dialog
       .open(PlotterAddWidgetDialog, {
-        data: { areaLabel: MAP_AREAS[anchor].label, candidates },
+        data: {
+          areaLabel: MAP_AREAS[anchor].label,
+          candidates,
+          screenClass: true
+        },
         width: '340px'
       })
       .afterClosed()
@@ -2483,7 +2549,113 @@ export class PlotterExtensionService {
       this.clearInstanceState(removed.extension, instanceId);
       this.app.saveConfig();
       this.refreshActiveWidgets();
+      return;
     }
+    const onPanel = this.app.config.plotterExtensions.panel.widgets.find(
+      (w) => w.instanceId === instanceId
+    );
+    if (onPanel) {
+      this.savePanel((panel) => {
+        panel.widgets = panel.widgets.filter((w) => w !== onPanel);
+      });
+      this.clearInstanceState(onPanel.extension, instanceId);
+    }
+  }
+
+  // ---------- the widget panel ----------
+
+  /** Whether a placed widget is on the widget panel rather than the map. */
+  isPanelWidget(instanceId: string): boolean {
+    return this.app.config.plotterExtensions.panel.widgets.some(
+      (w) => w.instanceId === instanceId
+    );
+  }
+
+  /**
+   * Change the stored panel and save it. Pages left empty are dropped
+   * (see prunePages), and the blank page gets a new id once it is stored.
+   */
+  private savePanel(change: (panel: WidgetPanel) => void) {
+    const panel = this.app.config.plotterExtensions.panel;
+    change(panel);
+    prunePages(panel);
+    if (panel.pages.some((p) => p.id === untracked(this.blankPageId))) {
+      this.blankPageId.set(uuid.v4());
+    }
+    try {
+      this.app.saveConfig();
+    } finally {
+      // the change is in the config even when saving it failed (storage full)
+      this.panelRevision.update((n) => n + 1);
+    }
+  }
+
+  /** Place a widget on a panel page, storing the page if it is the blank one. */
+  placePanelWidget(
+    extension: string,
+    widget: WidgetContribution,
+    page: WidgetPanelPage,
+    origin: Cell
+  ): PlacedWidget {
+    const placed: PlacedWidget = {
+      instanceId: uuid.v4(),
+      extension,
+      widget: widget.id,
+      anchor: page.id,
+      col: origin.col,
+      row: origin.row
+    };
+    this.savePanel((panel) => {
+      if (!panel.pages.some((p) => p.id === page.id)) {
+        panel.pages.push({ ...page });
+      }
+      panel.widgets.push(placed);
+    });
+    return placed;
+  }
+
+  /** Set a panel page's title and columns, storing it if it is the blank one. */
+  setPanelPage(page: WidgetPanelPage) {
+    this.savePanel((panel) => {
+      const i = panel.pages.findIndex((p) => p.id === page.id);
+      if (i === -1) {
+        panel.pages.push({ ...page });
+      } else {
+        panel.pages[i] = { ...page };
+      }
+    });
+  }
+
+  /**
+   * Open the Add Widget picker for a cell of a panel page; on a choice, place
+   * the widget and open its configuration panel if it has one.
+   */
+  async openPanelWidgetPicker(
+    page: WidgetPanelPage,
+    areaLabel: string,
+    candidates: WidgetCandidate[]
+  ) {
+    if (!candidates.length) return;
+    const { PlotterAddWidgetDialog } =
+      await import('./add-widget-dialog.component');
+    this.dialog
+      .open(PlotterAddWidgetDialog, {
+        data: { areaLabel, candidates, screenClass: false },
+        width: '340px'
+      })
+      .afterClosed()
+      .subscribe((choice) => {
+        if (!choice) return;
+        const placed = this.placePanelWidget(
+          choice.extension,
+          choice.widget,
+          page,
+          choice.origin
+        );
+        if (this.widgetHasConfigPanel(placed)) {
+          this.openConfigPanel(placed);
+        }
+      });
   }
 
   // ---------- moving a placed widget ----------
@@ -2591,20 +2763,28 @@ export class PlotterExtensionService {
     }
   }
 
+  /** Whether a placement's extension is present and offers its widget. */
+  private isActivePlacement(
+    p: PlacedWidget,
+    manifests: Record<string, PlotterExtensionManifest>
+  ): boolean {
+    const manifest = manifests[p.extension];
+    return (
+      !!manifest &&
+      this.isCompatible(manifest) &&
+      !!manifest.widgets?.some(
+        (w) =>
+          w.id === p.widget &&
+          (w.apiVersion === undefined || w.apiVersion === HOST_API_VERSION)
+      )
+    );
+  }
+
   private refreshActiveWidgets() {
     const manifests = this.manifests();
-    const active = this.placements().filter((p) => {
-      const manifest = manifests[p.extension];
-      return (
-        manifest &&
-        this.isCompatible(manifest) &&
-        manifest.widgets?.some(
-          (w) =>
-            w.id === p.widget &&
-            (w.apiVersion === undefined || w.apiVersion === HOST_API_VERSION)
-        )
-      );
-    });
+    const active = this.placements().filter((p) =>
+      this.isActivePlacement(p, manifests)
+    );
     this.activeWidgets.set(active);
     this.endMoveOfHiddenWidget();
   }
@@ -2978,7 +3158,8 @@ export class PlotterExtensionService {
           panel,
           title: widget?.title ?? placed.widget,
           targetInstance: placed.instanceId,
-          targetWidget: placed.widget
+          targetWidget: placed.widget,
+          onMap: !this.isPanelWidget(placed.instanceId)
         },
         width: '440px',
         maxHeight: '85vh'
@@ -3137,6 +3318,9 @@ export class PlotterExtensionService {
     if (this.app.configReady) {
       const placed = new Set([
         ...this.app.config.plotterExtensions.widgets.map((w) => w.instanceId),
+        ...this.app.config.plotterExtensions.panel.widgets.map(
+          (w) => w.instanceId
+        ),
         ...this.retainedInstances()
       ]);
       for (const [extension, ext] of Object.entries(store)) {

@@ -24,7 +24,13 @@ import type { PlotterExtensionWidget } from '../../types';
 // embedding-host kind is covered by plotterext.embedding-host.spec.ts.
 describe('PlotterExtensionService iframe contexts', () => {
   let service: PlotterExtensionService;
-  let config: { plotterExtensions: { widgets: []; state?: object } };
+  let config: {
+    plotterExtensions: {
+      widgets: [];
+      panel: { pages: []; widgets: [] };
+      state?: object;
+    };
+  };
   let saveConfig: ReturnType<typeof vi.fn>;
   const detachers: Array<() => void> = [];
   const clients: ExtensionClient[] = [];
@@ -32,7 +38,9 @@ describe('PlotterExtensionService iframe contexts', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    config = { plotterExtensions: { widgets: [] } };
+    config = {
+      plotterExtensions: { widgets: [], panel: { pages: [], widgets: [] } }
+    };
     saveConfig = vi.fn();
     TestBed.configureTestingModule({
       providers: [
@@ -367,6 +375,29 @@ describe('PlotterExtensionService iframe contexts', () => {
       await client.state.set({ v: 1 }, { storage: 'device' });
       expect(deviceStored()).toEqual({
         'ext-a': { instances: { 'inst-1': { v: 1 } }, extension: { keep: 1 } }
+      });
+    });
+
+    it('keeps device state of widgets on the widget panel', async () => {
+      place('inst-1');
+      (config.plotterExtensions.panel.widgets as unknown[]).push({
+        instanceId: 'on-panel',
+        extension: 'ext-a',
+        widget: 'gauge',
+        anchor: 'page-1',
+        col: 0,
+        row: 0
+      });
+      localStorage.setItem(
+        DEVICE_KEY,
+        JSON.stringify({
+          'ext-a': { instances: { 'on-panel': { v: 6 }, gone: { v: 9 } } }
+        })
+      );
+      const client = await connect(attachGauge);
+      await client.state.set({ v: 1 }, { storage: 'device' });
+      expect(deviceStored()).toEqual({
+        'ext-a': { instances: { 'on-panel': { v: 6 }, 'inst-1': { v: 1 } } }
       });
     });
 

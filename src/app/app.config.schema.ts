@@ -55,6 +55,18 @@ const selfLine = (length: number, color: string, weight: number) =>
  * The app settings and the default of each. `cleanConfig()` fills a setting
  * that is missing, or stored with the wrong type, from it.
  */
+/** A placed plotter extension widget. */
+const widgetPlacement = Type.Object({
+  instanceId: Type.String(), // host-assigned GUID for this placement
+  extension: Type.String(), // extension (resource) id
+  widget: Type.String(), // manifest-local widget id
+  anchor: Type.String(), // its widget area
+  col: Type.Number(), // origin cell column
+  row: Type.Number(), // origin cell row
+  // smallest screen class it shows on; absent or unknown = every screen
+  minScreen: Type.Optional(Type.String())
+});
+
 export const AppConfigSchema = Type.Object({
   ui: Type.Object({
     mapNorthUp: bool(true),
@@ -93,6 +105,7 @@ export const AppConfigSchema = Type.Object({
     preferInfoPanel: bool(true),
     splitView: bool(false), // offer the Split view button: a second chart pane
     whatsNew: bool(true), // light the What's New button while changes are unseen
+    widgetPanel: bool(true), // offer the Widgets button: a side panel of widget pages
     positionBar: bool(true), // the bar with the pointer's Lat/Lon, zoom and bearing
     // background opacity of the panels on the chart (route bar, widgets);
     // null leaves each as it draws itself, below 1 the chart shows through
@@ -253,19 +266,22 @@ export const AppConfigSchema = Type.Object({
         Type.Object({ visible: Type.Boolean(), opacity: Type.Number() })
       )
     ),
-    widgets: Type.Array(
-      Type.Object({
-        instanceId: Type.String(), // host-assigned GUID for this placement
-        extension: Type.String(), // extension (resource) id
-        widget: Type.String(), // manifest-local widget id
-        anchor: Type.Unsafe<'tr' | 'ct' | 'cb' | 'bl' | 'br'>(Type.String()),
-        col: Type.Number(), // origin cell column (0 | 1)
-        row: Type.Number(), // origin cell row (0 | 1)
-        // smallest screen class it shows on; absent or unknown = every screen
-        minScreen: Type.Optional(Type.String())
-      }),
-      { default: [] }
-    ),
+    // widgets on the map: anchor is tr | ct | cb | bl | br
+    widgets: Type.Array(widgetPlacement, { default: [] }),
+    // The widget panel: its pages and the widgets on them (anchor = page id).
+    // Not part of named layouts, so every screen of the user shows the same
+    // panel; older releases leave this section alone.
+    panel: Type.Object({
+      pages: Type.Array(
+        Type.Object({
+          id: Type.String(),
+          title: Type.Optional(Type.String()),
+          cols: Type.Integer({ minimum: 2, maximum: 4 })
+        }),
+        { default: [] }
+      ),
+      widgets: Type.Array(widgetPlacement, { default: [] })
+    }),
     // saved by a release with named layouts (#1346): from then on these
     // widgets mirror the last screen's working copy, kept for older releases,
     // and a new screen starts on the "Default" layout instead of them

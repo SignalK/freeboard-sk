@@ -21,6 +21,8 @@ export interface PlotterAddWidgetChoice extends WidgetCandidate {
 export interface PlotterAddWidgetDialogData {
   /** The widget area the widget goes on, as the user knows it. */
   areaLabel: string;
+  /** Offer the screen sizes the widget shows on (map areas only). */
+  screenClass: boolean;
   candidates: WidgetCandidate[];
 }
 
@@ -39,10 +41,12 @@ export interface PlotterAddWidgetDialogData {
       <span>Add widget — {{ data.areaLabel }}</span>
     </div>
     <mat-dialog-content>
-      <fb-screen-class-picker
-        [value]="minScreen"
-        (changed)="minScreen = $event"
-      ></fb-screen-class-picker>
+      @if (data.screenClass) {
+        <fb-screen-class-picker
+          [value]="minScreen"
+          (changed)="minScreen = $event"
+        ></fb-screen-class-picker>
+      }
       <mat-action-list>
         @for (c of data.candidates; track c.extension + '/' + c.widget.id) {
           <button mat-list-item (click)="choose(c)">

@@ -79,6 +79,30 @@ describe('layout content in the config', () => {
       ext: { extension: { theme: 'dark' }, instances: { b: { path: 'y' } } }
     });
   });
+
+  it('leaves the widget panel and its widget settings out of a layout', () => {
+    const config = defaultConfig();
+    config.plotterExtensions.panel = {
+      pages: [{ id: 'p1', cols: 3 }],
+      widgets: [{ ...widget('p'), anchor: 'p1' }]
+    };
+    config.plotterExtensions.state = {
+      ext: { instances: { p: { tank: 'fresh' } } },
+      other: { instances: { z: { v: 1 } } }
+    };
+
+    expect(contentOf(config)).toEqual({ widgets: [], instances: {} });
+
+    applyContent(config, {
+      widgets: [widget('b')],
+      instances: { ext: { b: { path: 'y' } } }
+    });
+
+    expect(config.plotterExtensions.panel.widgets).toHaveLength(1);
+    expect(config.plotterExtensions.state).toEqual({
+      ext: { instances: { p: { tank: 'fresh' }, b: { path: 'y' } } }
+    });
+  });
 });
 
 describe('comparing layouts', () => {

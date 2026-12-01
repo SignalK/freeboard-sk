@@ -68,6 +68,17 @@ export interface WidgetArea {
   colFill: 'left' | 'right';
 }
 
+/** A page of the widget panel (`plotterExtensions.panel.pages`). */
+export interface WidgetPanelPage {
+  id: string;
+  title?: string;
+  cols: number;
+}
+
+/** Column counts a widget panel page offers, and the one a new page has. */
+export const PANEL_COLUMN_CHOICES = [2, 3, 4];
+export const PANEL_DEFAULT_COLUMNS = 3;
+
 /**
  * Widget anchor areas. The upper-left corner is deliberately not offered —
  * Freeboard's own controls live there.
@@ -316,7 +327,8 @@ export interface PlacedWidget {
   instanceId: string;
   extension: string;
   widget: string;
-  anchor: AnchorId;
+  /** Its widget area: a map anchor (AnchorId), or a widget panel page id. */
+  anchor: string;
   col: number;
   row: number;
   /** Hidden on screens smaller than this class; absent shows it everywhere. */
