@@ -142,6 +142,35 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 1, row: 0 });
   });
 
+  it('ignores a second finger moving, before and during the drag', () => {
+    const { overlay } = startDrag();
+    const other = { pointerId: 2, pointerType: 'touch' as const };
+    overlay.dragMove(
+      pointerEvent('pointermove', {
+        x: 350,
+        y: 150,
+        ...other,
+        isPrimary: false
+      })
+    );
+    expect(overlay.dragTransform()).toBeNull();
+
+    const to = { x: 150, y: 50, pointerType: 'touch' as const };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    overlay.dragMove(
+      pointerEvent('pointermove', {
+        x: 350,
+        y: 150,
+        ...other,
+        isPrimary: false
+      })
+    );
+    expect(overlay.dragTransform()).toBe('translate(100px, 0px)');
+
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 1, row: 0 });
+  });
+
   it('lets a new move start its own drag when it replaces one in hand', () => {
     const { overlay, target } = startDrag();
     overlay.dragMove(
