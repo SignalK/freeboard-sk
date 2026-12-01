@@ -1,5 +1,8 @@
 import { expect, describe, it, vi } from 'vitest';
 import { Feature } from 'ol';
+import Point from 'ol/geom/Point';
+import LineString from 'ol/geom/LineString';
+import { Style } from 'ol/style';
 import { S57Style } from './s57Style';
 import { DisplayCategory, Lookup, S57Service } from './s57.service';
 
@@ -105,5 +108,63 @@ describe('S57Style lookup cache', () => {
     service.lookupRevision++;
     style.renderOrder(a, b);
     expect(service.selectLookup).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('S57Style lights', () => {
+  const lights = {
+    name: 'LIGHTS',
+    instruction: '',
+    displayCategory: DisplayCategory.STANDARD
+  } as unknown as Lookup;
+
+  const draw = (props: Record<string, unknown>, resolution = 2): Style[] => {
+    const service = {
+      lookupRevision: 0,
+      options: { otherLayers: [] },
+      selectLookup: () => 0,
+      getLookup: () => lights,
+      getColor: (name: string) => name
+    };
+    const style = new S57Style(service as unknown as S57Service);
+    const feature = new Feature({
+      geometry: new Point([1000, 2000]),
+      ...props
+    });
+    return style.getStyle(feature, resolution) ?? [];
+  };
+
+  const lines = (styles: Style[]) =>
+    styles.filter((s) => s.getGeometry() instanceof LineString);
+
+  it('writes the description beside an all-round light', () => {
+    const styles = draw({ LITCHR: 2, SIGGRP: '(2)', COLOUR: '3', SIGPER: 6 });
+    expect(lines(styles)).toEqual([]);
+    expect(styles.map((s) => s.getText()?.getText())).toContain('Fl(2) R 6s');
+  });
+
+  it('draws the legs and the arc of a sector in screen size', () => {
+    const styles = draw(
+      { LITCHR: 2, COLOUR: '4', SIGPER: 4, SECTR1: 180, SECTR2: 270 },
+      2
+    );
+    const [leg1, leg2, outline, arc] = lines(styles);
+    expect(leg1.getStroke()?.getLineDash()).toEqual([4, 4]);
+    expect(leg2.getStroke()?.getColor()).toBe('CHBLK');
+    expect(outline.getStroke()?.getColor()).toBe('OUTLW');
+    expect(arc.getStroke()?.getColor()).toBe('LITGN');
+    // 20 mm at 0.32 mm a pixel, at 2 map units a pixel
+    const [x, y] = (arc.getGeometry() as LineString).getFirstCoordinate();
+    expect(Math.hypot(x - 1000, y - 2000)).toBeCloseTo(125);
+    // the description leaves the colour to the arc
+    expect(styles.map((s) => s.getText()?.getText())).toContain('Fl 4s');
+  });
+
+  it('draws an obscured sector as a thin dashed arc only', () => {
+    const styles = draw({ SECTR1: 0, SECTR2: 90, LITVIS: '7', COLOUR: '1' });
+    const drawn = lines(styles);
+    expect(drawn).toHaveLength(3);
+    expect(drawn[2].getStroke()?.getColor()).toBe('CHBLK');
+    expect(drawn[2].getStroke()?.getLineDash()).toEqual([4, 4]);
   });
 });

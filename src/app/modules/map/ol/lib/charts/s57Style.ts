@@ -7,6 +7,18 @@ import {
 } from './s57.service';
 import { FeatureLike } from 'ol/Feature';
 import { Style, Fill, Stroke, Icon, Text } from 'ol/style';
+import LineString from 'ol/geom/LineString';
+import Point from 'ol/geom/Point';
+import RenderFeature from 'ol/render/Feature';
+import {
+  lightDescription,
+  lightSector,
+  sectorArc,
+  sectorColourToken,
+  sectorLegs,
+  SECTOR_ARC_PX,
+  SECTOR_LEG_PX
+} from './s57Lights';
 import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 
 const DRGARE = 46; // Dredged area
@@ -1192,9 +1204,84 @@ export class S57Style {
         lup.displayCategory === DisplayCategory.MARINERS_STANDARD ||
         this.s57Service.options.otherLayers.includes(lup.name)
       ) {
-        return this.getStylesFromRules(lup, feature);
+        const styles = this.getStylesFromRules(lup, feature);
+        if (lup.name === 'LIGHTS') {
+          styles.push(...this.getLightStyles(feature, resolution));
+        }
+        return styles;
       }
     }
     return undefined;
   };
+
+  // The sector and the description of a light, which S-52 draws beside the
+  // flare that LIGHTS05 picks. Built per call: their size is in screen
+  // pixels, so their geometry follows the resolution.
+  private getLightStyles(feature: FeatureLike, resolution: number): Style[] {
+    const properties = feature.getProperties();
+    const styles: Style[] = [];
+    const sector = lightSector(properties);
+    const geometry = feature.getGeometry();
+    if (
+      sector &&
+      (geometry instanceof RenderFeature || geometry instanceof Point) &&
+      geometry.getType() === 'Point'
+    ) {
+      const flat = geometry.getFlatCoordinates();
+      const center: [number, number] = [flat[0], flat[1]];
+      const legStroke = new Stroke({
+        color: this.s57Service.getColor('CHBLK'),
+        width: 1,
+        lineDash: [4, 4]
+      });
+      for (const leg of sectorLegs(
+        center,
+        SECTOR_LEG_PX * resolution,
+        sector
+      )) {
+        styles.push(
+          new Style({ geometry: new LineString(leg), stroke: legStroke })
+        );
+      }
+      const arc = new LineString(
+        sectorArc(center, SECTOR_ARC_PX * resolution, sector)
+      );
+      if (sector.obscured) {
+        styles.push(
+          new Style({
+            geometry: arc,
+            stroke: new Stroke({
+              color: this.s57Service.getColor('CHBLK'),
+              width: 1,
+              lineDash: [4, 4]
+            })
+          })
+        );
+      } else {
+        styles.push(
+          new Style({
+            geometry: arc,
+            stroke: new Stroke({
+              color: this.s57Service.getColor('OUTLW'),
+              width: 4
+            })
+          }),
+          new Style({
+            geometry: arc,
+            stroke: new Stroke({
+              color: this.s57Service.getColor(sectorColourToken(properties)),
+              width: 2
+            })
+          })
+        );
+      }
+    }
+    const description = lightDescription(properties, sector === null);
+    if (description) {
+      const style = this.getTextStyle(['3', '3']);
+      style.getText()?.setText(description);
+      styles.push(style);
+    }
+    return styles;
+  }
 }
