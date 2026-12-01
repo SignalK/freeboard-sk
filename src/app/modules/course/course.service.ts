@@ -10,6 +10,15 @@ import { firstValueFrom } from 'rxjs';
 import { Convert } from 'src/app/lib/convert';
 import { followedPointIndex } from '../map/route-point-pick';
 
+/** When the server moves a followed route on to its next point. */
+export const AUTO_ADVANCE_MODES = [
+  'either',
+  'arrivalCircle',
+  'perpendicular',
+  'off'
+] as const;
+export type AutoAdvance = (typeof AUTO_ADVANCE_MODES)[number];
+
 // ** Signal K course operations
 @Injectable({ providedIn: 'root' })
 export class CourseService {
@@ -338,6 +347,41 @@ export class CourseService {
     const followed = this.app.data.activeRoute;
     this.processCourseApi(value);
     this.dropHiddenRoute(followed);
+  }
+
+  /**
+   * The server's route advance setting, or undefined when the server has
+   * none or cannot be read.
+   */
+  async getAutoAdvance(): Promise<AutoAdvance | undefined> {
+    try {
+      const course = (await firstValueFrom(
+        this.signalk.api.get(
+          this.app.skApiVersion,
+          'vessels/self/navigation/course'
+        )
+      )) as { autoAdvance?: unknown } | null;
+      return AUTO_ADVANCE_MODES.find((m) => m === course?.autoAdvance);
+    } catch {
+      return undefined;
+    }
+  }
+
+  async setAutoAdvance(mode: AutoAdvance): Promise<boolean> {
+    try {
+      await firstValueFrom(
+        this.signalk.api.putWithContext(
+          this.app.skApiVersion,
+          'self',
+          'navigation/course/autoAdvance',
+          { value: mode }
+        )
+      );
+      return true;
+    } catch (err) {
+      this.app.parseHttpErrorResponse(err);
+      return false;
+    }
   }
 
   /**
