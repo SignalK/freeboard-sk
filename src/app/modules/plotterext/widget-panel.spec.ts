@@ -140,9 +140,16 @@ describe('widget panel pages', () => {
 
   describe('column choices', () => {
     it('offers only the column counts every widget still fits', () => {
-      expect(columnsThatFit([2, 3, 4], [])).toEqual([2, 3, 4]);
+      expect(columnsThatFit([2, 3, 4], 3, [])).toEqual([2, 3, 4]);
       expect(
-        columnsThatFit([2, 3, 4], [{ col: 1, row: 0, size: WIDE }])
+        columnsThatFit([2, 3, 4], 3, [{ col: 1, row: 0, size: WIDE }])
+      ).toEqual([3, 4]);
+    });
+
+    it('keeps the current count for a widget of unknown size', () => {
+      // its extension is away: it may be wider than one column
+      expect(
+        columnsThatFit([2, 3, 4], 3, [{ col: 1, row: 0, size: null }])
       ).toEqual([3, 4]);
     });
   });

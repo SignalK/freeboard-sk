@@ -88,11 +88,19 @@ export function originAt(
   return findOrigin(area, size, occupancy(area, widgets), cell);
 }
 
-/** The column counts a page can change to: every widget on it must still fit. */
+/**
+ * The column counts a page of `current` columns can change to: every widget
+ * on it must still fit. A widget whose size is unknown (its extension is
+ * away) keeps the current count, so it still fits when the extension returns.
+ */
 export function columnsThatFit(
   choices: number[],
-  widgets: AreaWidget[]
+  current: number,
+  widgets: Array<Cell & { size: CellSize | null }>
 ): number[] {
-  const needed = Math.max(0, ...widgets.map((w) => w.col + w.size.cols));
+  const needed = Math.max(
+    0,
+    ...widgets.map((w) => (w.size ? w.col + w.size.cols : current))
+  );
   return choices.filter((cols) => cols >= needed);
 }
