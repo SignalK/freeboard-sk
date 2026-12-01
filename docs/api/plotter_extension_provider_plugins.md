@@ -86,8 +86,10 @@ Two consequences worth stating plainly because they surprise people:
 - **A widget never chooses where it appears.** It declares a size; the _user_
   picks the area and cells through host UI, and the host persists that. Your
   code receives a stable `instanceId` for each placement and nothing about
-  position. (The spec does not prescribe a layout to the host either — the
-  reference host happens to offer five anchor areas, each a 2×2 cell grid.)
+  position, or about which area it is in. (The spec does not prescribe a
+  layout to the host either. The reference host happens to offer five areas
+  on the chart: 4×2-cell corners and 2×2-cell centers. A host may also offer
+  areas off the chart, such as the pages of a side panel.)
 - **There is no "enable extension" step in the host.** Presence in the
   `plotterExtensions` collection — i.e. the providing plugin is installed and
   enabled — _is_ the consent signal.
@@ -328,7 +330,9 @@ required and optional capabilities and lists your contributions. A real one
   declare a `background` runtime instead.
 - **Widgets and background runtimes** are `whileEnabled` — loaded while the
   extension is available (a widget, while it is also placed). It is implied,
-  so `lifecycle` can be left out.
+  so `lifecycle` can be left out. A host may unload a placed widget while its
+  area is not shown, such as a closed side panel, and load it again later, so
+  keep settings in instance state rather than in memory.
 
 ## Inside an extension iframe
 

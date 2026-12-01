@@ -155,16 +155,26 @@ are ignored; unknown ids in `requires` make the extension incompatible.
 
 ## Widgets
 
-A widget is a small, always-visible tile overlaid on the chart — for
-glanceable state, not complex interaction (interaction belongs in panels).
+A widget is a small tile for glanceable state, not complex interaction
+(interaction belongs in panels). It is usually shown on the chart.
 
-**Layout model.** The host defines _widget areas_ at fixed anchor positions
-of the chartplotter window — typically corners and/or edge centers; the set
-is the host's choice (the reference host uses top-right, top-center,
-bottom-center, bottom-left and bottom-right, reserving top-left for its own
-controls). Each area is a grid of **2 columns × 2 rows**. A widget declares
-only its size in grid cells as `<columns>x<rows>`: `1x1`, `2x1`, `1x2`, or
-`2x2`.
+**Layout model.** The host defines _widget areas_, each a grid of cells. A
+widget declares only its size in grid cells as `<columns>x<rows>`: `1x1`,
+`2x1`, `1x2`, or `2x2`, so every area is at least **2 columns × 2 rows**. The
+set of areas, where they sit and how many cells each has are the host's
+choice:
+
+- Areas on the chart sit at fixed anchor positions of the chartplotter
+  window, typically corners and/or edge centers. The reference host uses
+  top-right, top-center, bottom-center, bottom-left and bottom-right,
+  reserving top-left for its own controls. Its corner areas are 4 × 2 cells,
+  its center areas 2 × 2.
+- A host may also offer areas off the chart, which the user opens when
+  wanted: for example the pages of a side panel, for readings that need not
+  be on screen all the time.
+
+A widget is told nothing about which area it is in, and works the same in
+any of them.
 
 **Placement is entirely the user's choice.** The user decides which area
 and cells a widget occupies; the host provides the placement UI and
@@ -198,6 +208,13 @@ shows a remove-only dialog).
 extension is available, and unloaded when the user removes it or the extension
 leaves. `whileEnabled` is the only widget lifecycle and is implied; a host
 ignores any other value.
+
+A host may also unload a placed instance while its area is not shown (a
+closed side panel, or a page of it the user is not looking at) and load it
+again when the area is shown. The instance keeps its `instanceId` and its
+stored state, so to the widget this is a reload. A widget therefore keeps
+anything that must outlast a reload in instance state (see *State storage*), not in
+memory.
 
 **Widget fields:** `id`, `title`, `type` (`iframe`), `url`, `size`,
 `configPanel?`, `lifecycle?`, `apiVersion?`.
