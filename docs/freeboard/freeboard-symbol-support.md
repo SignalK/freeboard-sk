@@ -161,7 +161,7 @@ uses it.
 
 | Target | Reason |
 |--------|--------|
-| **Specialized waypoint types** (`start-pin`, `start-boat`, `whale`, `pob`, `pseudoaton`) | Only the `waypoint` type resolves overrides; these render their built-in icon, and their picker categories show built-ins only. |
+| **Specialized waypoint types** (`start-pin`, `start-boat`, `whale`, `pob`, `pseudoaton`) | Only the `waypoint` category resolves overrides (its `type` is `waypoint`, missing, or a value Freeboard doesn't recognise — see `waypointCategory()`); these render their built-in icon, and their picker categories show built-ins only. |
 | **Region polygons** (e.g. a `hazard` area) | Rendered as an OL area fill/stroke `Style`, not a point icon. Belongs to the future `mapStyles` resource provider. |
 | **Moored AIS vessels** | Rendered as a small colored `Circle` dot (`AIS_MOORED_STYLE_IDS`), not an icon. |
 
@@ -176,10 +176,11 @@ A symbol may declare a **`gpxSym`** (GPX `<sym>`) and **`gpxType`** (GPX
   the waypoint is stored as `type: "waypoint"` with `skIcon` set to the symbol's
   canonical `namespace:id`. No match → default waypoint marker. Matching is exact
   and case-sensitive, and uses only `<sym>` (not `<type>`).
-- **Export** (`sk2gpx` → `packageWaypoint`): a `type: "waypoint"` waypoint whose
-  `skIcon` resolves to an external symbol writes that symbol's `gpxType` → `<type>`
-  and `gpxSym` → `<sym>` (each only when present). Built-in icons, `default:` pins,
-  and non-`waypoint` types export as before.
+- **Export** (`sk2gpx` → `packageWaypoint`): a waypoint in the `waypoint` category
+  (its `type` is `waypoint`, missing, or unrecognised) whose `skIcon` resolves to
+  an external symbol writes that symbol's `gpxType` → `<type>` and `gpxSym` →
+  `<sym>` (each only when present). Built-in icons, `default:` pins, and the other
+  categories export as before.
 
 ## Implementation notes (for agents)
 
@@ -207,7 +208,7 @@ Consumption rules Freeboard follows (per the symbol resource contract):
   cannot be rendered.
 
 Key render/resolution paths: `getSymbol()` (note map marker), `getWaypoint()`
-(waypoint map marker — only the `waypoint` type resolves overrides),
+(waypoint map marker — only the `waypoint` category resolves overrides),
 `resolveDisplayIcon()` (dialog/selector), and the shared `setRotation()` helper.
 
 ## Behavior without a provider
