@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   PanelPlacement,
   clampPosition,
+  clearPlacement,
   isPanelPlacement,
   loadPlacement,
   placementFromRect,
@@ -73,6 +74,12 @@ describe('movable panel storage', () => {
       x: 12,
       y: 34
     });
+  });
+
+  it('forgets a cleared placement', () => {
+    savePlacement(KEY, { corner: 'bottom-right', x: 12, y: 34 });
+    clearPlacement(KEY);
+    expect(loadPlacement(KEY)).toBeNull();
   });
 
   it('has no placement until one is saved', () => {

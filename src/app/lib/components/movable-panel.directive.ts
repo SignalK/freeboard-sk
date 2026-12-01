@@ -12,6 +12,7 @@ import {
   PanelArea,
   PanelPlacement,
   clampPosition,
+  clearPlacement,
   loadPlacement,
   placementFromRect,
   positionFromPlacement,
@@ -24,6 +25,8 @@ export const DRAG_THRESHOLD = 4;
 export const LONG_PRESS_MS = 350;
 /** Finger travel (px) that turns a pending long-press into a scroll. */
 export const TOUCH_SLOP = 8;
+/** Longest gap (ms) between two presses read as a double-click or double-tap. */
+export const DOUBLE_PRESS_MS = 400;
 
 /** Presses that start on these keep their own behaviour. */
 const CONTROLS =
@@ -50,7 +53,7 @@ interface Gesture {
 /**
  * Lets the user move an absolutely positioned panel by pressing anywhere on it
  * that isn't a control, and remembers where it was left on this device under
- * the given key.
+ * the given key. A double-click or double-tap there puts it back.
  *
  * Touch needs a long-press first, so a quick swipe still scrolls a panel whose
  * content overflows it. Until the user moves it the panel stays where its own
@@ -70,6 +73,8 @@ export class MovablePanelDirective implements OnDestroy {
 
   private placement: PanelPlacement | null = null;
   private gesture: Gesture | null = null;
+  /** When the last press that didn't move the panel was let go. */
+  private lastTap = 0;
   private resizeObserver?: ResizeObserver;
 
   constructor() {
@@ -274,12 +279,41 @@ export class MovablePanelDirective implements OnDestroy {
       return;
     }
     // A long-press lifted without moving leaves the panel to its own CSS.
-    if (g.state === 'dragging' && g.moved) {
-      this.drop(g);
+    if (g.state === 'dragging') {
+      if (g.moved) {
+        this.drop(g);
+      }
+      this.lastTap = 0;
+    } else if (e.type === 'pointerup') {
+      this.tapped();
     }
     this.endGesture();
     this.place();
   };
+
+  private tapped() {
+    const now = Date.now();
+    if (now - this.lastTap <= DOUBLE_PRESS_MS) {
+      this.lastTap = 0;
+      this.reset();
+    } else {
+      this.lastTap = now;
+    }
+  }
+
+  /**
+   * Forget where the user left the panel, so it goes back to its own CSS and
+   * its resting offset, which keep it clear of what else is on the chart.
+   */
+  private reset() {
+    if (!this.placement) {
+      return;
+    }
+    this.placement = null;
+    clearPlacement(this.fbMovablePanel());
+    const s = this.el.style;
+    s.left = s.right = s.top = s.bottom = '';
+  }
 
   /** Remember where the panel was dropped, against its nearest corner. */
   private drop(g: Gesture) {

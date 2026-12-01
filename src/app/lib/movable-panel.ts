@@ -115,3 +115,11 @@ export function savePlacement(key: string, placement: PanelPlacement) {
     // Storage full or blocked: the panel just won't be remembered.
   }
 }
+
+export function clearPlacement(key: string) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Storage blocked: nothing could have been saved.
+  }
+}
