@@ -1411,10 +1411,12 @@ export class PlotterExtensionService {
   private ws: WebSocket | null = null;
   private wsReady = false;
   private pathRefs = new Map<string, number>();
-  // The latest value of each subscribed path. The server sends the current
-  // value only when a path is first subscribed upstream, so a context that
-  // subscribes later gets it from here instead of waiting for a change.
-  private latestValues = new Map<string, SkValueEvent>();
+  // The latest value of each path subscribed on the socket, per source. The
+  // server sends a path's current values only when it is first subscribed
+  // upstream, and a path released by every context stays subscribed on a
+  // server without subscription ids. So a context that subscribes later gets
+  // them from here instead of waiting for the next change.
+  private latestValues = new Map<string, Map<string, SkValueEvent>>();
   // Paths subscribed on the current socket, each with the path as its
   // subscriptionId
   private socketPaths = new Set<string>();
@@ -3579,12 +3581,17 @@ export class PlotterExtensionService {
             { code: RPC_ERRORS.INVALID_PARAMS, reason: 'INVALID_PATHS' }
           );
         }
+        const held = new Set([...ctx.skSubs.values()].flat());
         const subscriptionId = `sk-${++ctx.skSubSeq}`;
         ctx.skSubs.set(subscriptionId, paths as string[]);
         this.acquirePaths(paths as string[]);
+        // A context already holding a path has its value; sending it again
+        // would reach its existing handlers twice.
         for (const path of paths as string[]) {
-          const latest = this.latestValues.get(path);
-          if (latest) ctx.conn.publish(`sk.${path}`, latest);
+          if (held.has(path)) continue;
+          for (const latest of this.latestValues.get(path)?.values() ?? []) {
+            ctx.conn.publish(`sk.${path}`, latest);
+          }
         }
         return { subscriptionId };
       },
@@ -3652,7 +3659,6 @@ export class PlotterExtensionService {
       const count = this.pathRefs.get(path) ?? 0;
       if (count <= 1) {
         this.pathRefs.delete(path);
-        this.latestValues.delete(path);
         gone.push(path);
       } else {
         this.pathRefs.set(path, count - 1);
@@ -3666,7 +3672,10 @@ export class PlotterExtensionService {
         context: '*',
         unsubscribe: gone.map((path) => ({ subscriptionId: path }))
       });
-      gone.forEach((path) => this.socketPaths.delete(path));
+      gone.forEach((path) => {
+        this.socketPaths.delete(path);
+        this.latestValues.delete(path);
+      });
     }
     if (this.pathRefs.size === 0) {
       this.closeSocket();
@@ -3692,6 +3701,7 @@ export class PlotterExtensionService {
     ws.onopen = () => {
       this.wsReady = true;
       this.socketPaths.clear();
+      this.latestValues.clear();
       this.canUnsubscribeById = false;
       const paths = [...this.pathRefs.keys()];
       if (paths.length) this.sendSubscribe(paths);
@@ -3721,6 +3731,7 @@ export class PlotterExtensionService {
     const ws = this.ws;
     this.ws = null;
     this.wsReady = false;
+    this.latestValues.clear();
     ws?.close();
   }
 
@@ -3772,14 +3783,18 @@ export class PlotterExtensionService {
     for (const update of delta.updates) {
       if (!Array.isArray(update.values)) continue;
       for (const pv of update.values) {
-        if (!pv?.path || !this.pathRefs.has(pv.path)) continue;
+        if (!pv?.path || !this.socketPaths.has(pv.path)) continue;
         const event: SkValueEvent = {
           path: pv.path,
           value: pv.value,
           timestamp: update.timestamp,
           $source: update.$source ?? update.source?.label
         };
-        this.latestValues.set(pv.path, event);
+        const sources = this.latestValues.get(pv.path) ?? new Map();
+        sources.set(event.$source ?? '', event);
+        this.latestValues.set(pv.path, sources);
+        // still streamed for a path no context holds (see latestValues)
+        if (!this.pathRefs.has(pv.path)) continue;
         for (const ctx of this.contexts) {
           ctx.conn.publish(`sk.${pv.path}`, event);
         }
