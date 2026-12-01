@@ -1103,3 +1103,120 @@ describe('waypoint dialog position group', () => {
     expect(saveButton(fixture).disabled).toBe(true);
   });
 });
+
+/**
+ * A whole position copied elsewhere fills both fields at once: pasted into
+ * either field, or read from the clipboard by the button where the browser
+ * allows it.
+ */
+describe('waypoint dialog pasted position', () => {
+  const pasteButton = (f: ComponentFixture<WaypointDialog>) =>
+    Array.from(el(f).querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Paste from clipboard')
+    ) as HTMLButtonElement | undefined;
+
+  function clipboardHolds(readText: () => Promise<string>) {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { readText }
+    });
+  }
+
+  async function clickPaste(f: ComponentFixture<WaypointDialog>) {
+    (pasteButton(f) as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('fills both fields from a whole position pasted into the latitude', async () => {
+    const { fixture, close } = await open([0, 0], 'DMdH');
+    const [lat, lon] = positionInputs(fixture);
+    paste(fixture, lat, `47°38.250'N 3°30.000'W`);
+    expect(lat.value).toBe(`47° 38.250'`);
+    expect(lon.value).toBe(`3° 30.000'`);
+    expect(hemispheres(fixture)).toEqual(['N', 'W']);
+    const [x, y] = save(fixture, close);
+    expect(y).toBeCloseTo(47.6375, 9);
+    expect(x).toBeCloseTo(-3.5, 9);
+  });
+
+  it('fills both fields from a whole position pasted into the longitude', async () => {
+    const { fixture, close } = await open([0, 0]);
+    const [lat, lon] = positionInputs(fixture);
+    paste(fixture, lon, '-47.6375, 3.5');
+    expect(lat.value).toBe('47.6375°');
+    expect(lon.value).toBe('3.5°');
+    expect(hemispheres(fixture)).toEqual(['S', 'E']);
+    expect(save(fixture, close)).toEqual([3.5, -47.6375]);
+  });
+
+  it('still reads a single value pasted into one field as that axis', async () => {
+    const { fixture, close } = await open([-3.5, 0], 'DMdH');
+    const [lat] = positionInputs(fixture);
+    paste(fixture, lat, '47 38.25');
+    const [x, y] = save(fixture, close);
+    expect(y).toBeCloseTo(47.6375, 9);
+    expect(x).toBe(-3.5);
+  });
+
+  it('offers no button where the browser cannot read the clipboard', async () => {
+    const { fixture } = await open([0, 0]);
+    expect(pasteButton(fixture)).toBeUndefined();
+  });
+
+  it('takes the position from the clipboard with the button', async () => {
+    clipboardHolds(() => Promise.resolve(`47°38'15"S 3°30'00"E`));
+    const { fixture, close } = await open([0, 0], 'DMdH');
+    await clickPaste(fixture);
+    const [lat, lon] = positionInputs(fixture);
+    expect(lat.value).toBe(`47° 38.250'`);
+    expect(lon.value).toBe(`3° 30.000'`);
+    expect(hemispheres(fixture)).toEqual(['S', 'E']);
+    const [x, y] = save(fixture, close);
+    expect(y).toBeCloseTo(-47.6375, 9);
+    expect(x).toBeCloseTo(3.5, 9);
+  });
+
+  it('fills in a UTM entry from the clipboard', async () => {
+    clipboardHolds(() => Promise.resolve('47.6375, -3.5'));
+    const { fixture, close } = await open([0, 0]);
+    await choose(fixture, 'UTM');
+    await clickPaste(fixture);
+    const [zone] = positionInputs(fixture);
+    expect(zone.value).toBe('30');
+    expect(save(fixture, close)).toEqual([-3.5, 47.6375]);
+  });
+
+  it('says so when the clipboard holds no position', async () => {
+    clipboardHolds(() => Promise.resolve('a shopping list'));
+    const { fixture, close } = await open([-3.5, 47.6375]);
+    await clickPaste(fixture);
+    expect(el(fixture).textContent).toContain(
+      'No latitude and longitude found in the clipboard.'
+    );
+    expect(save(fixture, close)).toEqual([-3.5, 47.6375]);
+  });
+
+  it('refuses O as a hemisphere, which means east or west by language', async () => {
+    clipboardHolds(() => Promise.resolve(`47°38.250'N 3°30.000'O`));
+    const { fixture, close } = await open([-3.5, 47.6375]);
+    await clickPaste(fixture);
+    expect(el(fixture).textContent).toContain('Give the longitude as E or W');
+    expect(save(fixture, close)).toEqual([-3.5, 47.6375]);
+  });
+
+  it('says so when the browser refuses to read the clipboard', async () => {
+    clipboardHolds(() =>
+      Promise.reject(new DOMException('', 'NotAllowedError'))
+    );
+    const { fixture } = await open([0, 0]);
+    await clickPaste(fixture);
+    expect(el(fixture).textContent).toContain(
+      'The browser did not allow reading the clipboard.'
+    );
+  });
+});
