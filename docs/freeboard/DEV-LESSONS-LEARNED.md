@@ -1259,6 +1259,35 @@ that state through the resource list's **select-all** toggle, which calls
 an all-inclusive array behind, which still counts as filtered and silently masks
 the bug. Confirm the config value before concluding anything from a manual repro.
 
+### Testing the Signal K relay: fake a server without `subscriptionIds` — that is what users run
+
+**The trap.** The relay that serves `signalk.subscribe` to extensions keeps one
+WebSocket for all of them and behaves differently depending on whether the
+server's hello lists the `subscriptionIds` capability. With it, the relay ends a
+path upstream when the last extension releases it. Without it, the relay can't
+end one subscription, so a released path **stays streamed** and is never
+subscribed again. The specs in `plotterext.signalk-relay.spec.ts` drive a
+`FakeWebSocket` whose `open(capabilities)` picks the case, and passing
+`['subscriptionIds']` is the natural choice. But **no released Signal K server
+advertises it**: it is proposed in
+[SignalK/signalk-server#3288](https://github.com/SignalK/signalk-server/pull/3288),
+which is not merged (still true of 2.38.0). So a spec written only against
+`subscriptionIds` tests a server nobody has. That is how the first commit of #1414
+passed its tests while still failing for every user: it dropped a path's latest
+value when the last extension released it, which is right only when the path is
+also unsubscribed upstream.
+
+**What to do instead.** Test any relay behaviour that involves releasing or
+re-subscribing a path against `socket.open()` with **no** capabilities. Add a
+`['subscriptionIds']` case only as the second, future-facing one.
+
+**Check whether this still applies.** Before relying on this entry, look at
+[SignalK/signalk-server#3288](https://github.com/SignalK/signalk-server/pull/3288).
+If it has merged, find the first server release that includes it. Both cases then
+matter, and the no-capability one stays the default until that release is what
+most users run. If you find it merged and released widely, update or remove this
+entry.
+
 ### End-to-end testing a host API feature no extension uses yet: a throwaway probe plugin
 
 **The trap.** A new Plotter Extensions host capability usually lands before any
