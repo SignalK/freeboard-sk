@@ -23,10 +23,11 @@ a menu instead (see below). Split view isn't available in kiosk mode.
 ## The second chart
 
 The second chart sits beside the main one, or below it when the screen is taller than it
-is wide, such as a tablet held upright. It shows everything the main chart shows: charts,
-routes, waypoints, notes, regions, tracks, AIS targets, weather, radar, and the map layers
-extensions add. A dashed box on it outlines the area the main chart is showing, so you can
-see where your close-up view sits in the overview.
+is wide, such as a tablet held upright. You can put it on the other side instead (see
+*Swapping sides*). It shows everything the main chart shows: charts, routes, waypoints,
+notes, regions, tracks, AIS targets, weather, radar, and the map layers extensions add. A
+dashed box on it outlines the area the main chart is showing, so you can see where your
+close-up view sits in the overview.
 
 The main chart stays where it was and works exactly as before.
 
@@ -44,7 +45,7 @@ When a plugin offers one, the **Split view** button opens a menu:
 
 - **Second chart**: the overview chart described above.
 - Each offered picture, by name.
-- **Close split view**, while it is open.
+- **Swap sides** and **Close split view**, while it is open.
 
 The picture runs as it does on its own page, with its own controls, such as the radar's
 range, gain and power. Its buttons along the edge stay clear of Freeboard's toolbars. The
@@ -87,8 +88,19 @@ you drag. The divider moves between roughly a third and two thirds of the space.
 keyboard, Tab to the divider and use the arrow keys, or Home and End to jump to either
 end.
 
-Each device remembers whether split view is open, where the divider is, and how the
-second chart was set up: its view, Follow and orientation.
+Each device remembers whether split view is open, where the divider is, which side the
+second pane is on, and how the second chart was set up: its view, Follow and orientation.
+
+## Swapping sides
+
+The second pane, a chart or a plugin's picture, can go on either side of the main chart.
+Tap the round ⇄ button on the divider, just below the handle, to swap them: the second
+pane moves to the left of the main chart, or above it when the panes are stacked. Tap it
+again to swap back. The button does nothing while you're dragging the divider, so a drag
+never turns into a swap. When a plugin offers a picture, **Swap sides** is also in the
+**Split view** button's menu.
+
+The zoom buttons and the north arrow stay with the main chart, whichever side it's on.
 
 ## Things to know
 

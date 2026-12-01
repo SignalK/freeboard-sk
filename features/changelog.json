@@ -220,5 +220,6 @@
   { "feature": "own-vessel-display", "pr": 1386, "kind": "enhanced", "date": "2026-12-01", "title": "feat(vessels): draw the own vessel from its hull type" },
   { "feature": "split-view", "pr": 1396, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): show a radar or camera picture beside the chart in the split view" },
   { "feature": "route-following", "pr": 1399, "kind": "enhanced", "date": "2026-12-01", "title": "feat(ui): put a moved route bar back with a double-click or double-tap" },
-  { "feature": "alerts", "pr": 1394, "kind": "enhanced", "date": "2026-12-01", "title": "feat(alarms): show where aboard an alert is" }
+  { "feature": "alerts", "pr": 1394, "kind": "enhanced", "date": "2026-12-01", "title": "feat(alarms): show where aboard an alert is" },
+  { "feature": "split-view", "pr": 1397, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): swap the sides of the split view" }
 ]
