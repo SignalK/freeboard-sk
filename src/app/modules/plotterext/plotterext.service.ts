@@ -205,6 +205,14 @@ interface LiveContext {
   skSubSeq: number;
 }
 
+/** A Signal K path value as relayed to extension contexts (`sk.<path>`). */
+interface SkValueEvent {
+  path: string;
+  value: unknown;
+  timestamp?: string;
+  $source?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PlotterExtensionService {
   // id -> manifest, as discovered from the resources API
@@ -1403,6 +1411,14 @@ export class PlotterExtensionService {
   private ws: WebSocket | null = null;
   private wsReady = false;
   private pathRefs = new Map<string, number>();
+  // The latest value of each path subscribed on the socket, per source. The
+  // server sends a path's current values only when it is first subscribed
+  // upstream, and a path released by every context stays subscribed on a
+  // server without subscription ids. So a context that subscribes later gets
+  // them from here instead of waiting for the next change. They are kept
+  // through a dropped connection, as the best values known until the new
+  // socket opens and the server sends them again.
+  private latestValues = new Map<string, Map<string, SkValueEvent>>();
   // Paths subscribed on the current socket, each with the path as its
   // subscriptionId
   private socketPaths = new Set<string>();
@@ -3570,6 +3586,14 @@ export class PlotterExtensionService {
         const subscriptionId = `sk-${++ctx.skSubSeq}`;
         ctx.skSubs.set(subscriptionId, paths as string[]);
         this.acquirePaths(paths as string[]);
+        // Sent to the whole context, as a direct Signal K subscription would:
+        // a handler the context already had for a path gets the value again,
+        // the new one gets it for the first time.
+        for (const path of new Set(paths as string[])) {
+          for (const latest of this.latestValues.get(path)?.values() ?? []) {
+            ctx.conn.publish(`sk.${path}`, latest);
+          }
+        }
         return { subscriptionId };
       },
       'signalk.unsubscribe': async (params) => {
@@ -3649,7 +3673,10 @@ export class PlotterExtensionService {
         context: '*',
         unsubscribe: gone.map((path) => ({ subscriptionId: path }))
       });
-      gone.forEach((path) => this.socketPaths.delete(path));
+      gone.forEach((path) => {
+        this.socketPaths.delete(path);
+        this.latestValues.delete(path);
+      });
     }
     if (this.pathRefs.size === 0) {
       this.closeSocket();
@@ -3675,6 +3702,7 @@ export class PlotterExtensionService {
     ws.onopen = () => {
       this.wsReady = true;
       this.socketPaths.clear();
+      this.latestValues.clear();
       this.canUnsubscribeById = false;
       const paths = [...this.pathRefs.keys()];
       if (paths.length) this.sendSubscribe(paths);
@@ -3704,6 +3732,7 @@ export class PlotterExtensionService {
     const ws = this.ws;
     this.ws = null;
     this.wsReady = false;
+    this.latestValues.clear();
     ws?.close();
   }
 
@@ -3755,13 +3784,20 @@ export class PlotterExtensionService {
     for (const update of delta.updates) {
       if (!Array.isArray(update.values)) continue;
       for (const pv of update.values) {
-        if (!pv?.path || !this.pathRefs.has(pv.path)) continue;
-        const event = {
+        if (!pv?.path || !this.socketPaths.has(pv.path)) continue;
+        const event: SkValueEvent = {
           path: pv.path,
           value: pv.value,
           timestamp: update.timestamp,
           $source: update.$source ?? update.source?.label
         };
+        // re-added so the replay ends with the source that sent last
+        const sources = this.latestValues.get(pv.path) ?? new Map();
+        sources.delete(event.$source ?? '');
+        sources.set(event.$source ?? '', event);
+        this.latestValues.set(pv.path, sources);
+        // still streamed for a path no context holds (see latestValues)
+        if (!this.pathRefs.has(pv.path)) continue;
         for (const ctx of this.contexts) {
           ctx.conn.publish(`sk.${pv.path}`, event);
         }
