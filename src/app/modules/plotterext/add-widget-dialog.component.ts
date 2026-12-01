@@ -1,4 +1,4 @@
-// Widget picker shown after a press-and-hold on an empty anchor cell.
+// Widget picker shown after a press-and-hold on an empty widget-area cell.
 // Lists every widget (across discovered extensions) that fits at the
 // pressed cell; a single click places it.
 
@@ -11,7 +11,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
-import { ANCHOR_LABELS, AnchorId, ScreenClass, WidgetCandidate } from './types';
+import { ScreenClass, WidgetCandidate } from './types';
 import { ScreenClassPicker } from './screen-class-picker.component';
 
 export interface PlotterAddWidgetChoice extends WidgetCandidate {
@@ -19,7 +19,8 @@ export interface PlotterAddWidgetChoice extends WidgetCandidate {
 }
 
 export interface PlotterAddWidgetDialogData {
-  anchor: AnchorId;
+  /** The widget area the widget goes on, as the user knows it. */
+  areaLabel: string;
   candidates: WidgetCandidate[];
 }
 
@@ -35,7 +36,7 @@ export interface PlotterAddWidgetDialogData {
   template: `
     <div mat-dialog-title class="pe-add-title">
       <mat-icon>widgets</mat-icon>
-      <span>Add widget — {{ anchorLabel }}</span>
+      <span>Add widget — {{ data.areaLabel }}</span>
     </div>
     <mat-dialog-content>
       <fb-screen-class-picker
@@ -68,15 +69,12 @@ export interface PlotterAddWidgetDialogData {
   ]
 })
 export class PlotterAddWidgetDialog {
-  anchorLabel: string;
   minScreen: ScreenClass = 'phone';
 
   constructor(
     public dialogRef: MatDialogRef<PlotterAddWidgetDialog>,
     @Inject(MAT_DIALOG_DATA) public data: PlotterAddWidgetDialogData
-  ) {
-    this.anchorLabel = ANCHOR_LABELS[data.anchor];
-  }
+  ) {}
 
   choose(candidate: WidgetCandidate) {
     const choice: PlotterAddWidgetChoice = {

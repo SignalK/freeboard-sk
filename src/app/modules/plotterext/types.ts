@@ -45,6 +45,24 @@ export const HOST_CAPABILITIES = [
 export type WidgetSize = '1x1' | '2x1' | '1x2' | '2x2';
 
 /**
+ * A grid of cells widgets are placed on. Each map anchor is one; a host can
+ * offer others. Placement rules for an area live in widget-placement.ts.
+ */
+export interface WidgetArea {
+  label: string;
+  cols: number;
+  rows: number;
+  /**
+   * The edge widgets pack from: the gravity row fills before a one-row
+   * widget may sit in a row further from that edge. `none` lets a widget go
+   * on any free cells.
+   */
+  gravity: 'top' | 'bottom' | 'none';
+  /** The side columns fill from first. */
+  colFill: 'left' | 'right';
+}
+
+/**
  * Widget anchor areas. The upper-left corner is deliberately not offered —
  * Freeboard's own controls live there.
  */
@@ -52,61 +70,50 @@ export type AnchorId = 'tr' | 'ct' | 'cb' | 'bl' | 'br';
 
 export const ANCHORS: AnchorId[] = ['tr', 'ct', 'cb', 'bl', 'br'];
 
-export const ANCHOR_LABELS: Record<AnchorId, string> = {
-  tr: 'Top right',
-  ct: 'Top center',
-  cb: 'Bottom center',
-  bl: 'Bottom left',
-  br: 'Bottom right'
-};
-
 /**
- * Vertical packing direction: widgets build from the screen edge of their
- * anchor inward ("bottom up" for bottom anchors, top down for top anchors).
- * The gravity row must fill before a widget may sit in the other row.
+ * The map's widget areas. Widgets build from the screen edge of their anchor
+ * inward ("bottom up" for bottom anchors, top down for top anchors) and
+ * toward the screen corner first. Corners are 4 wide so up to eight 1x1 (or
+ * four 2x1) widgets can stack there; the center anchors stay 2 wide. Rows are
+ * 2 everywhere — widgets are never taller than the gravity stack.
  */
-export const ANCHOR_GRAVITY: Record<AnchorId, 'top' | 'bottom'> = {
-  tr: 'top',
-  ct: 'top',
-  cb: 'bottom',
-  bl: 'bottom',
-  br: 'bottom'
-};
-
-/**
- * Per-anchor grid dimensions (cols x rows). Corners are 4 wide so up to eight
- * 1x1 (or four 2x1) widgets can stack there; the center anchors stay 2 wide.
- * Rows are 2 everywhere — widgets are never taller than the gravity stack.
- */
-export const ANCHOR_GRID: Record<AnchorId, { cols: number; rows: number }> = {
-  tr: { cols: 4, rows: 2 },
-  ct: { cols: 2, rows: 2 },
-  cb: { cols: 2, rows: 2 },
-  bl: { cols: 4, rows: 2 },
-  br: { cols: 4, rows: 2 }
-};
-
-/** Horizontal packing direction per anchor (toward the screen corner first). */
-const ANCHOR_COL_FILL: Record<AnchorId, 'left' | 'right'> = {
-  tr: 'right',
-  ct: 'left',
-  cb: 'left',
-  bl: 'left',
-  br: 'right'
-};
-
-/**
- * Preferred column fill order per anchor (toward the screen corner first),
- * derived from the anchor's width and packing direction.
- */
-export const ANCHOR_COL_ORDER: Record<AnchorId, number[]> = ANCHORS.reduce(
-  (acc, anchor) => {
-    const cols = Array.from({ length: ANCHOR_GRID[anchor].cols }, (_, i) => i);
-    acc[anchor] = ANCHOR_COL_FILL[anchor] === 'right' ? cols.reverse() : cols;
-    return acc;
+export const MAP_AREAS: Record<AnchorId, WidgetArea> = {
+  tr: {
+    label: 'Top right',
+    cols: 4,
+    rows: 2,
+    gravity: 'top',
+    colFill: 'right'
   },
-  {} as Record<AnchorId, number[]>
-);
+  ct: {
+    label: 'Top center',
+    cols: 2,
+    rows: 2,
+    gravity: 'top',
+    colFill: 'left'
+  },
+  cb: {
+    label: 'Bottom center',
+    cols: 2,
+    rows: 2,
+    gravity: 'bottom',
+    colFill: 'left'
+  },
+  bl: {
+    label: 'Bottom left',
+    cols: 4,
+    rows: 2,
+    gravity: 'bottom',
+    colFill: 'left'
+  },
+  br: {
+    label: 'Bottom right',
+    cols: 4,
+    rows: 2,
+    gravity: 'bottom',
+    colFill: 'right'
+  }
+};
 
 export interface WidgetContribution {
   id: string;

@@ -27,14 +27,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
-import {
-  ANCHOR_GRID,
-  ANCHOR_LABELS,
-  ANCHORS,
-  AnchorId,
-  PlacedWidget,
-  parseSize
-} from './types';
+import { ANCHORS, AnchorId, MAP_AREAS, PlacedWidget, parseSize } from './types';
 
 const HOLD_MS = 1500;
 // A finger drifts over a 1.5 s hold, more so on a moving boat; the same
@@ -104,7 +97,7 @@ interface CellStyle {
             [style]="slotStyle(cell)"
             role="button"
             tabindex="0"
-            [attr.aria-label]="'Move widget here: ' + anchorLabels[anchor]"
+            [attr.aria-label]="'Move widget here: ' + areas[anchor].label"
             (click)="service.dropMovingWidget(anchor, cell)"
             (keydown.enter)="service.dropMovingWidget(anchor, cell)"
             (keydown.space)="
@@ -282,7 +275,7 @@ interface CellStyle {
 })
 export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   anchors = ANCHORS;
-  anchorLabels = ANCHOR_LABELS;
+  areas = MAP_AREAS;
 
   byAnchor = computed(() => {
     const result: Record<string, PlacedWidget[]> = {};
@@ -345,7 +338,7 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
    */
   anchorStyle(anchor: AnchorId): CellStyle {
     const style: CellStyle = {
-      'grid-template-columns': `repeat(${ANCHOR_GRID[anchor].cols}, var(--pe-cell-w))`
+      'grid-template-columns': `repeat(${MAP_AREAS[anchor].cols}, var(--pe-cell-w))`
     };
     if (anchor !== 'ct' && anchor !== 'cb') return style;
     const used = new Set<number>();
@@ -537,7 +530,7 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
         continue;
       }
       const anchor = (area as HTMLElement).dataset['anchor'] as AnchorId;
-      const { cols, rows } = ANCHOR_GRID[anchor];
+      const { cols, rows } = MAP_AREAS[anchor];
       const col = Math.min(
         cols - 1,
         Math.max(0, Math.floor(((x - rect.left) / rect.width) * cols))
