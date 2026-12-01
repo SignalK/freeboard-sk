@@ -68,12 +68,11 @@ import {
   windowPort
 } from 'signalk-plotterext-bus/host';
 import {
-  ANCHOR_COL_ORDER,
-  ANCHOR_GRAVITY,
-  ANCHOR_GRID,
   ANCHORS,
+  MAP_AREAS,
   AnchorId,
   BackgroundContribution,
+  CellSize,
   ButtonContribution,
   HOST_API_VERSION,
   HOST_CAPABILITIES,
@@ -91,6 +90,13 @@ import {
   screenClassOf,
   shownOn
 } from './types';
+import {
+  type AreaWidget,
+  type Cell,
+  covers,
+  findOrigin,
+  occupancy
+} from './widget-placement';
 import {
   applyDecorate,
   type DecorationOverride,
@@ -2247,29 +2253,23 @@ export class PlotterExtensionService {
     return this.app.config.plotterExtensions.widgets;
   }
 
+  private sizeOf(placed: PlacedWidget): CellSize {
+    const def = this.widgetDef(placed.extension, placed.widget);
+    return parseSize(def?.size ?? '1x1');
+  }
+
   /**
-   * Occupancy map of an anchor area (sized per ANCHOR_GRID): occupied[row][col].
-   * Driven by `activeWidgets()` (not the raw `placements()`) so it agrees with
-   * what the overlay renders: an orphaned placement — one whose extension is
-   * disabled, uninstalled, or renamed — is not drawn and must not block its
-   * cell, otherwise the empty-looking cell stays un-longpressable (#433).
+   * Occupancy map of an anchor area: occupied[row][col]. Driven by
+   * `activeWidgets()` (not the raw `placements()`) so it agrees with what the
+   * overlay renders: an orphaned placement — one whose extension is disabled,
+   * uninstalled, or renamed — is not drawn and must not block its cell,
+   * otherwise the empty-looking cell stays un-longpressable (#433).
    */
-  private occupancy(anchor: AnchorId, ignore?: string): boolean[][] {
-    const { cols, rows } = ANCHOR_GRID[anchor];
-    const occupied = Array.from({ length: rows }, () =>
-      Array.from({ length: cols }, () => false)
-    );
-    for (const placed of this.activeWidgets()) {
-      if (placed.anchor !== anchor || placed.instanceId === ignore) continue;
-      const def = this.widgetDef(placed.extension, placed.widget);
-      const size = parseSize(def?.size ?? '1x1');
-      for (let r = placed.row; r < placed.row + size.rows && r < rows; r++) {
-        for (let c = placed.col; c < placed.col + size.cols && c < cols; c++) {
-          occupied[r][c] = true;
-        }
-      }
-    }
-    return occupied;
+  private occupiedCells(anchor: AnchorId, ignore?: string): boolean[][] {
+    const widgets: AreaWidget[] = this.activeWidgets()
+      .filter((p) => p.anchor === anchor && p.instanceId !== ignore)
+      .map((p) => ({ col: p.col, row: p.row, size: this.sizeOf(p) }));
+    return occupancy(MAP_AREAS[anchor], widgets);
   }
 
   /**
@@ -2277,121 +2277,41 @@ export class PlotterExtensionService {
    * Its cell stays taken, so a press there opens its settings instead: the
    * one way to change or remove it without a larger screen.
    */
-  hiddenWidgetAt(
-    anchor: AnchorId,
-    cell: { col: number; row: number }
-  ): PlacedWidget | null {
+  hiddenWidgetAt(anchor: AnchorId, cell: Cell): PlacedWidget | null {
     const shown = this.shownWidgets();
     return (
-      this.activeWidgets().find((placed) => {
-        if (placed.anchor !== anchor || shown.includes(placed)) return false;
-        const def = this.widgetDef(placed.extension, placed.widget);
-        const size = parseSize(def?.size ?? '1x1');
-        return (
-          cell.row >= placed.row &&
-          cell.row < placed.row + size.rows &&
-          cell.col >= placed.col &&
-          cell.col < placed.col + size.cols
-        );
-      }) ?? null
+      this.activeWidgets().find(
+        (placed) =>
+          placed.anchor === anchor &&
+          !shown.includes(placed) &&
+          covers(placed, this.sizeOf(placed), cell)
+      ) ?? null
     );
   }
 
   /** Whether a cell of an anchor area is occupied by a placed widget. */
-  cellOccupied(anchor: AnchorId, cell: { col: number; row: number }): boolean {
-    return this.occupancy(anchor)[cell.row]?.[cell.col] ?? true;
+  cellOccupied(anchor: AnchorId, cell: Cell): boolean {
+    return this.occupiedCells(anchor)[cell.row]?.[cell.col] ?? true;
   }
 
   /**
-   * A placement is valid when every needed cell is free and the widget does
-   * not "float": widgets pack from the anchor's screen edge inward, so a
-   * widget not touching the gravity row needs the cells between it and the
-   * gravity edge occupied.
-   */
-  private isValidOrigin(
-    anchor: AnchorId,
-    size: { cols: number; rows: number },
-    origin: { col: number; row: number },
-    occupied: boolean[][]
-  ): boolean {
-    const { cols, rows } = ANCHOR_GRID[anchor];
-    if (origin.col + size.cols > cols || origin.row + size.rows > rows) {
-      return false;
-    }
-    for (let r = origin.row; r < origin.row + size.rows; r++) {
-      for (let c = origin.col; c < origin.col + size.cols; c++) {
-        if (occupied[r][c]) return false;
-      }
-    }
-    if (size.rows === 1) {
-      const gravityRow = ANCHOR_GRAVITY[anchor] === 'bottom' ? rows - 1 : 0;
-      if (origin.row !== gravityRow) {
-        // floating row: require support toward the gravity edge
-        for (let c = origin.col; c < origin.col + size.cols; c++) {
-          if (!occupied[gravityRow][c]) return false;
-        }
-      }
-    }
-    return true;
-  }
-
-  /** Candidate origins for an anchor, most-preferred (gravity/corner) first. */
-  private originOrder(anchor: AnchorId): Array<{ col: number; row: number }> {
-    const rowCount = ANCHOR_GRID[anchor].rows;
-    const ascending = Array.from({ length: rowCount }, (_, i) => i);
-    const rows =
-      ANCHOR_GRAVITY[anchor] === 'bottom'
-        ? [...ascending].reverse()
-        : ascending;
-    const cols = ANCHOR_COL_ORDER[anchor];
-    const order: Array<{ col: number; row: number }> = [];
-    for (const row of rows) {
-      for (const col of cols) {
-        order.push({ col, row });
-      }
-    }
-    return order;
-  }
-
-  /**
-   * Best valid origin for a widget at an anchor. When a pressed cell is
-   * given, only placements covering that cell are considered, so the user's
-   * press location disambiguates (e.g. stacking on top of an existing
-   * widget vs. filling the rest of the gravity row). For a widget being
-   * moved, its own cells count as free, so it can overlap where it is now,
-   * and its current origin is skipped.
+   * Best valid origin for a widget at an anchor (see findOrigin in
+   * widget-placement.ts). A widget being moved does not block its own cells,
+   * and its current origin is no move.
    */
   private findOrigin(
     anchor: AnchorId,
     widget: WidgetContribution,
-    pressedCell?: { col: number; row: number },
+    pressedCell?: Cell,
     moving?: PlacedWidget
-  ): { col: number; row: number } | null {
-    const size = parseSize(widget.size);
-    const occupied = this.occupancy(anchor, moving?.instanceId);
-    for (const origin of this.originOrder(anchor)) {
-      if (
-        moving?.anchor === anchor &&
-        moving.col === origin.col &&
-        moving.row === origin.row
-      ) {
-        continue;
-      }
-      if (!this.isValidOrigin(anchor, size, origin, occupied)) continue;
-      if (
-        pressedCell &&
-        !(
-          pressedCell.col >= origin.col &&
-          pressedCell.col < origin.col + size.cols &&
-          pressedCell.row >= origin.row &&
-          pressedCell.row < origin.row + size.rows
-        )
-      ) {
-        continue;
-      }
-      return origin;
-    }
-    return null;
+  ): Cell | null {
+    return findOrigin(
+      MAP_AREAS[anchor],
+      parseSize(widget.size),
+      this.occupiedCells(anchor, moving?.instanceId),
+      pressedCell,
+      moving?.anchor === anchor ? moving : undefined
+    );
   }
 
   /**
@@ -2481,7 +2401,7 @@ export class PlotterExtensionService {
       await import('./add-widget-dialog.component');
     this.dialog
       .open(PlotterAddWidgetDialog, {
-        data: { anchor, candidates },
+        data: { areaLabel: MAP_AREAS[anchor].label, candidates },
         width: '340px'
       })
       .afterClosed()
@@ -2562,13 +2482,13 @@ export class PlotterExtensionService {
    * where it is now are left out.
    */
   readonly moveTargets = computed(() => {
-    const targets = {} as Record<AnchorId, Array<{ col: number; row: number }>>;
+    const targets = {} as Record<AnchorId, Cell[]>;
     for (const anchor of ANCHORS) targets[anchor] = [];
     const moving = this.movingWidget();
     const def = moving && this.widgetDef(moving.extension, moving.widget);
     if (!moving || !def) return targets;
     for (const anchor of ANCHORS) {
-      const { cols, rows } = ANCHOR_GRID[anchor];
+      const { cols, rows } = MAP_AREAS[anchor];
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           const origin = this.findOrigin(anchor, def, { col, row }, moving);
