@@ -51,6 +51,10 @@ chip appears, because nothing is being filtered: only your own selection
 changes. A plugin can't show or hide individual notes, but it can turn the
 Notes layer back on if it needs it.
 
+A plugin can also offer one of its panels as a picture for split view, such as
+a radar beside the chart. You choose it from the **Split view** button's menu.
+See Split View.
+
 ## Floating windows
 
 ![Fig 3. A plugin's window floating over the chart](extension-panels-3.jpg)

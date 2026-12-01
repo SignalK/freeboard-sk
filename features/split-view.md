@@ -17,7 +17,8 @@ north-up as an overview.
 
 Tick **Enable split view** in **Settings → Display** (it's off by default). That adds a
 **Split view** button to the right-hand toolbar. Press it to open the second chart, and
-press it again to close it. Split view isn't available in kiosk mode.
+press it again to close it. If a plugin offers a picture for split view, the button opens
+a menu instead (see below). Split view isn't available in kiosk mode.
 
 ## The second chart
 
@@ -28,6 +29,32 @@ extensions add. A dashed box on it outlines the area the main chart is showing, 
 see where your close-up view sits in the overview.
 
 The main chart stays where it was and works exactly as before.
+
+## A radar or camera picture instead
+
+![Fig 3. The radar picture from the MaYaRa radar plugin beside the chart](split-view-3.jpg)
+
+A plugin can offer a picture to show in place of the second chart: a radar, a camera, a
+sonar. That gives you the chart and the radar side by side, as on a chartplotter's split
+screen. The MaYaRa radar plugin, for example, offers its radar picture as **Radar**.
+
+![Fig 4. The Split view button's menu, with the radar picture offered](split-view-4.jpg)
+
+When a plugin offers one, the **Split view** button opens a menu:
+
+- **Second chart**: the overview chart described above.
+- Each offered picture, by name.
+- **Close split view**, while it is open.
+
+The picture runs as it does on its own page, with its own controls, such as the radar's
+range, gain and power. Its buttons along the edge stay clear of Freeboard's toolbars. The
+divider resizes it the same way as a second chart. The map buttons act on the main chart
+while a picture is shown.
+
+The picture is loaded only while it's on screen. Switching to the second chart or closing
+the split unloads it. Each device remembers your choice and shows the same picture the
+next time split view opens. If the plugin stops offering it, for example because the
+plugin is turned off, the second chart shows instead until it comes back.
 
 ## Which chart the buttons control
 
