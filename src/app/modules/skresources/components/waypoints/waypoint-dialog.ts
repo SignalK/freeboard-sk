@@ -36,7 +36,7 @@ import {
   getResourceIcon,
   persistSkIcon,
   selListWaypointIcons,
-  waypointTypeKey
+  waypointCategory
 } from 'src/app/modules/icons';
 import {
   COORD_ENTRY_FORMATS,
@@ -520,10 +520,7 @@ export class WaypointDialog {
 
     // initialise waypoint icons and selections
     this.rebuildIconOptions(false);
-    const typeKey = waypointTypeKey(this.data.waypoint.type);
-    this.wptType = Object.hasOwn(this.wptOptions, typeKey)
-      ? typeKey
-      : 'waypoint';
+    this.wptType = waypointCategory(this.data.waypoint.type);
     this.openedCategory = this.wptType;
 
     this.wptIcon.update(() => this.getIconDef(this.data.waypoint));

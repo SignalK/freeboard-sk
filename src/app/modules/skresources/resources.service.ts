@@ -2946,7 +2946,7 @@ export class SKResourceService {
       delete props.skType;
     }
     // `type` is kept exactly as received: this object is what a later save
-    // (dialog or drag-move) sends back. Compare it with waypointTypeKey().
+    // (dialog or drag-move) sends back. Compare it with waypointCategory().
     return new SKWaypoint(wpt);
   }
 

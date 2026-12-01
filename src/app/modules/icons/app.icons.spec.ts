@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { getAisIcon, getResourceIcon, waypointTypeKey } from './app.icons';
+import {
+  WAYPOINT_CATEGORIES,
+  getAisIcon,
+  getResourceIcon,
+  selListWaypointIcons,
+  setSymbolRegistry,
+  waypointCategory
+} from './app.icons';
 import { SKWaypoint } from '../skresources/resource-classes';
 import type { WaypointResource } from 'src/app/types';
 
@@ -48,8 +55,33 @@ describe('waypoint type lookups', () => {
     );
   });
 
-  it('keys a type case-insensitively', () => {
-    expect(waypointTypeKey('Start-Pin')).toBe('start-pin');
-    expect(waypointTypeKey(undefined)).toBe('');
+  it('puts a type in its category case-insensitively, anything else under waypoint', () => {
+    expect(waypointCategory('Start-Pin')).toBe('start-pin');
+    expect(waypointCategory('custom:marina')).toBe('waypoint');
+    expect(waypointCategory(undefined)).toBe('waypoint');
+  });
+
+  it('lists the same categories the waypoint dialog offers', () => {
+    expect(Object.keys(selListWaypointIcons())).toEqual([
+      ...WAYPOINT_CATEGORIES
+    ]);
+  });
+
+  it('resolves a symbol chosen for a waypoint whose type it does not know', () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) =>
+        ref === 'acme:fuel' ? { svgIcon: 'sym-acme-fuel' } : null,
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null
+    });
+    try {
+      const w = wpt('custom:marina');
+      w.feature.properties = { skIcon: 'acme:fuel' };
+      expect(getResourceIcon('waypoints', w).svgIcon).toBe('sym-acme-fuel');
+    } finally {
+      setSymbolRegistry(null);
+    }
   });
 });
