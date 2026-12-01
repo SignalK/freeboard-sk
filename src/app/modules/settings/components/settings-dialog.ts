@@ -123,7 +123,7 @@ export class SettingsDialog implements OnInit {
   ];
   /** The setting the server last took, shown again when it refuses a change. */
   private autoAdvanceStored: AutoAdvance | undefined;
-  private autoAdvanceWrites: Promise<void> = Promise.resolve();
+  private autoAdvanceChoice = 0;
 
   private saveOnClose = false;
   private arrivalCircleChanged = false;
@@ -186,19 +186,18 @@ export class SettingsDialog implements OnInit {
 
   /**
    * The server applies the choice to every client at once, so it is sent
-   * right away. Choices made before an earlier one is answered go out in turn,
-   * and a refused one shows the setting the server last took.
+   * right away. Only the newest choice is answered on screen: a refused one
+   * shows the setting the server last took.
    */
-  protected onServerAutoAdvanceChange(mode: AutoAdvance) {
+  protected async onServerAutoAdvanceChange(mode: AutoAdvance) {
     this.serverAutoAdvance.set(mode);
-    this.autoAdvanceWrites = this.autoAdvanceWrites.then(async () => {
-      if (await this.course.setAutoAdvance(mode)) {
-        this.autoAdvanceStored = mode;
-      } else if (this.serverAutoAdvance() === mode) {
-        this.serverAutoAdvance.set(this.autoAdvanceStored);
-      }
-    });
-    return this.autoAdvanceWrites;
+    const choice = ++this.autoAdvanceChoice;
+    const taken = await this.course.setAutoAdvance(mode);
+    if (taken) {
+      this.autoAdvanceStored = mode;
+    } else if (taken === false && choice === this.autoAdvanceChoice) {
+      this.serverAutoAdvance.set(this.autoAdvanceStored);
+    }
   }
 
   protected refreshRadars() {

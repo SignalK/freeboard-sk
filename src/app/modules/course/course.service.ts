@@ -22,6 +22,8 @@ export type AutoAdvance = (typeof AUTO_ADVANCE_MODES)[number];
 // ** Signal K course operations
 @Injectable({ providedIn: 'root' })
 export class CourseService {
+  private autoAdvanceTurn = 0;
+  private autoAdvanceWrite: Promise<unknown> = Promise.resolve();
   private _courseData = signal<CourseData>({
     dtg: null,
     ttg: null,
@@ -367,7 +369,22 @@ export class CourseService {
     }
   }
 
-  async setAutoAdvance(mode: AutoAdvance): Promise<boolean> {
+  /**
+   * Sets the server's route advance. Choices go out one at a time, from every
+   * Settings dialog alike, and a choice still waiting when a newer one is made
+   * is never sent, so the server ends on the newest. Resolves to whether the
+   * server took the choice, or undefined for one a newer choice replaced.
+   */
+  setAutoAdvance(mode: AutoAdvance): Promise<boolean | undefined> {
+    const turn = ++this.autoAdvanceTurn;
+    const write = this.autoAdvanceWrite.then(() =>
+      turn === this.autoAdvanceTurn ? this.putAutoAdvance(mode) : undefined
+    );
+    this.autoAdvanceWrite = write;
+    return write;
+  }
+
+  private async putAutoAdvance(mode: AutoAdvance): Promise<boolean> {
     try {
       await firstValueFrom(
         this.signalk.api.putWithContext(

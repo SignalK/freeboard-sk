@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { CourseService } from './course.service';
 import { SignalKClient } from 'signalk-client-angular';
@@ -468,6 +468,29 @@ describe('CourseService arrival circle', () => {
       'navigation/course/autoAdvance',
       { value: 'off' }
     );
+  });
+
+  it('sends route advance choices in turn, skipping those a newer one replaced', async () => {
+    const { service, putWithContext } = setup();
+    const first = new Subject<object>();
+    putWithContext.mockReturnValueOnce(first);
+
+    const off = service.setAutoAdvance('off');
+    await vi.waitFor(() => expect(putWithContext).toHaveBeenCalledTimes(1));
+    const later = [
+      service.setAutoAdvance('perpendicular'),
+      service.setAutoAdvance('either')
+    ];
+    await Promise.resolve();
+    expect(putWithContext).toHaveBeenCalledTimes(1);
+    first.next({});
+    first.complete();
+
+    expect(await Promise.all([off, ...later])).toEqual([true, undefined, true]);
+    expect(putWithContext.mock.calls.map((c) => (c as unknown[])[3])).toEqual([
+      { value: 'off' },
+      { value: 'either' }
+    ]);
   });
 
   it('reports a refused route advance setting', async () => {

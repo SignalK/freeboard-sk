@@ -36,7 +36,7 @@ describe('settings dialog — arrival circle', () => {
   let setArrivalCircle: ReturnType<typeof vi.fn>;
   let serverMode: string | undefined;
   let setAutoAdvance: ReturnType<
-    typeof vi.fn<(mode: string) => Promise<boolean>>
+    typeof vi.fn<(mode: string) => Promise<boolean | undefined>>
   >;
   const trackSource = signal<TrackSource | null>(null);
 
@@ -268,11 +268,11 @@ describe('settings dialog — arrival circle', () => {
     expect((await serverAdvanceField())?.textContent).toContain('Off');
   });
 
-  it('sends quick choices in turn and keeps the last one the server took', async () => {
+  it('answers only the newest choice when an earlier one is refused', async () => {
     serverMode = 'either';
-    const answers: ((ok: boolean) => void)[] = [];
+    const answers: ((taken: boolean | undefined) => void)[] = [];
     setAutoAdvance = vi.fn(
-      () => new Promise<boolean>((resolve) => answers.push(resolve))
+      () => new Promise<boolean | undefined>((resolve) => answers.push(resolve))
     );
     fixture.destroy();
     await createDialog();
@@ -280,22 +280,17 @@ describe('settings dialog — arrival circle', () => {
       onServerAutoAdvanceChange: (mode: string) => Promise<void>;
     };
 
-    const first = cmp.onServerAutoAdvanceChange('off');
-    const second = cmp.onServerAutoAdvanceChange('perpendicular');
-    await Promise.resolve();
-    // The second goes out only once the first is answered.
-    expect(setAutoAdvance).toHaveBeenCalledTimes(1);
+    // Perpendicular, off and perpendicular again while the first is pending:
+    // the first is refused, off is replaced, the last is taken.
+    const choices = ['perpendicular', 'off', 'perpendicular'].map((m) =>
+      cmp.onServerAutoAdvanceChange(m)
+    );
     answers[0](false);
-    await first;
-    await vi.waitFor(() => expect(setAutoAdvance).toHaveBeenCalledTimes(2));
-    answers[1](true);
-    await second;
+    answers[1](undefined);
+    answers[2](true);
+    await Promise.all(choices);
     fixture.detectChanges();
 
-    expect(setAutoAdvance.mock.calls.map(([m]) => m)).toEqual([
-      'off',
-      'perpendicular'
-    ]);
     expect((await serverAdvanceField())?.textContent).toContain(
       'Perpendicular passed'
     );
