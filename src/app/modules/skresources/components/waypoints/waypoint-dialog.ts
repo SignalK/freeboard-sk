@@ -829,18 +829,23 @@ export class WaypointDialog {
     this.setEntryFormat(entryFormatFor(this.app.config.units.positionFormat));
 
     this.inpLat.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       this.wptLat = this.readAxis('lat') ?? this.wptLat;
     });
     this.inpLon.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       this.wptLon = this.readAxis('lon') ?? this.wptLon;
     });
     this.inpLatHem.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       this.wptLat = this.withHemisphere('lat', this.wptLat);
     });
     this.inpLonHem.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       this.wptLon = this.withHemisphere('lon', this.wptLon);
     });
     this.inpUtm.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       const pos = utmOf(this.inpUtm);
       if (pos) {
         [this.wptLon, this.wptLat] = pos;
@@ -1011,7 +1016,7 @@ export class WaypointDialog {
 
   /** Fill in a position read from the clipboard, in the selected notation. */
   protected async pastePosition() {
-    const before = [this.wptLon, this.wptLat];
+    const edits = this.positionEdits;
     let text: string;
     try {
       text = await navigator.clipboard.readText();
@@ -1020,9 +1025,9 @@ export class WaypointDialog {
       this.pasteError.set('The browser did not allow reading the clipboard.');
       return;
     }
-    // The read may wait on a browser prompt; a position entered meanwhile
-    // is the newer one and stays.
-    if (this.wptLon !== before[0] || this.wptLat !== before[1]) {
+    // The read may wait on a browser prompt; an entry made meanwhile is the
+    // newer one and stays, even while it is still incomplete or cleared.
+    if (this.positionEdits !== edits) {
       return;
     }
     const position = parsePosition(text);
@@ -1037,7 +1042,12 @@ export class WaypointDialog {
     }
   }
 
+  // Counts edits of the position, including ones that leave it unreadable.
+  // Showing it in another notation writes the fields quietly and is no edit.
+  private positionEdits = 0;
+
   private applyPosition([lon, lat]: [number, number]) {
+    this.positionEdits++;
     this.wptLon = lon;
     this.wptLat = lat;
     this.pasteError.set('');

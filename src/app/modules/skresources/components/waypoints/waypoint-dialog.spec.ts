@@ -1205,6 +1205,33 @@ describe('waypoint dialog pasted position', () => {
     expect(save(fixture, close)).toEqual([34, 12]);
   });
 
+  it('keeps a field cleared while the clipboard read was pending', async () => {
+    let answer: (text: string) => void = () => undefined;
+    clipboardHolds(() => new Promise<string>((r) => (answer = r)));
+    const { fixture } = await open([0, 0]);
+    (pasteButton(fixture) as HTMLButtonElement).click();
+    const [lat, lon] = positionInputs(fixture);
+    type(fixture, lat, '');
+    answer('47.6375, -3.5');
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(lat.value).toBe('');
+    expect(lon.value).toBe('0°');
+  });
+
+  it('keeps a position pasted into a field while the clipboard read was pending', async () => {
+    let answer: (text: string) => void = () => undefined;
+    clipboardHolds(() => new Promise<string>((r) => (answer = r)));
+    const { fixture, close } = await open([0, 0]);
+    (pasteButton(fixture) as HTMLButtonElement).click();
+    const [lat] = positionInputs(fixture);
+    paste(fixture, lat, '12, 34');
+    answer('47.6375, -3.5');
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(save(fixture, close)).toEqual([34, 12]);
+  });
+
   it('says so when the clipboard holds no position', async () => {
     clipboardHolds(() => Promise.resolve('a shopping list'));
     const { fixture, close } = await open([-3.5, 47.6375]);
