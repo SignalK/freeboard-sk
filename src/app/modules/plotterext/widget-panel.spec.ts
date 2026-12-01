@@ -4,6 +4,7 @@ import {
   WidgetPanel,
   blankPage,
   columnsThatFit,
+  moveTargets,
   originAt,
   pageArea,
   prunePages,
@@ -135,6 +136,57 @@ describe('widget panel pages', () => {
         col: 0,
         row: 1
       });
+    });
+  });
+
+  describe('move targets', () => {
+    const cells = (targets: { col: number; row: number }[]) =>
+      targets.map(({ col, row }) => `${col},${row}`);
+
+    it('offers every free cell of another page', () => {
+      const area = pageArea(page('a'), 'A', [], 2);
+      const others = [{ col: 1, row: 0, size: ONE }];
+      expect(cells(moveTargets(area, others, ONE))).toEqual([
+        '0,0',
+        '2,0',
+        '0,1',
+        '1,1',
+        '2,1'
+      ]);
+    });
+
+    it('leaves out where the widget already is', () => {
+      const area = pageArea(page('a'), 'A', [], 2);
+      const targets = moveTargets(area, [], ONE, { col: 0, row: 0 });
+      expect(cells(targets)).not.toContain('0,0');
+      expect(targets).toHaveLength(5);
+    });
+
+    it('lets a wide widget shift over its own cells', () => {
+      const area = pageArea(page('a'), 'A', [], 1);
+      const targets = moveTargets(area, [], WIDE, { col: 0, row: 0 });
+      // moving one column right covers a cell it holds now
+      expect(targets.find((t) => t.col === 1 && t.row === 0)?.origin).toEqual({
+        col: 1,
+        row: 0
+      });
+      // on its own row the only move is that one; the row below is free
+      expect(
+        targets.filter((t) => t.row === 0).every((t) => t.origin.col === 1)
+      ).toBe(true);
+    });
+
+    it('drops a pressed cell onto an origin the widget fits at', () => {
+      const area = pageArea(page('a'), 'A', [], 1);
+      const target = moveTargets(area, [], WIDE).find(
+        (t) => t.col === 2 && t.row === 0
+      );
+      expect(target?.origin).toEqual({ col: 1, row: 0 });
+    });
+
+    it('offers nothing on a page too narrow for the widget', () => {
+      const area = pageArea(page('a', { cols: 2 }), 'A', [], 2);
+      expect(moveTargets(area, [], { cols: 3, rows: 1 })).toEqual([]);
     });
   });
 

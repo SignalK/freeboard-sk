@@ -203,4 +203,95 @@ describe('PlotterExtensionService widget panel', () => {
     expect(service.widgetPanelOpen()).toBe(false);
     expect(service.visiblePanel()).not.toBeNull();
   });
+  describe('moving a panel widget', () => {
+    const place = (page: WidgetPanelPage, col = 0, row = 0) =>
+      service.placePanelWidget(ext, gauge, page, { col, row });
+
+    it('moves a widget within its page', () => {
+      const { blank, placed } = placeOnBlank();
+      service.startMove(placed.instanceId);
+      expect(service.movingPanelWidget()?.instanceId).toBe(placed.instanceId);
+      expect(service.movingWidget()).toBeNull();
+
+      service.dropPanelWidget(blank, { col: 2, row: 1 });
+      const stored = config.plotterExtensions.panel.widgets[0];
+      expect(stored).toMatchObject({ anchor: blank.id, col: 2, row: 1 });
+      expect(service.movingPanelWidget()).toBeNull();
+    });
+
+    it('moves a widget to another page, keeping its settings', () => {
+      const { blank: first, placed } = placeOnBlank();
+      const second = service.panelPages().at(-1)!;
+      place(second);
+      config.plotterExtensions.state = {
+        [ext]: { instances: { [placed.instanceId]: { tank: 'fresh' } } }
+      };
+      place(first, 1);
+
+      service.startMove(placed.instanceId);
+      service.dropPanelWidget(second, { col: 1, row: 0 });
+      expect(
+        config.plotterExtensions.panel.widgets.find(
+          (w) => w.instanceId === placed.instanceId
+        )
+      ).toMatchObject({ anchor: second.id, col: 1, row: 0 });
+      expect(
+        config.plotterExtensions.state[ext]?.instances?.[placed.instanceId]
+      ).toEqual({ tank: 'fresh' });
+      expect(service.widgetPanelPage()).toBe(1);
+    });
+
+    it('stores the blank page a widget moves to, and offers a new one', () => {
+      const { placed } = placeOnBlank();
+      place(service.panelPages()[0], 1);
+      const blank = service.panelPages().at(-1)!;
+
+      service.startMove(placed.instanceId);
+      service.dropPanelWidget(blank, { col: 0, row: 0 });
+      const pages = service.panelPages();
+      expect(pages).toHaveLength(3);
+      expect(pages[1].id).toBe(blank.id);
+      expect(pages[2].id).not.toBe(blank.id);
+      expect(service.widgetPanelPage()).toBe(1);
+    });
+
+    it('drops the page a moved widget leaves empty', () => {
+      const { blank: first, placed } = placeOnBlank();
+      const second = service.panelPages().at(-1)!;
+      place(second);
+
+      service.startMove(placed.instanceId);
+      service.dropPanelWidget(second, { col: 1, row: 0 });
+      const pages = service.panelPages();
+      expect(pages.map((p) => p.id)).not.toContain(first.id);
+      expect(pages[0].id).toBe(second.id);
+      expect(service.widgetPanelPage()).toBe(0);
+    });
+
+    it('ends the move when the panel closes', () => {
+      const { placed } = placeOnBlank();
+      service.setWidgetPanelOpen(true);
+      service.startMove(placed.instanceId);
+      service.setWidgetPanelOpen(false);
+      expect(service.movingPanelWidget()).toBeNull();
+    });
+
+    it('ends the move when the widget is removed', () => {
+      const { placed } = placeOnBlank();
+      service.startMove(placed.instanceId);
+      service.removeWidget(placed.instanceId);
+      expect(service.movingPanelWidget()).toBeNull();
+    });
+
+    it('does not move a widget whose move was cancelled', () => {
+      const { blank, placed } = placeOnBlank();
+      service.startMove(placed.instanceId);
+      service.cancelMove();
+      service.dropPanelWidget(blank, { col: 2, row: 0 });
+      expect(config.plotterExtensions.panel.widgets[0]).toMatchObject({
+        col: 0,
+        row: 0
+      });
+    });
+  });
 });

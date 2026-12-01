@@ -104,3 +104,31 @@ export function columnsThatFit(
   );
   return choices.filter((cols) => cols >= needed);
 }
+
+/** A cell a widget being moved can be dropped on, and where it then goes. */
+export interface MoveTarget extends Cell {
+  origin: Cell;
+}
+
+/**
+ * The cells of a page a widget being moved can be dropped on. Each resolves
+ * to an origin the way a press does when adding a widget. `others` are the
+ * page's other widgets; `from` is the widget's origin when it is on this page
+ * already, and a cell that only fits it there is no move, so it is left out.
+ */
+export function moveTargets(
+  area: WidgetArea,
+  others: AreaWidget[],
+  size: CellSize,
+  from?: Cell
+): MoveTarget[] {
+  const occupied = occupancy(area, others);
+  const targets: MoveTarget[] = [];
+  for (let row = 0; row < area.rows; row++) {
+    for (let col = 0; col < area.cols; col++) {
+      const origin = findOrigin(area, size, occupied, { col, row }, from);
+      if (origin) targets.push({ col, row, origin });
+    }
+  }
+  return targets;
+}

@@ -59,7 +59,9 @@ describe('PlotterExtensionService widgets by screen size', () => {
     widgets = [{ ...phoneWidget }, { ...tabletWidget }];
     saveConfig = vi.fn();
     const appStub = {
-      config: { plotterExtensions: { widgets } },
+      config: {
+        plotterExtensions: { widgets, panel: { pages: [], widgets: [] } }
+      },
       debug: () => {},
       saveConfig
     };
