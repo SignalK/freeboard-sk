@@ -739,6 +739,17 @@ export class AppComponent {
   protected rightToolbarItems(): ToolbarItem[] {
     const items: ToolbarItem[] = [];
     const ui = this.app.uiConfig();
+    if (this.app.config.display.widgetPanel) {
+      const open = this.plotterExt.widgetPanelOpen();
+      items.push({
+        id: 'widgets',
+        icon: 'av_timer',
+        tooltip: 'Widgets',
+        active: open,
+        pressed: open,
+        action: () => this.plotterExt.setWidgetPanelOpen(!open)
+      });
+    }
     if (this.audioStatus() !== 'running') {
       items.push({
         id: 'audio',

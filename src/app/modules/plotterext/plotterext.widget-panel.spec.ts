@@ -1,0 +1,153 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MatDialog } from '@angular/material/dialog';
+import { SignalKClient } from 'signalk-client-angular';
+
+import { PlotterExtensionService } from './plotterext.service';
+import { RouteBufferRegistry } from './route-buffer.registry';
+import { AppFacade } from '../../app.facade';
+import { SKResourceService } from '../skresources/resources.service';
+import { MapService } from '../map/ol/lib/map.service';
+import { SKStreamFacade } from '../skstream/skstream.facade';
+import {
+  HOST_API_VERSION,
+  PlacedWidget,
+  PlotterExtensionManifest,
+  WidgetContribution,
+  WidgetPanelPage
+} from './types';
+
+describe('PlotterExtensionService widget panel', () => {
+  const ext = 'tanks-ext';
+  const gauge: WidgetContribution = {
+    id: 'gauge',
+    title: 'Gauge',
+    type: 'iframe',
+    url: 'w.html',
+    size: '1x1'
+  };
+  const manifest: PlotterExtensionManifest = {
+    name: ext,
+    apiVersion: HOST_API_VERSION,
+    widgets: [gauge],
+    panels: [{ id: 'tool', title: 'Tool', type: 'iframe', url: 'p.html' }]
+  };
+
+  let service: PlotterExtensionService;
+  let config: {
+    display: { widgetPanel: boolean };
+    plotterExtensions: {
+      widgets: PlacedWidget[];
+      panel: { pages: WidgetPanelPage[]; widgets: PlacedWidget[] };
+      state?: Record<
+        string,
+        { instances?: Record<string, Record<string, unknown>> }
+      >;
+    };
+  };
+  let saves: number;
+
+  beforeEach(() => {
+    saves = 0;
+    config = {
+      display: { widgetPanel: true },
+      plotterExtensions: { widgets: [], panel: { pages: [], widgets: [] } }
+    };
+    const appStub = {
+      config,
+      configReady: true,
+      saveConfig: () => saves++,
+      debug: () => {}
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        PlotterExtensionService,
+        RouteBufferRegistry,
+        { provide: AppFacade, useValue: appStub },
+        { provide: SignalKClient, useValue: {} },
+        { provide: MatDialog, useValue: {} },
+        { provide: SKResourceService, useValue: { routes: signal([]) } },
+        { provide: MapService, useValue: {} },
+        {
+          provide: SKStreamFacade,
+          useValue: {
+            selfNightMode: signal(false),
+            refreshSelfNightMode: () => {}
+          }
+        }
+      ]
+    });
+    service = TestBed.inject(PlotterExtensionService);
+    service.manifests.set({ [ext]: manifest });
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  const placeOnBlank = () => {
+    const blank = service.panelPages().at(-1)!;
+    return {
+      blank,
+      placed: service.placePanelWidget(ext, gauge, blank, { col: 0, row: 0 })
+    };
+  };
+
+  it('starts with one blank page', () => {
+    expect(service.panelPages()).toHaveLength(1);
+    expect(service.panelPages()[0].cols).toBe(3);
+  });
+
+  it('stores the blank page when a widget goes on it, and offers a new blank page', () => {
+    const { blank, placed } = placeOnBlank();
+    expect(config.plotterExtensions.panel.pages.map((p) => p.id)).toEqual([
+      blank.id
+    ]);
+    expect(placed.anchor).toBe(blank.id);
+    const pages = service.panelPages();
+    expect(pages).toHaveLength(2);
+    expect(pages[1].id).not.toBe(blank.id);
+    expect(saves).toBeGreaterThan(0);
+  });
+
+  it('keeps panel widgets out of the map', () => {
+    const { placed } = placeOnBlank();
+    expect(config.plotterExtensions.widgets).toEqual([]);
+    expect(service.isPanelWidget(placed.instanceId)).toBe(true);
+    expect(service.activePanelWidgets()).toEqual([placed]);
+  });
+
+  it('removes a panel widget with its settings, and the page it left empty', () => {
+    const { blank, placed } = placeOnBlank();
+    config.plotterExtensions.state = {
+      [ext]: { instances: { [placed.instanceId]: { tank: 'fresh' } } }
+    };
+    service.removeWidget(placed.instanceId);
+    expect(config.plotterExtensions.panel.widgets).toEqual([]);
+    expect(
+      config.plotterExtensions.state[ext]?.instances?.[placed.instanceId]
+    ).toBeUndefined();
+    expect(service.panelPages().map((p) => p.id)).not.toContain(blank.id);
+    expect(service.panelPages()).toHaveLength(1);
+  });
+
+  it('stores a page title and column count', () => {
+    const blank = service.panelPages()[0];
+    service.setPanelPage({ ...blank, title: 'Tanks', cols: 2 });
+    expect(service.panelPages()).toEqual([
+      { id: blank.id, title: 'Tanks', cols: 2 }
+    ]);
+  });
+
+  it('shares the drawer with extension panels, one at a time', () => {
+    service.openPanel(ext, 'tool');
+    expect(service.visiblePanel()).not.toBeNull();
+
+    service.setWidgetPanelOpen(true);
+    expect(service.widgetPanelOpen()).toBe(true);
+    expect(service.visiblePanel()).toBeNull();
+
+    service.openPanel(ext, 'tool');
+    expect(service.widgetPanelOpen()).toBe(false);
+    expect(service.visiblePanel()).not.toBeNull();
+  });
+});

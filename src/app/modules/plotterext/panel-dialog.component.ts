@@ -30,6 +30,8 @@ export interface PlotterPanelDialogData {
   /** Title shown when there is no panel (e.g. the widget name). */
   title?: string;
   targetInstance?: string | null;
+  /** The target widget is on the map, so it can be moved and sized to screens. */
+  onMap?: boolean;
   targetWidget?: string | null;
   /** The image overlay a configuration panel is opened for. */
   targetOverlay?: string | null;
@@ -61,19 +63,23 @@ export interface PlotterPanelDialogData {
     }
     @if (data.targetInstance) {
       <!-- in dialog content for its themed text colour (see .pe-panel-noconfig) -->
-      <mat-dialog-content class="pe-panel-screen">
-        <fb-screen-class-picker
-          [value]="minScreen()"
-          (changed)="setMinScreen($event)"
-        />
-      </mat-dialog-content>
+      @if (data.onMap !== false) {
+        <mat-dialog-content class="pe-panel-screen">
+          <fb-screen-class-picker
+            [value]="minScreen()"
+            (changed)="setMinScreen($event)"
+          />
+        </mat-dialog-content>
+      }
       <mat-dialog-actions class="pe-panel-actions">
         <button mat-button class="pe-remove" (click)="removeWidget()">
           <mat-icon>delete</mat-icon> Remove widget
         </button>
-        <button mat-button (click)="moveWidget()">
-          <mat-icon>open_with</mat-icon> Move
-        </button>
+        @if (data.onMap !== false) {
+          <button mat-button (click)="moveWidget()">
+            <mat-icon>open_with</mat-icon> Move
+          </button>
+        }
       </mat-dialog-actions>
     }
   `,

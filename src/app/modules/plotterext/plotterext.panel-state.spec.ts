@@ -118,7 +118,10 @@ describe('PlotterExtensionService panel state', () => {
           provide: AppFacade,
           useValue: {
             config: {
-              plotterExtensions: { widgets: [] },
+              plotterExtensions: {
+                widgets: [],
+                panel: { pages: [], widgets: [] }
+              },
               display: { nightMode: false },
               map: { center: [0, 0], zoomLevel: 10 }
             },

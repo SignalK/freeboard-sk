@@ -143,19 +143,30 @@ export function contentOf(config: IAppConfig): LayoutContent {
 /**
  * Put a layout into the config: its widgets replace the config's, and its
  * instance settings replace every extension's. Extension-wide settings belong
- * to the user, not the layout, and stay.
+ * to the user, not the layout, and stay, as do the settings of the widgets on
+ * the widget panel, which is not part of any layout.
  */
 export function applyContent(config: IAppConfig, content: LayoutContent) {
   const copy = structuredClone(content);
   const ext = config.plotterExtensions;
   ext.widgets = copy.widgets;
+  const onPanel = new Set(ext.panel.widgets.map((w) => w.instanceId));
   const state = (ext.state = ext.state ?? {});
   for (const extension of new Set([
     ...Object.keys(state),
     ...Object.keys(copy.instances)
   ])) {
     const kept = state[extension] ?? {};
-    const instances = copy.instances[extension];
+    const panelInstances = Object.entries(kept.instances ?? {}).filter(([id]) =>
+      onPanel.has(id)
+    );
+    const instances =
+      copy.instances[extension] || panelInstances.length
+        ? {
+            ...Object.fromEntries(panelInstances),
+            ...copy.instances[extension]
+          }
+        : undefined;
     state[extension] = {
       ...(kept.extension && { extension: kept.extension }),
       ...(instances && { instances })

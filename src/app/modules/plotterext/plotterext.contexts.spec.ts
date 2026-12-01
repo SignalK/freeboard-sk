@@ -24,7 +24,13 @@ import type { PlotterExtensionWidget } from '../../types';
 // embedding-host kind is covered by plotterext.embedding-host.spec.ts.
 describe('PlotterExtensionService iframe contexts', () => {
   let service: PlotterExtensionService;
-  let config: { plotterExtensions: { widgets: []; state?: object } };
+  let config: {
+    plotterExtensions: {
+      widgets: [];
+      panel: { pages: []; widgets: [] };
+      state?: object;
+    };
+  };
   let saveConfig: ReturnType<typeof vi.fn>;
   const detachers: Array<() => void> = [];
   const clients: ExtensionClient[] = [];
@@ -32,7 +38,9 @@ describe('PlotterExtensionService iframe contexts', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    config = { plotterExtensions: { widgets: [] } };
+    config = {
+      plotterExtensions: { widgets: [], panel: { pages: [], widgets: [] } }
+    };
     saveConfig = vi.fn();
     TestBed.configureTestingModule({
       providers: [

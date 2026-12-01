@@ -1,5 +1,5 @@
 // Right-side drawer hosting extension panels opened via toolbar buttons or
-// ui.openPanel. keepAlive panels stay loaded when hidden (their iframe
+// ui.openPanel, and Freeboard's own widget panel. keepAlive panels stay loaded when hidden (their iframe
 // element is preserved — reparenting an iframe would reload it); onOpen
 // panels are removed from the registry and destroyed on close.
 
@@ -19,6 +19,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { PlotterExtensionService } from './plotterext.service';
 import { PanelContribution } from './types';
+import { WidgetPanelComponent } from './widget-panel.component';
 import type { ActionInvocation } from './actions';
 
 @Component({
@@ -84,7 +85,12 @@ export class PlotterPanelFrame implements OnInit, OnDestroy {
 
 @Component({
   selector: 'fb-plotterext-panel-drawer',
-  imports: [MatButtonModule, MatIconModule, PlotterPanelFrame],
+  imports: [
+    MatButtonModule,
+    MatIconModule,
+    PlotterPanelFrame,
+    WidgetPanelComponent
+  ],
   host: { '[class.pe-open]': 'isOpen()' },
   // The drawer is an in-flow flex sibling of the map container (not an
   // overlay): when open it widens and pushes the display to the left, so
@@ -92,7 +98,18 @@ export class PlotterPanelFrame implements OnInit, OnDestroy {
   // while hidden (keepAlive) — only the visible one is shown.
   template: `
     <div class="pe-drawer-inner" (transitionend)="onTransitionEnd($event)">
-      @if (service.visiblePanel(); as v) {
+      @if (service.widgetPanelOpen()) {
+        <div class="pe-drawer-head">
+          <span>Widgets</span>
+          <button
+            mat-icon-button
+            (click)="service.setWidgetPanelOpen(false)"
+            aria-label="Close panel"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      } @else if (service.visiblePanel(); as v) {
         <div class="pe-drawer-head">
           <span>{{ v.panel.title }}</span>
           <button
@@ -105,6 +122,11 @@ export class PlotterPanelFrame implements OnInit, OnDestroy {
         </div>
       }
       <div class="pe-drawer-bodies">
+        @if (service.widgetPanelOpen()) {
+          <div class="pe-drawer-body">
+            <fb-widget-panel></fb-widget-panel>
+          </div>
+        }
         @for (entry of service.openPanels(); track entry.key) {
           <div class="pe-drawer-body" [class.pe-body-hidden]="!entry.visible">
             <fb-plotterext-panel-frame
@@ -169,7 +191,9 @@ export class PlotterPanelDrawer {
   protected service = inject(PlotterExtensionService);
 
   // host width follows the open state (see host binding above)
-  protected isOpen = computed(() => !!this.service.visiblePanel());
+  protected isOpen = computed(
+    () => !!this.service.visiblePanel() || this.service.widgetPanelOpen()
+  );
 
   constructor() {
     // resize the OL map as the drawer width animates so the viewport tracks
