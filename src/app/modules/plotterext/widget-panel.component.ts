@@ -1,6 +1,8 @@
 // The widget panel shown in the side drawer: pages of widget cells, for
 // readings wanted now and then rather than on the chart all the time. Only
 // the page on screen is loaded; the drawer destroys the panel when it closes.
+// A widget is moved the way it is on the map: its settings dialog starts the
+// move, then it is dragged or a highlighted cell tapped, on any page.
 
 import {
   Component,
@@ -28,7 +30,13 @@ import {
   parseSize
 } from './types';
 import { AreaWidget, Cell, occupancy } from './widget-placement';
-import { columnsThatFit, originAt, pageArea } from './widget-panel';
+import {
+  MoveTarget,
+  columnsThatFit,
+  moveTargets,
+  originAt,
+  pageArea
+} from './widget-panel';
 
 // Height over width of a cell, as on the map (--pe-cell-h / --pe-cell-w in
 // the widget overlay), so a widget looks the same in both places.
@@ -118,12 +126,29 @@ const MOVE_SLOP_PX = 15;
     <div class="wp-body" #body>
       <div
         class="wp-grid"
+        #grid
         [style.grid-template-columns]="'repeat(' + page().cols + ', 1fr)'"
         [style.grid-auto-rows.px]="cellHeight()"
       >
         @for (placed of pageWidgets(); track placed.instanceId) {
-          <div class="wp-cell" [style]="cellStyle(placed)">
+          @let moving =
+            placed.instanceId === service.movingPanelWidget()?.instanceId;
+          <div
+            class="wp-cell"
+            [class.wp-moving]="moving"
+            [style]="cellStyle(placed)"
+            [style.transform]="moving ? dragTransform() : null"
+          >
             <fb-plotterext-widget [placed]="placed"></fb-plotterext-widget>
+            @if (moving) {
+              <div
+                class="wp-move-shield"
+                (pointerdown)="dragStart($event)"
+                (pointermove)="dragMove($event)"
+                (pointerup)="dragEnd($event)"
+                (pointercancel)="pointerCancel($event)"
+              ></div>
+            }
           </div>
         }
         @for (cell of emptyCells(); track cell.col + ',' + cell.row) {
@@ -143,8 +168,22 @@ const MOVE_SLOP_PX = 15;
             (keydown.enter)="addAt(cell)"
           ></div>
         }
+        @for (target of targets(); track target.col + ',' + target.row) {
+          <div
+            class="wp-slot"
+            [class.wp-slot-hover]="target === dragOver()"
+            [style.grid-column]="target.col + 1"
+            [style.grid-row]="target.row + 1"
+            role="button"
+            tabindex="0"
+            aria-label="Move the widget here"
+            (click)="drop(target)"
+            (keydown.enter)="drop(target)"
+            (keydown.space)="$event.preventDefault(); drop(target)"
+          ></div>
+        }
       </div>
-      @if (!pageWidgets().length) {
+      @if (!pageWidgets().length && !service.movingPanelWidget()) {
         <div class="wp-hint">
           @if (hasWidgetChoices()) {
             Press and hold an empty space to add a widget
@@ -154,6 +193,21 @@ const MOVE_SLOP_PX = 15;
         </div>
       }
     </div>
+    @if (service.movingPanelWidget(); as moving) {
+      <div class="wp-move-bar">
+        <mat-icon>open_with</mat-icon>
+        <span>
+          @if (moving.anchor === page().id) {
+            Drag the widget, or tap where it should go
+          } @else if (targets().length) {
+            Tap where the widget should go
+          } @else {
+            The widget does not fit on this page
+          }
+        </span>
+        <button mat-button (click)="cancelMove()">Cancel</button>
+      </div>
+    }
   `,
   styles: [
     `
@@ -217,6 +271,43 @@ const MOVE_SLOP_PX = 15;
         border-color: rgba(41, 182, 246, 0.6);
         outline: none;
       }
+      .wp-moving {
+        position: relative;
+        z-index: 2;
+        outline: 2px solid #29b6f6;
+        outline-offset: 2px;
+      }
+      /* over the widget, so a drag moves it instead of reaching its iframe */
+      .wp-move-shield {
+        position: absolute;
+        inset: 0;
+        cursor: grab;
+        touch-action: none;
+      }
+      .wp-slot {
+        z-index: 1;
+        border-radius: 10px;
+        border: 2px dashed rgba(41, 182, 246, 0.7);
+        background: rgba(41, 182, 246, 0.12);
+        cursor: pointer;
+      }
+      .wp-slot-hover,
+      .wp-slot:hover,
+      .wp-slot:focus-visible {
+        background: rgba(41, 182, 246, 0.35);
+        outline: none;
+      }
+      .wp-move-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 4px 4px 12px;
+        flex: 0 0 auto;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .wp-move-bar span {
+        flex: 1;
+      }
       .wp-hint {
         position: absolute;
         inset: 0;
@@ -271,6 +362,8 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
 
   @ViewChild('body', { static: true })
   private body!: ElementRef<HTMLElement>;
+  @ViewChild('grid', { static: true })
+  private grid!: ElementRef<HTMLElement>;
 
   protected settingsOpen = signal(false);
   private bodySize = signal({ width: 0, height: 0 });
@@ -342,6 +435,20 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
         })
     )
   );
+  /** Where the panel widget being moved can be dropped on this page. */
+  protected targets = computed<MoveTarget[]>(() => {
+    const moving = this.service.movingPanelWidget();
+    if (!moving) return [];
+    const others = this.pageWidgets()
+      .filter((p) => p.instanceId !== moving.instanceId)
+      .map((p) => ({ col: p.col, row: p.row, size: this.sizeOf(p) }));
+    return moveTargets(
+      this.area(),
+      others,
+      this.sizeOf(moving),
+      moving.anchor === this.page().id ? moving : undefined
+    );
+  });
   protected hasWidgetChoices = computed(
     () => this.service.widgetChoices().length > 0
   );
@@ -356,6 +463,7 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.holdCancel();
+    this.service.cancelPanelMove();
     this.resizeObserver?.disconnect();
   }
 
@@ -386,6 +494,7 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
   /** Offer the widgets that fit at a cell, and place the one chosen. */
   protected addAt(cell: Cell) {
     this.holdCancel();
+    if (this.service.movingPanelWidget()) return;
     const candidates: WidgetCandidate[] = [];
     for (const choice of this.service.widgetChoices()) {
       const origin = originAt(
@@ -411,6 +520,7 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
   protected holdStart(e: PointerEvent, cell: Cell) {
     this.holdCancel();
     if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (this.service.movingPanelWidget()) return;
     this.downPoint = { x: e.clientX, y: e.clientY };
     this.holdTimer = setTimeout(() => this.addAt(cell), HOLD_MS);
   }
@@ -426,6 +536,97 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
     if (this.holdTimer) clearTimeout(this.holdTimer);
     this.holdTimer = null;
     this.downPoint = null;
+  }
+
+  // ---------- moving a widget ----------
+
+  protected drop(target: MoveTarget) {
+    this.dragCancel();
+    this.service.dropPanelWidget(this.page(), target.origin);
+  }
+
+  protected cancelMove() {
+    this.dragCancel();
+    this.service.cancelPanelMove();
+  }
+
+  private drag: {
+    pointerId: number;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null = null;
+  private readonly dragOffset = signal<{ x: number; y: number } | null>(null);
+  protected readonly dragOver = signal<MoveTarget | null>(null);
+  protected dragTransform = computed(() => {
+    const offset = this.dragOffset();
+    return offset ? `translate(${offset.x}px, ${offset.y}px)` : null;
+  });
+
+  protected dragStart(e: PointerEvent) {
+    if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (this.drag) return;
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    this.drag = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      moved: false
+    };
+  }
+
+  /** Whether an event is from the pointer that started the drag. */
+  private isDragPointer(e: PointerEvent): boolean {
+    return !!this.drag && this.drag.pointerId === e.pointerId;
+  }
+
+  protected dragMove(e: PointerEvent) {
+    if (!this.drag || !this.isDragPointer(e)) return;
+    const x = e.clientX - this.drag.x;
+    const y = e.clientY - this.drag.y;
+    if (!this.drag.moved && x * x + y * y <= MOVE_SLOP_PX * MOVE_SLOP_PX) {
+      return;
+    }
+    this.drag.moved = true;
+    this.dragOffset.set({ x, y });
+    this.dragOver.set(this.targetAt(e.clientX, e.clientY));
+  }
+
+  protected dragEnd(e: PointerEvent) {
+    // a second finger lifting must not end or cancel the drag in hand
+    if (!this.isDragPointer(e)) return;
+    const drag = this.drag;
+    this.dragCancel();
+    if (!drag) return;
+    if (!drag.moved) {
+      // A tap on the widget being moved leaves it where it is.
+      this.cancelMove();
+      return;
+    }
+    const target = this.targetAt(e.clientX, e.clientY);
+    if (target) this.drop(target);
+  }
+
+  protected pointerCancel(e: PointerEvent) {
+    if (this.isDragPointer(e)) this.dragCancel();
+  }
+
+  protected dragCancel() {
+    this.drag = null;
+    this.dragOffset.set(null);
+    this.dragOver.set(null);
+  }
+
+  /** The drop target under a screen point, if any. */
+  private targetAt(x: number, y: number): MoveTarget | null {
+    const rect = this.grid.nativeElement.getBoundingClientRect();
+    const cols = this.page().cols;
+    const width = (rect.width - (cols - 1) * WIDGET_CELL_GAP) / cols;
+    const col = Math.floor((x - rect.left) / (width + WIDGET_CELL_GAP));
+    const row = Math.floor(
+      (y - rect.top) / (this.cellHeight() + WIDGET_CELL_GAP)
+    );
+    return this.targets().find((t) => t.col === col && t.row === row) ?? null;
   }
 
   private sizeOf(placed: PlacedWidget) {

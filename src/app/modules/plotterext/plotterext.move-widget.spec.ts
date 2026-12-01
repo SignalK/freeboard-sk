@@ -59,6 +59,7 @@ describe('PlotterExtensionService moving a widget', () => {
   let config: {
     plotterExtensions: {
       widgets: PlacedWidget[];
+      panel: { pages: []; widgets: PlacedWidget[] };
       state?: Record<string, unknown>;
     };
   };
@@ -75,7 +76,9 @@ describe('PlotterExtensionService moving a widget', () => {
       strip('sog', 'cb', 0)
     ];
     saves = 0;
-    config = { plotterExtensions: { widgets } };
+    config = {
+      plotterExtensions: { widgets, panel: { pages: [], widgets: [] } }
+    };
     const appStub = {
       config,
       debug: () => {},

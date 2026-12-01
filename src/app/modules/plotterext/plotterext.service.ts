@@ -979,7 +979,7 @@ export class PlotterExtensionService {
   ): boolean {
     const panel = this.iframePanel(extension, panelId);
     if (!panel) return false;
-    this.widgetPanelOpen.set(false);
+    this.setWidgetPanelOpen(false);
     const key = `${extension}/${panelId}`;
     this.openPanels.update((panels) => {
       // Keep the target plus any keepAlive panels; drop non-keepAlive panels
@@ -1008,6 +1008,7 @@ export class PlotterExtensionService {
   /** Open or close the widget panel, which shares the drawer with extension panels. */
   setWidgetPanelOpen(open: boolean) {
     if (open) this.closeVisiblePanel();
+    else this.cancelPanelMove();
     this.widgetPanelOpen.set(open);
   }
 
@@ -1874,9 +1875,12 @@ export class PlotterExtensionService {
     this.followingPanel = true;
     this.panelRevision.update((n) => n + 1);
     this.app.config$.subscribe((event) => {
-      if (event === 'ready') this.panelRevision.update((n) => n + 1);
+      if (event === 'ready') {
+        this.panelRevision.update((n) => n + 1);
+        this.endMoveOfHiddenWidget();
+      }
       if (!this.app.config.display.widgetPanel) {
-        this.widgetPanelOpen.set(false);
+        this.setWidgetPanelOpen(false);
       }
     });
   }
@@ -2587,6 +2591,7 @@ export class PlotterExtensionService {
     } finally {
       // the change is in the config even when saving it failed (storage full)
       this.panelRevision.update((n) => n + 1);
+      this.endMoveOfHiddenWidget();
     }
   }
 
@@ -2687,14 +2692,24 @@ export class PlotterExtensionService {
     return targets;
   });
 
-  /** Start moving a placed widget: the overlay shows where it can go. */
+  /**
+   * Start moving a placed widget: the map overlay, or the widget panel for a
+   * panel widget, shows where it can go.
+   */
   startMove(instanceId: string) {
+    if (this.isPanelWidget(instanceId)) {
+      this.movingWidget.set(null);
+      this.movingPanelId.set(instanceId);
+      return;
+    }
+    this.cancelPanelMove();
     const placed = this.shownWidgets().find((p) => p.instanceId === instanceId);
     this.movingWidget.set(placed ?? null);
   }
 
   cancelMove() {
     this.movingWidget.set(null);
+    this.cancelPanelMove();
   }
 
   /**
@@ -2718,6 +2733,55 @@ export class PlotterExtensionService {
     this.app.saveConfig();
     this.refreshActiveWidgets();
     return true;
+  }
+
+  // ---------- moving a widget on the widget panel ----------
+
+  // Kept apart from movingWidget so the map overlay shows no drop targets
+  // for a panel widget: moving between the map and the panel is not offered.
+  private readonly movingPanelId = signal<string | null>(null);
+
+  /** The panel widget being moved, while it is placed and its extension present. */
+  readonly movingPanelWidget = computed(() => {
+    const id = this.movingPanelId();
+    if (!id) return null;
+    return this.activePanelWidgets().find((p) => p.instanceId === id) ?? null;
+  });
+
+  cancelPanelMove() {
+    this.movingPanelId.set(null);
+  }
+
+  /**
+   * Drop the panel widget being moved at an origin on a page, storing the
+   * page if it is the blank one, and show that page. A page the widget leaves
+   * empty is dropped (see prunePages).
+   */
+  dropPanelWidget(page: WidgetPanelPage, origin: Cell) {
+    const moving = untracked(this.movingPanelWidget);
+    this.cancelPanelMove();
+    if (!moving) return;
+    try {
+      this.savePanel((panel) => {
+        if (!panel.pages.some((p) => p.id === page.id)) {
+          panel.pages.push({ ...page });
+        }
+        const stored = panel.widgets.find(
+          (w) => w.instanceId === moving.instanceId
+        );
+        if (!stored) return;
+        stored.anchor = page.id;
+        stored.col = origin.col;
+        stored.row = origin.row;
+      });
+    } finally {
+      // the move is in the config even when saving it failed (storage full),
+      // and a page it emptied may be gone, shifting the pages after it
+      const index = untracked(this.panelPages).findIndex(
+        (p) => p.id === page.id
+      );
+      if (index !== -1) this.widgetPanelPage.set(index);
+    }
   }
 
   /**
@@ -2789,11 +2853,17 @@ export class PlotterExtensionService {
     this.endMoveOfHiddenWidget();
   }
 
-  /** A widget removed or no longer shown mid-move ends the move. */
+  /**
+   * A widget removed or no longer shown mid-move ends the move, on the map or
+   * the panel, so it does not come back when its extension does.
+   */
   private endMoveOfHiddenWidget() {
     const moving = untracked(this.movingWidget);
     if (moving && !untracked(this.shownWidgets).includes(moving)) {
       this.cancelMove();
+    }
+    if (untracked(this.movingPanelId) && !untracked(this.movingPanelWidget)) {
+      this.cancelPanelMove();
     }
   }
 
