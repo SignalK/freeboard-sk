@@ -113,7 +113,9 @@ describe('widget panel pages', () => {
         pageArea(p, 'A', [{ col: 0, row: 5, size: { cols: 1, rows: 2 } }], 4)
           .rows
       ).toBe(7);
-      expect(pageArea(p, 'A', [], 0).rows).toBe(1);
+      // two at least, so a widget two rows tall fits a short panel
+      expect(pageArea(p, 'A', [], 0).rows).toBe(2);
+      expect(pageArea(p, 'A', [], 1).rows).toBe(2);
     });
 
     it('places a widget at the pressed cell, anywhere on the page', () => {

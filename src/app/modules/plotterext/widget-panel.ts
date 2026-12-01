@@ -59,7 +59,8 @@ export function prunePages(panel: WidgetPanel) {
 
 /**
  * A page's grid: its columns, and enough rows to fill `fitRows` (what the
- * panel shows without scrolling) or to reach its lowest widget.
+ * panel shows without scrolling) or to reach its lowest widget. Never fewer
+ * than two, so a widget two rows tall fits a short panel (the page scrolls).
  */
 export function pageArea(
   page: WidgetPanelPage,
@@ -71,7 +72,7 @@ export function pageArea(
   return {
     label,
     cols: page.cols,
-    rows: Math.max(1, fitRows, lowest),
+    rows: Math.max(2, fitRows, lowest),
     gravity: 'none',
     colFill: 'left'
   };

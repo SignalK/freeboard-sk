@@ -323,8 +323,16 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
     }
     return cells;
   });
+  // Every stored widget on the page counts, including one whose extension
+  // is away: it must still fit when the extension comes back.
   protected columnChoices = computed(() =>
-    columnsThatFit(PANEL_COLUMN_CHOICES, this.areaWidgets())
+    columnsThatFit(
+      PANEL_COLUMN_CHOICES,
+      this.service
+        .panel()
+        .widgets.filter((p) => p.anchor === this.page().id)
+        .map((p) => ({ col: p.col, row: p.row, size: this.sizeOf(p) }))
+    )
   );
   protected hasWidgetChoices = computed(
     () => this.service.widgetChoices().length > 0

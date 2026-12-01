@@ -2582,8 +2582,12 @@ export class PlotterExtensionService {
     if (panel.pages.some((p) => p.id === untracked(this.blankPageId))) {
       this.blankPageId.set(uuid.v4());
     }
-    this.app.saveConfig();
-    this.panelRevision.update((n) => n + 1);
+    try {
+      this.app.saveConfig();
+    } finally {
+      // the change is in the config even when saving it failed (storage full)
+      this.panelRevision.update((n) => n + 1);
+    }
   }
 
   /** Place a widget on a panel page, storing the page if it is the blank one. */

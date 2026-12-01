@@ -48,10 +48,12 @@ describe('PlotterExtensionService widget panel', () => {
     };
   };
   let saves: number;
+  let saveFails: boolean;
   let configEvents: Subject<'ready' | 'saved'>;
 
   beforeEach(() => {
     saves = 0;
+    saveFails = false;
     configEvents = new Subject();
     config = {
       display: { widgetPanel: true },
@@ -61,7 +63,10 @@ describe('PlotterExtensionService widget panel', () => {
       config,
       configReady: true,
       config$: configEvents,
-      saveConfig: () => saves++,
+      saveConfig: () => {
+        saves++;
+        if (saveFails) throw new Error('storage full');
+      },
       debug: () => {}
     };
     TestBed.configureTestingModule({
@@ -132,6 +137,13 @@ describe('PlotterExtensionService widget panel', () => {
     ).toBeUndefined();
     expect(service.panelPages().map((p) => p.id)).not.toContain(blank.id);
     expect(service.panelPages()).toHaveLength(1);
+  });
+
+  it('shows a change the config could not save', () => {
+    saveFails = true;
+    expect(() => placeOnBlank()).toThrow('storage full');
+    expect(service.activePanelWidgets()).toHaveLength(1);
+    expect(service.panelPages()).toHaveLength(2);
   });
 
   it('stores a page title and column count', () => {
