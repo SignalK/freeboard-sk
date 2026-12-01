@@ -255,6 +255,23 @@ describe('PlotterExtensionService widget panel', () => {
       expect(service.widgetPanelPage()).toBe(1);
     });
 
+    it('shows the page a widget moved to even when saving fails', () => {
+      const { blank: first, placed } = placeOnBlank();
+      const second = service.panelPages().at(-1)!;
+      place(second);
+      service.widgetPanelPage.set(1);
+      saveFails = true;
+
+      service.startMove(placed.instanceId);
+      expect(() =>
+        service.dropPanelWidget(second, { col: 1, row: 0 })
+      ).toThrow();
+      // the emptied first page is gone, so the destination is now page 0
+      expect(service.panelPages()[0].id).toBe(second.id);
+      expect(service.panelPages().map((p) => p.id)).not.toContain(first.id);
+      expect(service.widgetPanelPage()).toBe(0);
+    });
+
     it('drops the page a moved widget leaves empty', () => {
       const { blank: first, placed } = placeOnBlank();
       const second = service.panelPages().at(-1)!;

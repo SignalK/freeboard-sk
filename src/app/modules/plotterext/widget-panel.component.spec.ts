@@ -134,6 +134,27 @@ describe('WidgetPanelComponent moving a widget', () => {
     });
   });
 
+  it('keeps the drag when a second finger lifts', () => {
+    startMove();
+    const from = centre(0, 0);
+    const to = centre(2, 1);
+    shield().dispatchEvent(pointerEvent('pointerdown', from));
+    shield().dispatchEvent(
+      pointerEvent('pointerdown', { ...to, pointerId: 2, isPrimary: false })
+    );
+    shield().dispatchEvent(pointerEvent('pointerup', { ...to, pointerId: 2 }));
+    shield().dispatchEvent(
+      pointerEvent('pointercancel', { ...to, pointerId: 2 })
+    );
+    expect(cancelPanelMove).not.toHaveBeenCalled();
+    shield().dispatchEvent(pointerEvent('pointermove', to));
+    shield().dispatchEvent(pointerEvent('pointerup', to));
+    expect(dropPanelWidget).toHaveBeenCalledWith(pages()[0], {
+      col: 2,
+      row: 1
+    });
+  });
+
   it('ends the move when the widget itself is tapped', () => {
     startMove();
     const at = centre(0, 0);

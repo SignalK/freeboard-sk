@@ -2761,20 +2761,27 @@ export class PlotterExtensionService {
     const moving = untracked(this.movingPanelWidget);
     this.cancelPanelMove();
     if (!moving) return;
-    this.savePanel((panel) => {
-      if (!panel.pages.some((p) => p.id === page.id)) {
-        panel.pages.push({ ...page });
-      }
-      const stored = panel.widgets.find(
-        (w) => w.instanceId === moving.instanceId
+    try {
+      this.savePanel((panel) => {
+        if (!panel.pages.some((p) => p.id === page.id)) {
+          panel.pages.push({ ...page });
+        }
+        const stored = panel.widgets.find(
+          (w) => w.instanceId === moving.instanceId
+        );
+        if (!stored) return;
+        stored.anchor = page.id;
+        stored.col = origin.col;
+        stored.row = origin.row;
+      });
+    } finally {
+      // the move is in the config even when saving it failed (storage full),
+      // and a page it emptied may be gone, shifting the pages after it
+      const index = untracked(this.panelPages).findIndex(
+        (p) => p.id === page.id
       );
-      if (!stored) return;
-      stored.anchor = page.id;
-      stored.col = origin.col;
-      stored.row = origin.row;
-    });
-    const index = untracked(this.panelPages).findIndex((p) => p.id === page.id);
-    if (index !== -1) this.widgetPanelPage.set(index);
+      if (index !== -1) this.widgetPanelPage.set(index);
+    }
   }
 
   /**
