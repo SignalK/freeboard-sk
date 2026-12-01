@@ -119,15 +119,15 @@ describe('S57Style — lookups chosen before a change', () => {
       .expectOne('assets/s57/chartsymbols.xml')
       .flush(chartSymbolsXml);
     const style = new S57Style(service);
-    // a fairway's boundary is a dashed line under Plain boundaries and a
-    // complex line, which this renderer does not draw, under Symbolized
-    const fairway = area('FAIRWY');
-    const plain = style.getStyle(fairway, 10);
+    // a caution area's boundary is a wide traffic-coloured dashed line under
+    // Plain boundaries and the magenta complex line CTNARE51 under Symbolized
+    const caution = area('CTNARE');
+    const plain = style.getStyle(caution, 10);
 
     service.setOptions({ ...DefaultOptions, boundaries: 'Symbolized' });
 
-    const symbolized = style.getStyle(area('FAIRWY'), 10);
+    const symbolized = style.getStyle(area('CTNARE'), 10);
     expect(symbolized).not.toEqual(plain);
-    expect(style.getStyle(fairway, 10)).toEqual(symbolized);
+    expect(style.getStyle(caution, 10)).toEqual(symbolized);
   });
 });

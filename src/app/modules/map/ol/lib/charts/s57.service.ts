@@ -20,6 +20,13 @@ interface Symbol {
   locationY: number;
 }
 
+// a complex line style (LC) as chartsymbols.xml defines it: the colour and
+// pen width of its vector symbol
+export interface LineStyle {
+  colorName: string;
+  width: number;
+}
+
 export interface Lookup {
   name: string;
   geometryType: GeometryType;
@@ -135,6 +142,7 @@ interface ColorTableXml {
 })
 export class S57Service {
   private chartSymbols: Map<string, Symbol> = new Map<string, Symbol>();
+  private lineStyles: Map<string, LineStyle> = new Map<string, LineStyle>();
   private colorTables: ColorTable[] = [];
   private selectedColorTable = 0;
   private chartSymbolsImage?: HTMLImageElement;
@@ -177,6 +185,7 @@ export class S57Service {
           const parser = new xml2js.Parser({ strict: false, trim: true });
           parser.parseString(symbolsXml, (err, symbolsJs) => {
             this.processSymbols(symbolsJs);
+            this.processLineStyles(symbolsJs);
             this.processLookup(symbolsJs);
             this.processColors(symbolsJs);
             this.lookupsReady.set(!err && this.lookups.length > 0);
@@ -287,6 +296,28 @@ export class S57Service {
         }
       }
     );
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  private processLineStyles(symbolsJson: any) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const lineStyles: any[] =
+      symbolsJson['CHARTSYMBOLS']['LINE-STYLES']?.[0]?.['LINE-STYLE'] ?? [];
+    lineStyles.forEach((lineStyle) => {
+      // COLOR-REF pairs a one-letter pen with a five-letter colour name
+      const colorName = (lineStyle['COLOR-REF']?.[0] ?? '').substring(1, 6);
+      const penWidth = /SW(\d+)/.exec(lineStyle['HPGL']?.[0] ?? '');
+      if (lineStyle['NAME']?.[0] && colorName) {
+        this.lineStyles.set(lineStyle['NAME'][0], {
+          colorName,
+          width: penWidth ? parseInt(penWidth[1]) : 1
+        });
+      }
+    });
+  }
+
+  public getLineStyle(name: string): LineStyle | undefined {
+    return this.lineStyles.get(name);
   }
 
   private compareLookup(a: Lookup, b: Lookup): number {

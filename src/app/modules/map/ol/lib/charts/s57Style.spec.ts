@@ -48,7 +48,7 @@ describe('S57Style.GetCSQQUALIN01 — COALNE radar conspicuity (CONRAD)', () => 
   it('leaves the CONRAD branch alone when QUAPOS applies', () => {
     expect(
       qualin(coastline({ layer: 'COALNE', QUAPOS: '4', CONRAD: '1' }))
-    ).toEqual(['LC(LOWACC21']);
+    ).toEqual(['LC(LOWACC21)']);
   });
 
   it('draws a plain coastline for a non-COALNE layer', () => {
