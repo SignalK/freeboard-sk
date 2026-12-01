@@ -82,7 +82,7 @@ interface CellStyle {
                 (pointerdown)="dragStart($event)"
                 (pointermove)="dragMove($event)"
                 (pointerup)="dragEnd($event)"
-                (pointercancel)="dragCancel()"
+                (pointercancel)="pointerCancel($event)"
               ></div>
             }
           </div>
@@ -298,10 +298,12 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   private unregisterHitTester: (() => void) | null = null;
 
   constructor() {
-    // A move can end without this overlay (its widget hidden by a resize), so
-    // a drag still in hand must not carry its offset into the next move.
+    // A move can end without this overlay (its widget hidden by a resize), or
+    // switch straight to another widget, so a drag still in hand must not
+    // carry its offset or its pointer into the next move.
     effect(() => {
-      if (!this.service.movingWidget()) untracked(() => this.dragCancel());
+      this.service.movingWidget();
+      untracked(() => this.dragCancel());
     });
   }
 
@@ -381,7 +383,12 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
 
   // ---------- dragging a widget being moved ----------
 
-  private drag: { x: number; y: number; moved: boolean } | null = null;
+  private drag: {
+    pointerId: number;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null = null;
   private readonly dragOffset = signal<{ x: number; y: number } | null>(null);
   private readonly dragOver = signal<{
     anchor: AnchorId;
@@ -405,12 +412,23 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
 
   dragStart(e: PointerEvent) {
     if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (this.drag) return;
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    this.drag = { x: e.clientX, y: e.clientY, moved: false };
+    this.drag = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      moved: false
+    };
+  }
+
+  /** Whether an event is from the pointer that started the drag. */
+  private isDragPointer(e: PointerEvent): boolean {
+    return !!this.drag && this.drag.pointerId === e.pointerId;
   }
 
   dragMove(e: PointerEvent) {
-    if (!this.drag) return;
+    if (!this.drag || !this.isDragPointer(e)) return;
     const x = e.clientX - this.drag.x;
     const y = e.clientY - this.drag.y;
     if (!this.drag.moved && x * x + y * y <= MOVE_SLOP_PX * MOVE_SLOP_PX) {
@@ -427,6 +445,8 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   }
 
   dragEnd(e: PointerEvent) {
+    // a second finger lifting must not end or cancel the drag in hand
+    if (!this.isDragPointer(e)) return;
     const drag = this.drag;
     this.dragCancel();
     if (!drag) return;
@@ -442,6 +462,10 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   cancelMove() {
     this.dragCancel();
     this.service.cancelMove();
+  }
+
+  pointerCancel(e: PointerEvent) {
+    if (this.isDragPointer(e)) this.dragCancel();
   }
 
   dragCancel() {
