@@ -48,8 +48,12 @@ touchscreen, hold your finger on it until it lifts (it gains a shadow, and
 buzzes on devices that can), then drag; a quick swipe still scrolls the
 panel sideways when its readings don't fit. It stays near whichever corner
 you leave it by when the screen resizes or turns, and it reopens there the
-next time a course is active. The position is remembered on each device
-separately, so a tablet and a laptop can each keep it where it suits them.
+next time a course is active. To put it back, double-click it — or
+double-tap it on a touchscreen — anywhere that isn't a button. It returns
+to the lower left corner, clear of any widgets along the bottom of the
+chart, and Freeboard keeps placing it there until you drag it again. The
+position is remembered on each device separately, so a tablet and a laptop
+can each keep it where it suits them.
 
 **Seeing the chart through the course panel.** Settings → Display →
 **Panel background** sets how see-through the panel is. **85 %** or **70 %**
