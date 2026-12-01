@@ -59,6 +59,18 @@ describe('lightDescription', () => {
     ).toBe('Fl(3) 10s');
   });
 
+  it('writes each group of a compound characteristic after its own part', () => {
+    expect(
+      lightDescription(
+        { LITCHR: 25, SIGGRP: '(6)(1)', COLOUR: '1', SIGPER: 15 },
+        true
+      )
+    ).toBe('Q(6)+LFl W 15s');
+    expect(lightDescription({ LITCHR: 14, SIGGRP: '(2)(1)' }, true)).toBe(
+      'Fl(2)+LFl'
+    );
+  });
+
   it('has no description without a known characteristic', () => {
     expect(lightDescription({ COLOUR: '1', SIGPER: 4 }, true)).toBeNull();
     expect(lightDescription({ LITCHR: 99 }, true)).toBeNull();
@@ -107,11 +119,24 @@ describe('lightSector', () => {
 });
 
 describe('sectorColourToken', () => {
-  it('draws red and green in their colour, other light colours yellow', () => {
+  it('draws red and green in their colour, white and yellow yellow', () => {
     expect(sectorColourToken({ COLOUR: '3' })).toBe('LITRD');
     expect(sectorColourToken({ COLOUR: '4' })).toBe('LITGN');
     expect(sectorColourToken({ COLOUR: '1' })).toBe('LITYW');
     expect(sectorColourToken({ COLOUR: '6' })).toBe('LITYW');
+    expect(sectorColourToken({ COLOUR: '11' })).toBe('LITYW');
+  });
+
+  it('draws white and red red, white and green green, in either order', () => {
+    expect(sectorColourToken({ COLOUR: '1,3' })).toBe('LITRD');
+    expect(sectorColourToken({ COLOUR: '3,1' })).toBe('LITRD');
+    expect(sectorColourToken({ COLOUR: '1,4' })).toBe('LITGN');
+    expect(sectorColourToken({ COLOUR: '4,1' })).toBe('LITGN');
+  });
+
+  it('draws other colours and none in magenta', () => {
+    expect(sectorColourToken({ COLOUR: '5' })).toBe('CHMGD');
+    expect(sectorColourToken({ COLOUR: '3,4' })).toBe('CHMGD');
     expect(sectorColourToken({})).toBe('CHMGD');
   });
 });

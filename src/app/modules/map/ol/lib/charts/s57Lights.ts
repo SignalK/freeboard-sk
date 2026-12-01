@@ -157,20 +157,42 @@ export function lightSector(props: Properties): LightSector | null {
 }
 
 /**
- * The S-52 colour token a sector arc is drawn in, from the light's first
- * colour: red, green, or the white and yellow light colour for the rest.
+ * The S-52 colour token a sector arc is drawn in (LIGHTS06): red for red or
+ * white and red, green for green or white and green, yellow for white,
+ * yellow or orange, magenta for anything else.
  */
 export function sectorColourToken(props: Properties): string {
-  switch (codes(props['COLOUR'])[0]) {
-    case 3:
-      return 'LITRD';
-    case 4:
-      return 'LITGN';
-    case undefined:
-      return 'CHMGD';
-    default:
-      return 'LITYW';
+  const colours = codes(props['COLOUR']);
+  const only = (...set: number[]) =>
+    colours.length > 0 && colours.every((c) => set.includes(c));
+  if (only(3) || (only(1, 3) && colours.includes(3))) {
+    return 'LITRD';
   }
+  if (only(4) || (only(1, 4) && colours.includes(4))) {
+    return 'LITGN';
+  }
+  if (colours.length === 1 && [1, 6, 11].includes(colours[0])) {
+    return 'LITYW';
+  }
+  return 'CHMGD';
+}
+
+/**
+ * The characteristic with its signal group. A compound characteristic
+ * (`Q+LFl`) carries one group per part (`(6)(1)`), each written after its
+ * own part: `Q(6)+LFl`.
+ */
+function characteristicWithGroup(
+  characteristic: string,
+  siggrp: unknown
+): string {
+  const parts = characteristic.split('+');
+  const groups =
+    typeof siggrp === 'string' ? (siggrp.match(/\([^)]*\)/g) ?? []) : [];
+  if (parts.length > 1 && groups.length === parts.length) {
+    return parts.map((part, i) => part + chartedGroup(groups[i])).join('+');
+  }
+  return characteristic + chartedGroup(siggrp);
 }
 
 /**
@@ -193,7 +215,7 @@ export function lightDescription(
   const sigper = numberOf(props['SIGPER']);
   const parts = [
     abbreviations(props['CATLIT'], CATLIT, ' '),
-    characteristic + chartedGroup(props['SIGGRP']),
+    characteristicWithGroup(characteristic, props['SIGGRP']),
     withColour ? abbreviations(props['COLOUR'], COLOUR, '') : '',
     sigper !== undefined && sigper > 0 ? `${formatNumber(sigper)}s` : '',
     abbreviations(props['STATUS'], STATUS, ' ')
