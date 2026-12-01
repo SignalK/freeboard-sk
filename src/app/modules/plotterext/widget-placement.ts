@@ -3,16 +3,11 @@
 // is placed on it, so every area (the map's anchors and any other the host
 // offers) follows the same rules.
 
-import { WidgetArea } from './types';
+import { CellSize, WidgetArea } from './types';
 
 export interface Cell {
   col: number;
   row: number;
-}
-
-export interface CellSize {
-  cols: number;
-  rows: number;
 }
 
 /** A widget on an area: its origin cell and its size in cells. */
@@ -50,8 +45,8 @@ export function covers(origin: Cell, size: CellSize, cell: Cell): boolean {
 
 /**
  * A placement is valid when every needed cell is free and, on an area with
- * gravity, the widget does not "float": a one-row widget off the gravity row
- * needs the gravity-row cells under it occupied.
+ * gravity, the widget does not "float": the cells next to it on the gravity
+ * side, if it is not against that edge, must be occupied.
  */
 export function isValidOrigin(
   area: WidgetArea,
@@ -68,11 +63,12 @@ export function isValidOrigin(
       if (occupied[r][c]) return false;
     }
   }
-  if (size.rows === 1 && area.gravity !== 'none') {
-    const gravityRow = area.gravity === 'bottom' ? rows - 1 : 0;
-    if (origin.row !== gravityRow) {
+  if (area.gravity !== 'none') {
+    const support =
+      area.gravity === 'bottom' ? origin.row + size.rows : origin.row - 1;
+    if (support >= 0 && support < rows) {
       for (let c = origin.col; c < origin.col + size.cols; c++) {
-        if (!occupied[gravityRow][c]) return false;
+        if (!occupied[support][c]) return false;
       }
     }
   }

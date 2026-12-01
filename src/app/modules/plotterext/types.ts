@@ -44,6 +44,12 @@ export const HOST_CAPABILITIES = [
 
 export type WidgetSize = '1x1' | '2x1' | '1x2' | '2x2';
 
+/** A widget's size in grid cells. */
+export interface CellSize {
+  cols: number;
+  rows: number;
+}
+
 /**
  * A grid of cells widgets are placed on. Each map anchor is one; a host can
  * offer others. Placement rules for an area live in widget-placement.ts.
@@ -53,9 +59,9 @@ export interface WidgetArea {
   cols: number;
   rows: number;
   /**
-   * The edge widgets pack from: the gravity row fills before a one-row
-   * widget may sit in a row further from that edge. `none` lets a widget go
-   * on any free cells.
+   * The edge widgets pack from: a widget not against that edge needs the
+   * cells next to it on that side occupied. `none` lets a widget go on any
+   * free cells.
    */
   gravity: 'top' | 'bottom' | 'none';
   /** The side columns fill from first. */
@@ -375,10 +381,7 @@ export function cellHeightPx(): number {
   return Math.min(124, Math.max(84, 0.095 * window.innerWidth));
 }
 
-export function parseSize(size: WidgetSize | string): {
-  cols: number;
-  rows: number;
-} {
+export function parseSize(size: WidgetSize | string): CellSize {
   const m = /^([12])x([12])$/.exec(size ?? '');
   if (!m) return { cols: 1, rows: 1 };
   return { cols: Number(m[1]), rows: Number(m[2]) };

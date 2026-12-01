@@ -72,6 +72,7 @@ import {
   MAP_AREAS,
   AnchorId,
   BackgroundContribution,
+  CellSize,
   ButtonContribution,
   HOST_API_VERSION,
   HOST_CAPABILITIES,
@@ -92,7 +93,6 @@ import {
 import {
   type AreaWidget,
   type Cell,
-  type CellSize,
   covers,
   findOrigin,
   occupancy

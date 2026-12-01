@@ -77,6 +77,20 @@ describe('widget placement', () => {
       ).toBe(true);
     });
 
+    it('keeps any widget from floating on an area more than two rows tall', () => {
+      const tall: WidgetArea = { ...free, cols: 1, rows: 3, gravity: 'bottom' };
+      const bottomOnly = occupancy(tall, [at(0, 2)]);
+      expect(isValidOrigin(tall, ONE, { col: 0, row: 0 }, bottomOnly)).toBe(
+        false
+      );
+      expect(isValidOrigin(tall, ONE, { col: 0, row: 1 }, bottomOnly)).toBe(
+        true
+      );
+      const empty = occupancy(tall, []);
+      expect(isValidOrigin(tall, TALL, { col: 0, row: 0 }, empty)).toBe(false);
+      expect(isValidOrigin(tall, TALL, { col: 0, row: 1 }, empty)).toBe(true);
+    });
+
     it('lets a one-row widget go on any free cell of a gravity-free area', () => {
       const empty = occupancy(free, []);
       expect(isValidOrigin(free, ONE, { col: 2, row: 3 }, empty)).toBe(true);
