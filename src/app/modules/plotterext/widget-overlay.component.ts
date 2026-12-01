@@ -298,10 +298,12 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   private unregisterHitTester: (() => void) | null = null;
 
   constructor() {
-    // A move can end without this overlay (its widget hidden by a resize), so
-    // a drag still in hand must not carry its offset into the next move.
+    // A move can end without this overlay (its widget hidden by a resize), or
+    // switch straight to another widget, so a drag still in hand must not
+    // carry its offset or its pointer into the next move.
     effect(() => {
-      if (!this.service.movingWidget()) untracked(() => this.dragCancel());
+      this.service.movingWidget();
+      untracked(() => this.dragCancel());
     });
   }
 

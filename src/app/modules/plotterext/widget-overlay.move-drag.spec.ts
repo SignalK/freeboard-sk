@@ -142,6 +142,32 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 1, row: 0 });
   });
 
+  it('lets a new move start its own drag when it replaces one in hand', () => {
+    const { overlay, target } = startDrag();
+    overlay.dragMove(
+      pointerEvent('pointermove', { x: 150, y: 50, pointerType: 'touch' })
+    );
+    movingWidget.set({
+      instanceId: 'j',
+      extension: 'e',
+      widget: 'w',
+      anchor: 'tr',
+      col: 1,
+      row: 1
+    });
+    fixture.detectChanges();
+    expect(overlay.dragTransform()).toBeNull();
+
+    const next = { pointerId: 4, pointerType: 'touch' as const };
+    const down = pointerEvent('pointerdown', { x: 150, y: 150, ...next });
+    Object.defineProperty(down, 'target', { value: target });
+    overlay.dragStart(down);
+    const to = { x: 350, y: 150, ...next };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 3, row: 1 });
+  });
+
   // isPrimary is per pointer type, so a pen is primary while a finger drags.
   it('keeps the drag when a pointer of another type presses', () => {
     const { overlay, target } = startDrag();
