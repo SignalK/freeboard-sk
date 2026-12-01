@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlotterExtensionOverlay } from './widget-overlay.component';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlacedWidget } from './types';
@@ -12,9 +12,13 @@ import { pointerEvent } from './windows/testing';
 describe('PlotterExtensionOverlay drag of a widget being moved', () => {
   let fixture: ComponentFixture<PlotterExtensionOverlay>;
   const movingWidget = signal<PlacedWidget | null>(null);
+  const dropMovingWidget = vi.fn();
+  const cancelMove = vi.fn();
 
   beforeEach(() => {
     movingWidget.set(null);
+    dropMovingWidget.mockReset();
+    cancelMove.mockReset();
     TestBed.configureTestingModule({
       imports: [PlotterExtensionOverlay],
       providers: [
@@ -27,7 +31,9 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
             movingWidget,
-            moveTargets: () => new Proxy({}, { get: () => [] })
+            moveTargets: () => new Proxy({}, { get: () => [] }),
+            dropMovingWidget,
+            cancelMove
           }
         }
       ]
@@ -58,5 +64,81 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     movingWidget.set(null);
     fixture.detectChanges();
     expect(overlay.dragTransform()).toBeNull();
+  });
+
+  // Lay out the top-right area (4 x 2 cells) as 400 x 200 px at the origin,
+  // and start moving a widget with the first finger on its top-left cell.
+  const startDrag = () => {
+    const overlay = fixture.componentInstance;
+    movingWidget.set({
+      instanceId: 'i',
+      extension: 'e',
+      widget: 'w',
+      anchor: 'tr',
+      col: 0,
+      row: 0
+    });
+    fixture.detectChanges();
+    const area = (fixture.nativeElement as HTMLElement).querySelector(
+      '.pe-anchor[data-anchor="tr"]'
+    ) as HTMLElement;
+    area.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        right: 400,
+        bottom: 200,
+        width: 400,
+        height: 200
+      }) as DOMRect;
+    const target = document.createElement('div');
+    target.setPointerCapture = () => undefined;
+    const down = pointerEvent('pointerdown', {
+      x: 50,
+      y: 50,
+      pointerType: 'touch'
+    });
+    Object.defineProperty(down, 'target', { value: target });
+    overlay.dragStart(down);
+    return { overlay, target };
+  };
+
+  const secondFinger = (
+    overlay: PlotterExtensionOverlay,
+    target: HTMLElement
+  ) => {
+    const at = { x: 350, y: 150, pointerId: 2, pointerType: 'touch' as const };
+    const down = pointerEvent('pointerdown', { ...at, isPrimary: false });
+    Object.defineProperty(down, 'target', { value: target });
+    overlay.dragStart(down);
+    overlay.dragEnd(pointerEvent('pointerup', { ...at, isPrimary: false }));
+    overlay.pointerCancel(
+      pointerEvent('pointercancel', { ...at, isPrimary: false })
+    );
+  };
+
+  it('ignores a second finger before the first has moved', () => {
+    const { overlay, target } = startDrag();
+    secondFinger(overlay, target);
+    expect(cancelMove).not.toHaveBeenCalled();
+    expect(dropMovingWidget).not.toHaveBeenCalled();
+
+    const to = { x: 350, y: 150, pointerType: 'touch' as const };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 3, row: 1 });
+    expect(cancelMove).not.toHaveBeenCalled();
+  });
+
+  it('ignores a second finger while the first is dragging', () => {
+    const { overlay, target } = startDrag();
+    const to = { x: 150, y: 50, pointerType: 'touch' as const };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    secondFinger(overlay, target);
+    expect(dropMovingWidget).not.toHaveBeenCalled();
+    expect(overlay.dragTransform()).toBe('translate(100px, 0px)');
+
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 1, row: 0 });
   });
 });
