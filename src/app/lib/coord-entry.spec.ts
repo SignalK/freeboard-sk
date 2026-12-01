@@ -10,7 +10,9 @@ import {
   withoutDirection,
   fromUtm,
   parseAngle,
+  parsePosition,
   toUtm,
+  usesLetterO,
   utmZoneFor
 } from './coord-entry';
 
@@ -326,5 +328,86 @@ describe('UTM', () => {
     expect(fromUtm({ ...ok, easting: 1_000_000 })).toBeNull();
     expect(fromUtm({ ...ok, northing: -1 })).toBeNull();
     expect(fromUtm({ ...ok, northing: NaN })).toBeNull();
+  });
+});
+
+describe('parsePosition', () => {
+  const near = (
+    actual: [number, number] | null,
+    [lon, lat]: [number, number]
+  ) => {
+    expect(actual).not.toBeNull();
+    const [x, y] = actual as [number, number];
+    expect(y).toBeCloseTo(lat, 9);
+    expect(x).toBeCloseTo(lon, 9);
+  };
+  const DMS = 47 + 38 / 60 + 15 / 3600;
+
+  it('reads signed decimal degrees, latitude first', () => {
+    near(parsePosition('47.6375, -3.5'), [-3.5, 47.6375]);
+    near(parsePosition('47.6375,-3.5'), [-3.5, 47.6375]);
+    near(parsePosition('-47.6375 3.5'), [3.5, -47.6375]);
+    near(parsePosition('47.6375; 3.5'), [3.5, 47.6375]);
+  });
+
+  it('reads decimal commas when another separator divides the halves', () => {
+    near(parsePosition('47,6375, -3,5'), [-3.5, 47.6375]);
+    near(parsePosition('47,6375 N 3,5 W'), [-3.5, 47.6375]);
+  });
+
+  it('reads degrees and decimal minutes with hemisphere letters', () => {
+    near(parsePosition(`47°38.250'N 3°30.000'W`), [-3.5, 47.6375]);
+    near(parsePosition(`N 47° 38.250' W 003° 30.000'`), [-3.5, 47.6375]);
+    near(parsePosition('47 38.25 S, 3 30 E'), [3.5, -47.6375]);
+    near(parsePosition('47 38.25 -3 30'), [-3.5, 47.6375]);
+  });
+
+  it('reads degrees, minutes and seconds', () => {
+    near(parsePosition(`47°38'15"N 3°30'00"W`), [-3.5, DMS]);
+    near(parsePosition('47°38′15″S 3°30′0″E'), [3.5, -DMS]);
+    near(parsePosition('47 38 15 3 30 0'), [3.5, DMS]);
+  });
+
+  it('reads a hemisphere letter that ends the latitude without a space', () => {
+    near(parsePosition('47.6375N3.5W'), [-3.5, 47.6375]);
+  });
+
+  it('takes the longitude first when the letters say so', () => {
+    near(parsePosition('3.5 W 47.6375 N'), [-3.5, 47.6375]);
+  });
+
+  it('reads a typeset minus sign and surrounding white space', () => {
+    near(parsePosition('  47.6375, \u22123.5\n'), [-3.5, 47.6375]);
+  });
+
+  it('splits an even run of numbers into halves of the same notation', () => {
+    near(parsePosition('47 38 3 30'), [3.5, 47 + 38 / 60]);
+  });
+
+  it.each([
+    [''],
+    ['47.6375'],
+    ['hello world'],
+    ['91, 3.5'],
+    ['47.6375, 181'],
+    ['47.6 N 3.5 N'],
+    ['47.6 E 3.5 W'],
+    [`47°38.250'N 3°30.000'O`],
+    ['47.6375, 3.5 '.repeat(20)]
+  ])('finds no single position in %j', (text) => {
+    expect(parsePosition(text)).toBeNull();
+  });
+});
+
+describe('usesLetterO', () => {
+  it('spots O given as a hemisphere', () => {
+    expect(usesLetterO(`3°30.000'O`)).toBe(true);
+    expect(usesLetterO('O 3 30')).toBe(true);
+    expect(usesLetterO('47.6 n 3.5 o')).toBe(true);
+  });
+
+  it('ignores an O inside a word and plain E or W', () => {
+    expect(usesLetterO('3.5 W')).toBe(false);
+    expect(usesLetterO('North 47')).toBe(false);
   });
 });

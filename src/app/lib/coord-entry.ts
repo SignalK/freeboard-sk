@@ -367,6 +367,89 @@ export function dropDigitBefore(
   return { text, caret };
 }
 
+// What may stand between the latitude and the longitude of a position.
+const POSITION_SEPARATORS = /[\s,;/]/;
+const POSITION_SEPARATORS_AT_END = /[\s,;/]+$/;
+const POSITION_SEPARATORS_AT_START = /^[\s,;/]+/;
+// Longer than any position written out in full: text copied from somewhere
+// else entirely, not worth trying every split of.
+const POSITION_MAX_LENGTH = 100;
+
+const numberCount = (s: string) => (s.match(/\d+(?:[.,]\d+)?/g) ?? []).length;
+
+/**
+ * Read a whole position, latitude and longitude, from one piece of text, as a
+ * position copied from a chart, a pilot book, a web page or a message comes:
+ * `47.6375, -3.5`, `47°38.250'N 3°30.000'W`, `N 47 38 15 W 3 30 0`.
+ *
+ * Each half may be in any notation `parseAngle` reads. The latitude comes
+ * first, unless hemisphere letters on both halves say otherwise.
+ *
+ * Every place the text could split into a latitude and a longitude is tried.
+ * When several read as a position, the one whose halves have the same number
+ * of parts wins (`47 38 3 30` is 47° 38', 3° 30'); if that still leaves more
+ * than one, the text is ambiguous and nothing is returned.
+ *
+ * @returns `[lon, lat]`, or `null` when the text holds no single position
+ */
+export function parsePosition(text: string): [number, number] | null {
+  // The minus sign and en dash of typeset text count as a minus.
+  const s = (text ?? '').trim().toUpperCase().replace(/[−–]/g, '-');
+  if (!s || s.length > POSITION_MAX_LENGTH) {
+    return null;
+  }
+
+  const found: Array<{ lon: number; lat: number; balanced: boolean }> = [];
+  const tryHalves = (left: string, right: string) => {
+    const a = left.replace(POSITION_SEPARATORS_AT_END, '');
+    const b = right.replace(POSITION_SEPARATORS_AT_START, '');
+    if (!a || !b) {
+      return;
+    }
+    const balanced = numberCount(a) === numberCount(b);
+    const lat = parseAngle(a, 'lat');
+    const lon = parseAngle(b, 'lon');
+    if (lat !== null && lon !== null) {
+      found.push({ lon, lat, balanced });
+    }
+    if (/[A-Z]/.test(a) && /[A-Z]/.test(b)) {
+      const swappedLat = parseAngle(b, 'lat');
+      const swappedLon = parseAngle(a, 'lon');
+      if (swappedLat !== null && swappedLon !== null) {
+        found.push({ lon: swappedLon, lat: swappedLat, balanced });
+      }
+    }
+  };
+
+  for (let i = 1; i < s.length; i++) {
+    if (POSITION_SEPARATORS.test(s[i])) {
+      tryHalves(s.slice(0, i), s.slice(i + 1));
+    } else if (/[A-Z]/.test(s[i - 1]) && /[\d+-]/.test(s[i])) {
+      // "47.6375N3.5W": the hemisphere letter alone ends the latitude.
+      tryHalves(s.slice(0, i), s.slice(i));
+    }
+  }
+
+  const single = (list: typeof found): [number, number] | null => {
+    const distinct = new Map(list.map((p) => [`${p.lon},${p.lat}`, p]));
+    if (distinct.size !== 1) {
+      return null;
+    }
+    const [p] = distinct.values();
+    return [p.lon, p.lat];
+  };
+  return single(found) ?? single(found.filter((p) => p.balanced));
+}
+
+/**
+ * True when the text gives a hemisphere as `O`. It is east in German and
+ * Dutch (Ost, Oost) but west in French, Spanish, Italian and Portuguese
+ * (Ouest, Oeste, Ovest), so it is refused rather than read either way.
+ */
+export function usesLetterO(text: string): boolean {
+  return /(^|[^A-Z])O(?![A-Z])/i.test(text ?? '');
+}
+
 export interface UtmPosition {
   zone: number;
   hemisphere: 'N' | 'S';
