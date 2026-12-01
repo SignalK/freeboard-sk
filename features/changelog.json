@@ -218,5 +218,6 @@
   { "feature": "alerts", "kind": "new", "since": "v1.8.0-rc1", "date": "2018-09-12", "title": "0.1.0 Port to Angular framework" },
   { "feature": "alerts", "pr": 1376, "kind": "enhanced", "since": "v3.5.0", "date": "2026-11-22", "title": "feat(alarms): keep routine alerts off the chart and show the rest compactly" },
   { "feature": "own-vessel-display", "pr": 1386, "kind": "enhanced", "date": "2026-12-01", "title": "feat(vessels): draw the own vessel from its hull type" },
-  { "feature": "split-view", "pr": 1396, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): show a radar or camera picture beside the chart in the split view" }
+  { "feature": "split-view", "pr": 1396, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): show a radar or camera picture beside the chart in the split view" },
+  { "feature": "alerts", "pr": 1394, "kind": "enhanced", "date": "2026-12-01", "title": "feat(alarms): show where aboard an alert is" }
 ]

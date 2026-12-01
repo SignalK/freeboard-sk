@@ -27,6 +27,16 @@ Cards and rows are translucent, so the chart shows through them. A card or row
 closes when you acknowledge it. A Person Overboard card stays until the MOB is
 ended.
 
+## Where aboard
+
+An alert can say where aboard it is, as NMEA 2000 alerts from systems such as
+Maretron N2KView or CZone do. Freeboard then shows the place after the message,
+for example **Highwater · ER Port**, so four bilge alarms that all read
+"Highwater" can be told apart. The place shows on the card or row and in the
+Alarms list. On a narrow screen the message is shortened before the place is.
+The place is left out when the message already names it. Select an alert in the
+Alarms list to see its details, where the place has its own **Location** line.
+
 ## The Alarms button
 
 The red **Alarms** button at the top of the left toolbar shows how many alerts
