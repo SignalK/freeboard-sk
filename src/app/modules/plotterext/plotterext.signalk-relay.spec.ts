@@ -261,32 +261,51 @@ describe('PlotterExtensionService Signal K relay', () => {
     socket.open(['subscriptionIds']);
     deliver(socket, DEPTH, 4.1, 'sounder.a');
     deliver(socket, DEPTH, 4.3, 'sounder.b');
+    deliver(socket, DEPTH, 4.2, 'sounder.a');
 
     const second = await connect();
     const received: Array<{ $source?: string; value: unknown }> = [];
     await second.signalk.subscribe([DEPTH], (ev) => received.push(ev));
 
     await vi.waitFor(() =>
+      // the source that sent last comes last, as other contexts saw it
       expect(received.map((ev) => [ev.$source, ev.value])).toEqual([
-        ['sounder.a', 4.1],
-        ['sounder.b', 4.3]
+        ['sounder.b', 4.3],
+        ['sounder.a', 4.2]
       ])
     );
   });
 
-  it('sends a context no value again for a path it already holds', async () => {
+  it('sends the value to a new handler in a context already holding the path', async () => {
     const client = await connect();
-    const received: unknown[] = [];
-    await client.signalk.subscribe([SOG], (ev) => received.push(ev));
+    const first: unknown[] = [];
+    await client.signalk.subscribe([SOG], (ev) => first.push(ev));
     const socket = FakeWebSocket.sockets[0];
     socket.open(['subscriptionIds']);
     deliver(socket, SOG, 3.2);
-    await vi.waitFor(() => expect(received).toHaveLength(1));
+    await vi.waitFor(() => expect(first).toHaveLength(1));
 
-    await client.signalk.subscribe([SOG], () => {});
+    const second: Array<{ value: unknown }> = [];
+    await client.signalk.subscribe([SOG], (ev) => second.push(ev));
+
+    await vi.waitFor(() => expect(second.map((ev) => ev.value)).toEqual([3.2]));
+  });
+
+  it('sends no value from a connection closed when the last path was released', async () => {
+    const client = await connect();
+    const unsubscribeSog = await client.signalk.subscribe([SOG], () => {});
+    // without subscription ids, only closing the socket ends the path
+    FakeWebSocket.sockets[0].open();
+    deliver(FakeWebSocket.sockets[0], SOG, 3.2);
+    await unsubscribeSog();
+
+    const other = await connect();
+    const received: unknown[] = [];
+    await other.signalk.subscribe([SOG], (ev) => received.push(ev));
     await settle();
 
-    expect(received).toHaveLength(1);
+    expect(FakeWebSocket.sockets).toHaveLength(2);
+    expect(received).toEqual([]);
   });
 
   it('sends the latest value of a path released on a server without subscription ids', async () => {

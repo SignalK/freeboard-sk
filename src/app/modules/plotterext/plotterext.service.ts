@@ -1415,7 +1415,9 @@ export class PlotterExtensionService {
   // server sends a path's current values only when it is first subscribed
   // upstream, and a path released by every context stays subscribed on a
   // server without subscription ids. So a context that subscribes later gets
-  // them from here instead of waiting for the next change.
+  // them from here instead of waiting for the next change. They are kept
+  // through a dropped connection, as the best values known until the new
+  // socket opens and the server sends them again.
   private latestValues = new Map<string, Map<string, SkValueEvent>>();
   // Paths subscribed on the current socket, each with the path as its
   // subscriptionId
@@ -3581,14 +3583,13 @@ export class PlotterExtensionService {
             { code: RPC_ERRORS.INVALID_PARAMS, reason: 'INVALID_PATHS' }
           );
         }
-        const held = new Set([...ctx.skSubs.values()].flat());
         const subscriptionId = `sk-${++ctx.skSubSeq}`;
         ctx.skSubs.set(subscriptionId, paths as string[]);
         this.acquirePaths(paths as string[]);
-        // A context already holding a path has its value; sending it again
-        // would reach its existing handlers twice.
-        for (const path of paths as string[]) {
-          if (held.has(path)) continue;
+        // Sent to the whole context, as a direct Signal K subscription would:
+        // a handler the context already had for a path gets the value again,
+        // the new one gets it for the first time.
+        for (const path of new Set(paths as string[])) {
           for (const latest of this.latestValues.get(path)?.values() ?? []) {
             ctx.conn.publish(`sk.${path}`, latest);
           }
@@ -3790,7 +3791,9 @@ export class PlotterExtensionService {
           timestamp: update.timestamp,
           $source: update.$source ?? update.source?.label
         };
+        // re-added so the replay ends with the source that sent last
         const sources = this.latestValues.get(pv.path) ?? new Map();
+        sources.delete(event.$source ?? '');
         sources.set(event.$source ?? '', event);
         this.latestValues.set(pv.path, sources);
         // still streamed for a path no context holds (see latestValues)
