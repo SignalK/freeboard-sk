@@ -205,6 +205,14 @@ interface LiveContext {
   skSubSeq: number;
 }
 
+/** A Signal K path value as relayed to extension contexts (`sk.<path>`). */
+interface SkValueEvent {
+  path: string;
+  value: unknown;
+  timestamp?: string;
+  $source?: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PlotterExtensionService {
   // id -> manifest, as discovered from the resources API
@@ -1403,6 +1411,10 @@ export class PlotterExtensionService {
   private ws: WebSocket | null = null;
   private wsReady = false;
   private pathRefs = new Map<string, number>();
+  // The latest value of each subscribed path. The server sends the current
+  // value only when a path is first subscribed upstream, so a context that
+  // subscribes later gets it from here instead of waiting for a change.
+  private latestValues = new Map<string, SkValueEvent>();
   // Paths subscribed on the current socket, each with the path as its
   // subscriptionId
   private socketPaths = new Set<string>();
@@ -3570,6 +3582,10 @@ export class PlotterExtensionService {
         const subscriptionId = `sk-${++ctx.skSubSeq}`;
         ctx.skSubs.set(subscriptionId, paths as string[]);
         this.acquirePaths(paths as string[]);
+        for (const path of paths as string[]) {
+          const latest = this.latestValues.get(path);
+          if (latest) ctx.conn.publish(`sk.${path}`, latest);
+        }
         return { subscriptionId };
       },
       'signalk.unsubscribe': async (params) => {
@@ -3636,6 +3652,7 @@ export class PlotterExtensionService {
       const count = this.pathRefs.get(path) ?? 0;
       if (count <= 1) {
         this.pathRefs.delete(path);
+        this.latestValues.delete(path);
         gone.push(path);
       } else {
         this.pathRefs.set(path, count - 1);
@@ -3756,12 +3773,13 @@ export class PlotterExtensionService {
       if (!Array.isArray(update.values)) continue;
       for (const pv of update.values) {
         if (!pv?.path || !this.pathRefs.has(pv.path)) continue;
-        const event = {
+        const event: SkValueEvent = {
           path: pv.path,
           value: pv.value,
           timestamp: update.timestamp,
           $source: update.$source ?? update.source?.label
         };
+        this.latestValues.set(pv.path, event);
         for (const ctx of this.contexts) {
           ctx.conn.publish(`sk.${pv.path}`, event);
         }

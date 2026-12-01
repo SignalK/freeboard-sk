@@ -208,4 +208,56 @@ describe('PlotterExtensionService Signal K relay', () => {
     expect(socket.sent.some((msg) => msg['unsubscribe'])).toBe(false);
     expect(subscribedPaths(socket)).toEqual([SOG, DEPTH]);
   });
+
+  const deliver = (socket: FakeWebSocket, path: string, value: unknown) =>
+    socket.onmessage?.({
+      data: JSON.stringify({
+        updates: [
+          {
+            timestamp: '2026-12-01T00:00:00Z',
+            $source: 'test',
+            values: [{ path, value }]
+          }
+        ]
+      })
+    });
+
+  it('sends the current value to a context subscribing to a path already subscribed', async () => {
+    const first = await connect();
+    await first.signalk.subscribe([SOG], () => {});
+    const socket = FakeWebSocket.sockets[0];
+    socket.open(['subscriptionIds']);
+    deliver(socket, SOG, 3.2);
+
+    const second = await connect();
+    const received: unknown[] = [];
+    await second.signalk.subscribe([SOG], (ev) => received.push(ev));
+
+    await vi.waitFor(() =>
+      expect(received).toEqual([
+        {
+          path: SOG,
+          value: 3.2,
+          timestamp: '2026-12-01T00:00:00Z',
+          $source: 'test'
+        }
+      ])
+    );
+  });
+
+  it('sends no value left from before a path was released', async () => {
+    const client = await connect();
+    const unsubscribeSog = await client.signalk.subscribe([SOG], () => {});
+    await subscribe(client, [DEPTH]);
+    const socket = FakeWebSocket.sockets[0];
+    socket.open(['subscriptionIds']);
+    deliver(socket, SOG, 3.2);
+    await unsubscribeSog();
+
+    const received: unknown[] = [];
+    await client.signalk.subscribe([SOG], (ev) => received.push(ev));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(received).toEqual([]);
+  });
 });
