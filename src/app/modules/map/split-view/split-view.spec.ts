@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeZoom,
+  chartOffset,
   clampRatio,
   DEFAULT_SPLIT_VIEW,
   fitRatio,
@@ -8,6 +9,7 @@ import {
   paneFrameKey,
   paneInset,
   paneStatusBarLift,
+  dividerAt,
   parseSplitViewState,
   ratioFromPointer,
   resolvePane,
@@ -53,6 +55,22 @@ describe('ratioFromPointer', () => {
   });
 });
 
+describe('ratioFromPointer with the sides swapped', () => {
+  const rect = { left: 100, top: 50, width: 1000, height: 600 };
+
+  it('measures the main chart from the far edge', () => {
+    expect(ratioFromPointer(rect, 500, 0, false, true)).toBeCloseTo(0.6);
+    expect(ratioFromPointer(rect, 0, 290, true, true)).toBeCloseTo(0.6);
+  });
+});
+
+describe('dividerAt', () => {
+  it('puts the divider at the main chart share, or across from it when swapped', () => {
+    expect(dividerAt(0.6, false)).toBe(0.6);
+    expect(dividerAt(0.6, true)).toBeCloseTo(0.4);
+  });
+});
+
 describe('fitRatio', () => {
   it('keeps a ratio that leaves both panes room', () => {
     expect(fitRatio(0.6, 1200, 340)).toBe(0.6);
@@ -91,7 +109,8 @@ describe('parseSplitViewState', () => {
       follow: true,
       zoom: 9.5,
       center: [22.1, 60.2],
-      pane: { extension: 'radar-plugin', panel: 'ppi' }
+      pane: { extension: 'radar-plugin', panel: 'ppi' },
+      swapped: true
     };
     expect(parseSplitViewState(JSON.stringify(stored))).toEqual(stored);
   });
@@ -224,6 +243,11 @@ describe('paneInset', () => {
 
   it('keeps a page below the chart clear of both toolbars', () => {
     expect(paneInset(54, true)).toEqual({ left: 54, right: 54 });
+    expect(paneInset(54, true, true)).toEqual({ left: 54, right: 54 });
+  });
+
+  it('keeps a page left of the chart clear of the left toolbar', () => {
+    expect(paneInset(54, false, true)).toEqual({ left: 54, right: 0 });
   });
 });
 
@@ -270,5 +294,24 @@ describe('paneFrameKey', () => {
     expect(
       paneFrameKey({ ...ppi, panel: { ...ppi.panel, url: '/r2' } })
     ).not.toBe(paneFrameKey(ppi));
+  });
+});
+
+describe('chartOffset', () => {
+  it('is nothing while the chart starts the panel', () => {
+    expect(chartOffset({ left: 0, top: 0 }, { left: 0, top: 0 })).toEqual({
+      left: 0,
+      top: 0
+    });
+  });
+
+  it('measures from the panel to the chart, wherever the panel is', () => {
+    expect(
+      chartOffset({ left: 40, top: 10 }, { left: 680.4, top: 10 })
+    ).toEqual({ left: 640, top: 0 });
+    expect(chartOffset({ left: 0, top: 10 }, { left: 0, top: 418.6 })).toEqual({
+      left: 0,
+      top: 409
+    });
   });
 });

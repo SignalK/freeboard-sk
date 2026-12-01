@@ -211,6 +211,10 @@
       }
       @if (splitView.enabled()) {
         <mat-divider></mat-divider>
+        <button mat-menu-item (click)="splitView.swapSides()">
+          <mat-icon>swap_horiz</mat-icon>
+          <span>Swap sides</span>
+        </button>
         <button mat-menu-item (click)="splitView.close()">
           <mat-icon>close</mat-icon>
           <span>Close split view</span>
@@ -711,6 +715,7 @@
             class="mapPanel"
             [class.split]="splitActive()"
             [class.stacked]="splitActive() && splitView.stacked()"
+            [class.swapped]="splitActive() && splitView.swapped()"
             (dragover)="mapDragOver($event)"
             (drop)="mapDrop($event)"
           >
@@ -775,7 +780,7 @@
           ></fb-pe-window-layer>
 
           <!-- North Arrow -->
-          <div style="position: absolute; top: 60px; left: 56px; width: 50px">
+          <div class="northArrow">
             <img
               #northArrow
               src="./assets/img/north_arrow.svg"

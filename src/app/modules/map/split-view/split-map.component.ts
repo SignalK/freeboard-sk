@@ -49,6 +49,10 @@ import { zoomKeyDirection } from 'src/app/lib/zoom-keys';
 import { mirrorLayers } from './layer-mirror';
 import { hitsAtPixel } from 'src/app/modules/map/ol/lib/data-overlay/overlay-hits';
 import {
+  CHART_LEFT_VAR,
+  CHART_TOP_VAR,
+  chartOffset,
+  dividerAt,
   fitRatio,
   PaneInset,
   paneFrameKey,
@@ -119,7 +123,8 @@ function positioned(el: Element): HTMLElement[] {
   host: {
     '[class.active-pane]': 'split.secondaryActive()',
     '[class.stacked]': 'split.stacked()',
-    '[class.dragging]': 'dragging()'
+    '[class.dragging]': 'dragging()',
+    '[class.swapped]': 'split.swapped()'
   }
 })
 export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
@@ -154,6 +159,8 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private stopMirror: (() => void) | undefined;
   private stopUseWatch: (() => void)[] = [];
   private panelSize: ResizeObserver | undefined;
+  private chartPlace: ResizeObserver | undefined;
+  private placeFrame = 0;
   private gripFrame = 0;
   private gripRatio: number | null = null;
   private vessels: Subscription | undefined;
@@ -162,6 +169,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private gripRect: DOMRect | null = null;
   private gripPanel: [number, number] | null = null;
   private gripStacked = false;
+  private gripSwapped = false;
   private gripStart = 0;
   /** How far along the split from the divider the grip was pressed. */
   private gripOffset = 0;
@@ -175,6 +183,11 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private documentListeners: [string, (e: Event) => void][] = [];
 
   constructor() {
+    effect(() => {
+      this.split.swapped();
+      this.split.stacked();
+      untracked(() => this.placeChartControls());
+    });
     effect(() => {
       if (this.split.follow()) {
         untracked(() => this.centerOnVessel());
@@ -252,10 +265,39 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
         }
       });
       this.panelSize.observe(panel);
+      // The chart moves without resizing when the sides are swapped.
+      const main = panel.querySelector<HTMLElement>('.mapMain');
+      if (main) {
+        this.chartPlace = new ResizeObserver(() => this.placeChartControls());
+        this.chartPlace.observe(main);
+      }
     }
   }
 
+  /** Moves the chart controls pinned to the screen to where the chart is. */
+  private placeChartControls() {
+    cancelAnimationFrame(this.placeFrame);
+    this.placeFrame = requestAnimationFrame(() => {
+      const panel = this.host.nativeElement.parentElement;
+      const main = panel?.querySelector<HTMLElement>('.mapMain');
+      if (!panel || !main) {
+        return;
+      }
+      const { left, top } = chartOffset(
+        panel.getBoundingClientRect(),
+        main.getBoundingClientRect()
+      );
+      const root = document.documentElement.style;
+      root.setProperty(CHART_LEFT_VAR, `${left}px`);
+      root.setProperty(CHART_TOP_VAR, `${top}px`);
+    });
+  }
+
   ngOnDestroy() {
+    this.chartPlace?.disconnect();
+    cancelAnimationFrame(this.placeFrame);
+    document.documentElement.style.removeProperty(CHART_LEFT_VAR);
+    document.documentElement.style.removeProperty(CHART_TOP_VAR);
     this.documentListeners.forEach(([type, fn]) =>
       document.removeEventListener(type, fn, true)
     );
@@ -265,6 +307,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.panelSize?.disconnect();
     cancelAnimationFrame(this.gripFrame);
     this.endDrag?.();
+    this.split.holdDivider(false);
     this.stopMirror?.();
     this.stopUseWatch.forEach((stop) => stop());
     this.mainMap?.un('moveend', this.onMainMoved);
@@ -549,13 +592,16 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     grip.setPointerCapture?.(ev.pointerId);
     ev.preventDefault();
     this.dragging.set(true);
+    this.split.holdDivider(true);
     const size = this.gripStacked ? this.gripRect.height : this.gripRect.width;
     const start = this.split.shownRatio();
     this.gripStart = start;
+    this.gripSwapped = this.split.swapped();
     // The divider keeps its place under the pointer instead of jumping to it.
+    const at = dividerAt(start, this.gripSwapped) * size;
     this.gripOffset = this.gripStacked
-      ? ev.clientY - (this.gripRect.top + start * size)
-      : ev.clientX - (this.gripRect.left + start * size);
+      ? ev.clientY - (this.gripRect.top + at)
+      : ev.clientX - (this.gripRect.left + at);
     // Moves come at pointer rate: outside Angular they set a few style
     // properties and run no change detection.
     this.zone.runOutsideAngular(() => {
@@ -601,7 +647,8 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
       this.gripRect,
       ev.clientX - (this.gripStacked ? 0 : this.gripOffset),
       ev.clientY - (this.gripStacked ? this.gripOffset : 0),
-      this.gripStacked
+      this.gripStacked,
+      this.gripSwapped
     );
     if (ratio === null) {
       return;
@@ -639,6 +686,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.endDrag?.();
     this.endDrag = null;
     this.dragging.set(false);
+    this.split.holdDivider(false);
     this.updateFootprint();
   }
 
@@ -733,19 +781,21 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const stacked = this.split.stacked();
     const back = stacked ? 'ArrowUp' : 'ArrowLeft';
     const forward = stacked ? 'ArrowDown' : 'ArrowRight';
-    const ratio =
+    // Where the divider goes, from the panel's left (top) edge.
+    const at = dividerAt(this.split.shownRatio(), this.split.swapped());
+    const to =
       ev.key === 'Home'
         ? SPLIT_RATIO_MIN
         : ev.key === 'End'
           ? SPLIT_RATIO_MAX
           : ev.key === back
-            ? this.split.shownRatio() - 0.05
+            ? at - 0.05
             : ev.key === forward
-              ? this.split.shownRatio() + 0.05
+              ? at + 0.05
               : null;
-    if (ratio !== null) {
+    if (to !== null) {
       ev.preventDefault();
-      this.split.setRatio(ratio);
+      this.split.setRatio(dividerAt(to, this.split.swapped()));
     }
   }
 

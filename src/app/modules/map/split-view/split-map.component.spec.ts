@@ -25,7 +25,13 @@ const bareComponent = (follow = false) => {
   cmp.app = { MAP_ZOOM_EXTENT: { min: 2, max: 24 } };
   cmp.zoom = signal(10);
   cmp.center = signal([0, 0]);
-  cmp.split = { follow: () => follow, setFollow: vi.fn(), activate: vi.fn() };
+  cmp.split = {
+    follow: () => follow,
+    setFollow: vi.fn(),
+    activate: vi.fn(),
+    swapped: () => false,
+    holdDivider: vi.fn()
+  };
   return cmp;
 };
 
@@ -222,9 +228,10 @@ describe('SplitMapComponent: double-click and keys', () => {
 describe('SplitMapComponent: the divider', () => {
   const key = (k: string) =>
     ({ key: k, preventDefault: vi.fn() }) as unknown as KeyboardEvent;
-  const withDivider = (stacked: boolean) => {
+  const withDivider = (stacked: boolean, swapped = false) => {
     const cmp = bareComponent();
     cmp.split.stacked = () => stacked;
+    cmp.split.swapped = () => swapped;
     cmp.split.shownRatio = () => 0.5;
     cmp.split.setRatio = vi.fn();
     return cmp;
@@ -238,6 +245,21 @@ describe('SplitMapComponent: the divider', () => {
     const stacked = withDivider(true);
     stacked.gripKey(key('ArrowUp'));
     expect(stacked.split.setRatio).toHaveBeenCalledWith(0.45);
+  });
+
+  it('moves the divider the way the arrow points with the sides swapped', () => {
+    const side = withDivider(false, true);
+    side.gripKey(key('ArrowRight'));
+    expect(side.split.setRatio.mock.calls[0][0]).toBeCloseTo(0.45);
+  });
+
+  it('takes the divider to the end Home or End names with the sides swapped', () => {
+    const cmp = withDivider(false, true);
+    cmp.gripKey(key('Home'));
+    cmp.gripKey(key('End'));
+    const [[home], [end]] = cmp.split.setRatio.mock.calls;
+    expect(home).toBeCloseTo(0.7);
+    expect(end).toBeCloseTo(0.3);
   });
 
   describe('dragged', () => {
@@ -449,6 +471,14 @@ describe('SplitMapComponent: the divider', () => {
       expect(share()).toBe('');
     });
 
+    it('holds off a swap of the sides from the press until the release', () => {
+      const { cmp, at } = dragged();
+      expect(cmp.split.holdDivider).toHaveBeenLastCalledWith(true);
+      at('pointermove', 620);
+      at('pointerup', 620);
+      expect(cmp.split.holdDivider).toHaveBeenLastCalledWith(false);
+    });
+
     it('gives the main chart back its pane if the split closes mid-drag', () => {
       const { cmp, at, main, pane } = dragged();
       cmp.stopUseWatch = [];
@@ -465,6 +495,7 @@ describe('SplitMapComponent: the divider', () => {
       expect(main.target.style.width).toBe('100%');
       expect(main.target.style.transform).toBe('');
       expect(cmp.split.setSecondaryMap).toHaveBeenCalledWith(null);
+      expect(cmp.split.holdDivider).toHaveBeenLastCalledWith(false);
     });
 
     it('keeps controls in step from a pane already at its largest', () => {
