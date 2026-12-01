@@ -225,8 +225,16 @@ const LITCHR_CODES: { [key: string]: string } = {
   '8': 'Occulting',
   '9': 'Interrupted quick',
   '10': 'Interrupted very quick',
-  '11': 'Morse code',
-  '12': 'Fixed/flashing',
+  '11': 'Interrupted ultra quick',
+  '12': 'Morse code',
+  '13': 'Fixed/flashing',
+  '14': 'Flashing/long flashing',
+  '15': 'Occulting/flashing',
+  '16': 'Fixed/long flashing',
+  '17': 'Alternating occulting',
+  '18': 'Alternating long flashing',
+  '19': 'Alternating flashing',
+  '20': 'Alternating group',
   '25': 'Quick + long flash',
   '26': 'VQ + long flash',
   '27': 'UQ + long flash',
@@ -442,7 +450,7 @@ function toCodeList(val: unknown): string[] {
     .filter((v) => v !== '');
 }
 
-function decodeValue(key: string, val: unknown): string {
+export function decodeValue(key: string, val: unknown): string {
   const codes = toCodeList(val);
   if (codes.length === 0) {
     return '';
