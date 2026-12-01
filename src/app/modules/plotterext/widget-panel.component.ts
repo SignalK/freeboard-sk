@@ -199,8 +199,10 @@ const MOVE_SLOP_PX = 15;
         <span>
           @if (moving.anchor === page().id) {
             Drag the widget, or tap where it should go
-          } @else {
+          } @else if (targets().length) {
             Tap where the widget should go
+          } @else {
+            The widget does not fit on this page
           }
         </span>
         <button mat-button (click)="cancelMove()">Cancel</button>

@@ -1875,7 +1875,10 @@ export class PlotterExtensionService {
     this.followingPanel = true;
     this.panelRevision.update((n) => n + 1);
     this.app.config$.subscribe((event) => {
-      if (event === 'ready') this.panelRevision.update((n) => n + 1);
+      if (event === 'ready') {
+        this.panelRevision.update((n) => n + 1);
+        this.endMoveOfHiddenWidget();
+      }
       if (!this.app.config.display.widgetPanel) {
         this.setWidgetPanelOpen(false);
       }
@@ -2588,6 +2591,7 @@ export class PlotterExtensionService {
     } finally {
       // the change is in the config even when saving it failed (storage full)
       this.panelRevision.update((n) => n + 1);
+      this.endMoveOfHiddenWidget();
     }
   }
 
@@ -2842,11 +2846,17 @@ export class PlotterExtensionService {
     this.endMoveOfHiddenWidget();
   }
 
-  /** A widget removed or no longer shown mid-move ends the move. */
+  /**
+   * A widget removed or no longer shown mid-move ends the move, on the map or
+   * the panel, so it does not come back when its extension does.
+   */
   private endMoveOfHiddenWidget() {
     const moving = untracked(this.movingWidget);
     if (moving && !untracked(this.shownWidgets).includes(moving)) {
       this.cancelMove();
+    }
+    if (untracked(this.movingPanelId) && !untracked(this.movingPanelWidget)) {
+      this.cancelPanelMove();
     }
   }
 

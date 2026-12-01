@@ -283,6 +283,32 @@ describe('PlotterExtensionService widget panel', () => {
       expect(service.movingPanelWidget()).toBeNull();
     });
 
+    it('ends the move when the panel is switched off in settings', () => {
+      const { placed } = placeOnBlank();
+      followSettings();
+      service.setWidgetPanelOpen(true);
+      service.startMove(placed.instanceId);
+      config.display.widgetPanel = false;
+      configEvents.next('saved');
+      expect(service.movingPanelWidget()).toBeNull();
+    });
+
+    it('does not resume a move when the extension comes back', () => {
+      const { placed } = placeOnBlank();
+      const refresh = () =>
+        (
+          service as unknown as { refreshActiveWidgets(): void }
+        ).refreshActiveWidgets();
+      service.startMove(placed.instanceId);
+      service.manifests.set({});
+      refresh();
+      expect(service.movingPanelWidget()).toBeNull();
+
+      service.manifests.set({ [ext]: manifest });
+      refresh();
+      expect(service.movingPanelWidget()).toBeNull();
+    });
+
     it('does not move a widget whose move was cancelled', () => {
       const { blank, placed } = placeOnBlank();
       service.startMove(placed.instanceId);
