@@ -1142,6 +1142,43 @@ counter also makes "the control still persists" directly assertable.
 
 ---
 
+### Driving a `mat-chip-option` in a spec: click the inner action, read the class
+
+**The trap.** A chip listbox (`mat-chip-listbox` + `mat-chip-option`, e.g. the
+waypoint dialog's category chips) looks easy to drive from a spec, and both obvious
+moves fail without an error:
+
+- **Clicking the `mat-chip-option` element does nothing.** The listbox never emits
+  `change`, so the component's handler doesn't run and the test reads the old value.
+- **`mat-chip-option[aria-selected="true"]` finds nothing.** The ARIA state sits on
+  the chip's inner action element, not on the host.
+
+A third one bites when a component has **two** chip lists. The waypoint dialog also
+has position-format chips. "The selected chip" then matches whichever list comes
+first in the DOM, so an assertion about the category reads `Latitude / Longitude`.
+
+**What to do instead.** Click the chip's `.mat-mdc-chip-action`. Read the selection
+from the `mat-mdc-chip-selected` class on the host. Pick chips by their text, not
+by position:
+
+```ts
+const chip = (f: ComponentFixture<WaypointDialog>, label: string) =>
+  Array.from(f.nativeElement.querySelectorAll('mat-chip-option')).find(
+    (c) => c.textContent?.trim() === label
+  ) as HTMLElement;
+
+chip(fixture, 'Sightings')
+  .querySelector<HTMLElement>('.mat-mdc-chip-action')!
+  .click();
+fixture.detectChanges();
+await fixture.whenStable();
+
+const selected = Array.from(
+  fixture.nativeElement.querySelectorAll('mat-chip-option.mat-mdc-chip-selected')
+).map((c) => c.textContent?.trim());
+expect(selected).toContain('Sightings'); // not toBe: other chip lists count too
+```
+
 ### Sharing one component fixture across tests: it goes inert, and looks fine
 
 **The trap.** Mounting an expensive component once in `beforeAll` instead of per test
