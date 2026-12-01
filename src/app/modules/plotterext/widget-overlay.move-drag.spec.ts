@@ -141,4 +141,22 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     overlay.dragEnd(pointerEvent('pointerup', to));
     expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 1, row: 0 });
   });
+
+  // isPrimary is per pointer type, so a pen is primary while a finger drags.
+  it('keeps the drag when a pointer of another type presses', () => {
+    const { overlay, target } = startDrag();
+    const pen = pointerEvent('pointerdown', {
+      x: 350,
+      y: 150,
+      pointerId: 3,
+      pointerType: 'pen'
+    });
+    Object.defineProperty(pen, 'target', { value: target });
+    overlay.dragStart(pen);
+
+    const to = { x: 150, y: 50, pointerType: 'touch' as const };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 1, row: 0 });
+  });
 });
