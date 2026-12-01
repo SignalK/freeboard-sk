@@ -127,3 +127,52 @@ describe('PlotterPanelDialog for an overlay configuration panel', () => {
     expect(fixture.nativeElement.querySelector('.pe-remove')).toBeNull();
   });
 });
+
+describe('PlotterPanelDialog for a widget on the widget panel', () => {
+  let fixture: ComponentFixture<PlotterPanelDialog>;
+  const startMove = vi.fn();
+
+  beforeEach(() => {
+    startMove.mockClear();
+    TestBed.configureTestingModule({
+      imports: [PlotterPanelDialog],
+      providers: [
+        provideNoopAnimations(),
+        { provide: MatDialogRef, useValue: { close: (): void => undefined } },
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: {
+            extension: 'test-ext',
+            panel: null,
+            title: 'Tank',
+            targetInstance: 'inst-1',
+            targetWidget: 'tank',
+            onMap: false
+          }
+        },
+        {
+          provide: PlotterExtensionService,
+          useValue: {
+            resolveAssetUrl: (u: string) => u,
+            attachPanel: () => (): void => undefined,
+            removeWidget: (): void => undefined,
+            placements: () => [],
+            startMove
+          }
+        }
+      ]
+    });
+    fixture = TestBed.createComponent(PlotterPanelDialog);
+    fixture.detectChanges();
+  });
+
+  it('offers Move but no screen sizes', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('fb-screen-class-picker')).toBeNull();
+    const move = Array.from(
+      el.querySelectorAll<HTMLButtonElement>('.pe-panel-actions button')
+    ).find((b) => b.textContent?.includes('Move'));
+    move?.click();
+    expect(startMove).toHaveBeenCalledWith('inst-1');
+  });
+});
