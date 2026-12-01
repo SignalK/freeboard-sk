@@ -20,9 +20,21 @@ on the chart, so route lines and chart detail never hide it.
 
 **Settings → Vessels → Vessel Icon** sets how it looks:
 
-- **Vessel icon** — the shape drawn for your boat: the **Default vessel symbol**, a
-  **Sailing Monohull**, a **Catamaran** or a **Powerboat**. The default is the original
-  red sailboat, or your symbol provider's own-vessel icon when one is installed.
+- **Vessel icon** — the shape drawn for your boat. The default, **From vessel hull
+  type**, picks it from what your Signal K server knows about the boat: a catamaran or
+  trimaran is drawn as one, and a monohull is drawn as a **Sailing Monohull** when its
+  AIS ship type is Sailing, or as a **Powerboat** for any other ship type. Set **Hull
+  Type** and **Ship Type** under **Vessel Base Data** in the server's settings (Signal K
+  server 2.37 or later); a change there redraws the boat straight away. Until they are
+  set, the **Default vessel symbol** is drawn: the original red sailboat, or your symbol
+  provider's own-vessel icon when one is installed. You can also pick a shape by hand:
+  **Default vessel symbol**, **Sailing Monohull**, **Catamaran**, **Trimaran** or
+  **Powerboat**. If you had already set a Vessel icon in an earlier version, Freeboard
+  keeps it: choose **From vessel hull type** to switch.
+
+  Many sailboats' AIS is set up with the ship type **Pleasure Craft** rather than
+  **Sailing**, and those are drawn as a powerboat. Set the Ship Type to Sailing, or pick
+  **Sailing Monohull** by hand.
 - **Size** (S, M, L, XL) — larger is easier to pick out on a helm tablet in daylight;
   smaller keeps more chart visible around you. The size buttons preview the chosen shape.
 - **Show vessel at actual size when zoomed in** — see below.
@@ -31,8 +43,9 @@ When you select another vessel, such as an AIS target, your own icon keeps its s
 dims, so the selected vessel stands out.
 
 Want a different boat entirely? A symbol provider can supply your own artwork — see
-**Custom Map Symbols**. It replaces only the **Default vessel symbol**: choose Sailing
-Monohull, Catamaran or Powerboat and that shape is drawn even with a provider installed.
+**Custom Map Symbols**. It replaces the **Default vessel symbol**, including when the icon
+follows the hull type. Choose Sailing Monohull, Catamaran, Trimaran or Powerboat by hand
+and that shape is drawn even with a provider installed.
 
 ### Actual size
 
