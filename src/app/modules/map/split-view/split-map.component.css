@@ -78,6 +78,40 @@ fb-split-pane-frame {
   outline-offset: 2px;
 }
 
+/* The swap button sits on the divider below the grip, with a gap between
+   their touch targets so a wet finger dragging the grip cannot reach it. */
+.split-swap {
+  position: absolute;
+  top: calc(50% + 74px);
+  left: -4px;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid #8c95bd;
+  border-radius: 50%;
+  background-color: #e0e0ff;
+  color: #2b3846;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.split-swap::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+
+.split-swap mat-icon {
+  font-size: 20px;
+  width: 20px;
+  height: 20px;
+}
+
 /* Stacked panes (the panel is taller than wide). The grip sits right of
    centre; the main chart's position readout above it is lifted clear of it
    (styles.scss). */
@@ -94,6 +128,11 @@ fb-split-pane-frame {
   cursor: row-resize;
 }
 
+:host(.stacked) .split-swap {
+  top: -4px;
+  left: calc(75% - 74px);
+}
+
 :host(.stacked) .split-grip mat-icon {
   transform: rotate(90deg);
 }
@@ -105,7 +144,8 @@ fb-split-pane-frame {
   border-right: 8px solid #2b3846;
 }
 
-:host(.swapped) .split-grip {
+:host(.swapped) .split-grip,
+:host(.swapped) .split-swap {
   left: calc(100% + 4px);
 }
 
@@ -118,4 +158,9 @@ fb-split-pane-frame {
 :host(.stacked.swapped) .split-grip {
   top: calc(100% + 4px);
   left: 75%;
+}
+
+:host(.stacked.swapped) .split-swap {
+  top: calc(100% + 4px);
+  left: calc(75% - 74px);
 }

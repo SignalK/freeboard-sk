@@ -662,6 +662,13 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
+  /** A finger still on the grip never swaps the sides. */
+  protected swapSides() {
+    if (!this.dragging()) {
+      this.split.swapSides();
+    }
+  }
+
   /** Sets and saves where the divider was let go, and ends the drag. */
   protected gripUp() {
     const rect = this.gripRect;

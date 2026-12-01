@@ -252,6 +252,22 @@ describe('SplitMapComponent: the divider', () => {
     expect(side.split.setRatio.mock.calls[0][0]).toBeCloseTo(0.45);
   });
 
+  it('swaps the sides from the button on the divider', () => {
+    const cmp = withDivider(false);
+    cmp.dragging = signal(false);
+    cmp.split.swapSides = vi.fn();
+    cmp.swapSides();
+    expect(cmp.split.swapSides).toHaveBeenCalledTimes(1);
+  });
+
+  it('never swaps the sides while the divider is dragged', () => {
+    const cmp = withDivider(false);
+    cmp.dragging = signal(true);
+    cmp.split.swapSides = vi.fn();
+    cmp.swapSides();
+    expect(cmp.split.swapSides).not.toHaveBeenCalled();
+  });
+
   it('takes the divider to the end Home or End names with the sides swapped', () => {
     const cmp = withDivider(false, true);
     cmp.gripKey(key('Home'));
