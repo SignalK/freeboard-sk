@@ -129,6 +129,7 @@ describe('stripTypePrefix / parseCommitSubject / docSummary', () => {
     expect(scopeLabel('plotterext')).toBe('Extensions');
     expect(scopeLabel('S57')).toBe('S-57 charts');
     expect(scopeLabel('ci')).toBe('CI');
+    expect(scopeLabel('pwa')).toBe('PWA');
     expect(scopeLabel('s57, s57-popover')).toBe('S-57 charts');
     expect(scopeLabel('map,routes')).toBe('Map, Routes');
     expect(scopeLabel('*')).toBeNull();

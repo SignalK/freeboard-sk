@@ -158,6 +158,7 @@ export function parseCommitSubject(subject: string): ParsedCommit | null {
 const SCOPE_LABELS: Record<string, string> = {
   ais: 'AIS',
   api: 'Extensions API',
+  auth: 'Sign-in',
   ci: 'CI',
   deps: 'Dependencies',
   'deps-dev': 'Dev dependencies',
@@ -167,6 +168,7 @@ const SCOPE_LABELS: Record<string, string> = {
   helper: 'Helper plugin',
   lessons: 'Lessons log',
   plotterext: 'Extensions',
+  pwa: 'PWA',
   readme: 'README',
   s57: 'S-57 charts',
   's57-popover': 'S-57 charts',
