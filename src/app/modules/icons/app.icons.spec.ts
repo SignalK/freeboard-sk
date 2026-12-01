@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { getAisIcon } from './app.icons';
+import { getAisIcon, getResourceIcon, waypointTypeKey } from './app.icons';
+import { SKWaypoint } from '../skresources/resource-classes';
+import type { WaypointResource } from 'src/app/types';
 
 // The AIS list and the vessel properties dialog show this icon (#1236).
 describe('getAisIcon', () => {
@@ -20,5 +22,34 @@ describe('getAisIcon', () => {
 
   it('buckets other types by tens', () => {
     expect(getAisIcon(74).svgIcon).toBe('ais_cargo');
+  });
+});
+
+describe('waypoint type lookups', () => {
+  const wpt = (type: string) =>
+    new SKWaypoint({
+      type,
+      feature: {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [0, 0] },
+        properties: {}
+      }
+    } as unknown as WaypointResource);
+
+  it('matches a legacy mixed-case built-in type to its built-in icon', () => {
+    expect(getResourceIcon('waypoints', wpt('pseudoAtoN')).svgIcon).toBe(
+      'pseudoaton'
+    );
+  });
+
+  it('shows the default waypoint icon for an unrecognised type', () => {
+    expect(getResourceIcon('waypoints', wpt('custom:marina')).svgIcon).toBe(
+      'waypoint'
+    );
+  });
+
+  it('keys a type case-insensitively', () => {
+    expect(waypointTypeKey('Start-Pin')).toBe('start-pin');
+    expect(waypointTypeKey(undefined)).toBe('');
   });
 });

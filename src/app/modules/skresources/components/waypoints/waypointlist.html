@@ -80,7 +80,9 @@
                   white-space: pre;
                 "
               >
-                <mat-icon [ngClass]="{'icon-warn': r[1].type=='pseudoAtoN'}">
+                <mat-icon
+                  [ngClass]="{'icon-warn': typeKey(r[1].type) === 'pseudoaton'}"
+                >
                   room
                 </mat-icon>
                 <b>{{(r[1].name) ? r[1].name : 'Wpt-' + r[0].slice(-6)}}</b>

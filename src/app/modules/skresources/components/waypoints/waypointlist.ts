@@ -30,6 +30,7 @@ import { ResourceListBase } from '../resource-list-baseclass';
 import { SKResourceGroupService } from '../groups/groups.service';
 import { SingleSelectListDialog } from 'src/app/lib/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { waypointTypeKey } from 'src/app/modules/icons';
 
 @Component({
   selector: 'waypoint-list',
@@ -62,6 +63,7 @@ export class WaypointListComponent extends ResourceListBase {
   protected override fullList: FBWaypoints = [];
   protected override filteredList = signal<FBWaypoints>([]);
   protected disableRefresh = false;
+  protected readonly typeKey = waypointTypeKey;
 
   protected app = inject(AppFacade);
   private worker = inject(SKWorkerService);

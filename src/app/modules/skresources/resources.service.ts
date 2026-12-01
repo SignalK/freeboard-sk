@@ -2945,9 +2945,8 @@ export class SKResourceService {
       wpt.type = props.skType;
       delete props.skType;
     }
-    if (wpt.type) {
-      wpt.type = wpt.type.toLowerCase();
-    }
+    // `type` is kept exactly as received: this object is what a later save
+    // (dialog or drag-move) sends back. Compare it with waypointTypeKey().
     return new SKWaypoint(wpt);
   }
 

@@ -50,6 +50,18 @@ export const getSymbolGpxMapping = (
 };
 
 /**
+ * @description The key Freeboard looks a waypoint `type` up by: its dialog
+ * category, its built-in icon, its map style. Lower-cased, so a legacy
+ * spelling such as `pseudoAtoN` still matches the built-in `pseudoaton`.
+ *
+ * Use it for comparisons only. The waypoint keeps its `type` exactly as
+ * received: another app may have written a value Freeboard does not know
+ * (e.g. a template id such as `custom:marina`), and that must survive an edit.
+ */
+export const waypointTypeKey = (type?: string): string =>
+  (type ?? '').toLowerCase();
+
+/**
  * @description Compute the value to persist as a waypoint's skIcon for a
  * selected built-in/external icon.
  * - Qualified refs ("namespace:id", "default:id") are saved as-is.
@@ -186,10 +198,11 @@ export const getResourceIcon = (
     typeof resource === 'string' || typeof resource === 'undefined'
       ? undefined
       : ((resource as SKWaypoint).feature.properties?.skIcon ?? undefined);
-  const wptType =
+  const wptType = (
     typeof resource === 'string' || typeof resource === 'undefined'
       ? resource
-      : (resource as SKWaypoint).type;
+      : (resource as SKWaypoint).type
+  )?.toLowerCase(); // as waypointTypeKey(), but a missing type stays undefined
   const wid = skIcon ?? wptType ?? 'default';
 
   if (!resource || wid === 'default') {
