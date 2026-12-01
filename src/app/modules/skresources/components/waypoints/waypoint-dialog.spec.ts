@@ -19,10 +19,18 @@ import { fromUtm } from 'src/app/lib/coord-entry';
 
 type Closed = {
   save: boolean;
-  waypoint: { feature: { geometry: { coordinates: number[] } } };
+  waypoint: {
+    name: string;
+    type: string;
+    feature: { geometry: { coordinates: number[] } };
+  };
 };
 
-async function open(coordinates: [number, number], positionFormat = 'XY') {
+async function open(
+  coordinates: [number, number],
+  positionFormat = 'XY',
+  type = 'waypoint'
+) {
   const close = vi.fn<(r: Closed) => void>();
   TestBed.configureTestingModule({
     imports: [WaypointDialog],
@@ -43,7 +51,7 @@ async function open(coordinates: [number, number], positionFormat = 'XY') {
           waypoint: {
             name: 'a waypoint',
             description: '',
-            type: 'waypoint',
+            type,
             feature: {
               geometry: { type: 'Point', coordinates },
               properties: {}
@@ -414,5 +422,77 @@ describe('waypoint dialog position entry', () => {
     type(fixture, zone, '33');
     const alert = el(fixture).querySelector('._ap-wpt-error[role="alert"]');
     expect(alert?.textContent).toContain('UTM covers 80°S to 84°N only');
+  });
+});
+
+/**
+ * The waypoint's `type` may be a value Freeboard doesn't know, written by
+ * another app (a Structured Resources template id such as `custom:marina`).
+ * The dialog shows it under a category but saves it unchanged unless the user
+ * picks a different category.
+ */
+describe('waypoint dialog type', () => {
+  const chip = (f: ComponentFixture<WaypointDialog>, group: string) =>
+    Array.from(el(f).querySelectorAll('mat-chip-option')).find(
+      (c) => c.textContent?.trim() === group
+    ) as HTMLElement;
+
+  // The position-format chips sit beside the category chips.
+  const selectedChips = (f: ComponentFixture<WaypointDialog>) =>
+    Array.from(
+      el(f).querySelectorAll('mat-chip-option.mat-mdc-chip-selected')
+    ).map((c) => c.textContent?.trim());
+
+  function saved(
+    f: ComponentFixture<WaypointDialog>,
+    close: Mock<(r: Closed) => void>
+  ) {
+    saveButton(f).click();
+    const result = close.mock.calls.at(-1)?.[0] as Closed;
+    expect(result.save).toBe(true);
+    return result.waypoint;
+  }
+
+  async function rename(f: ComponentFixture<WaypointDialog>, name: string) {
+    const input = el(f).querySelector('input[type="text"]') as HTMLInputElement;
+    input.value = name;
+    input.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    await f.whenStable();
+  }
+
+  it.each(['custom:marina', 'MyApp:Dive-Site'])(
+    'keeps an unrecognised type %s when only the name is edited',
+    async (type) => {
+      const { fixture, close } = await open([10, 20], 'XY', type);
+      expect(selectedChips(fixture)).toContain('Waypoints');
+      await rename(fixture, 'Renamed');
+      const w = saved(fixture, close);
+      expect(w.name).toBe('Renamed');
+      expect(w.type).toBe(type);
+    }
+  );
+
+  it('shows a legacy pseudoAtoN as Pseudo AtoN and saves it unchanged', async () => {
+    const { fixture, close } = await open([10, 20], 'XY', 'pseudoAtoN');
+    expect(selectedChips(fixture)).toContain('Pseudo AtoN');
+    expect(saved(fixture, close).type).toBe('pseudoAtoN');
+  });
+
+  it('sets the type to the category the user picks', async () => {
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:marina');
+    (
+      chip(fixture, 'Sightings').querySelector(
+        '.mat-mdc-chip-action'
+      ) as HTMLElement
+    ).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(saved(fixture, close).type).toBe('whale');
+  });
+
+  it('gives a waypoint with no type the category shown', async () => {
+    const { fixture, close } = await open([10, 20], 'XY', '');
+    expect(saved(fixture, close).type).toBe('waypoint');
   });
 });

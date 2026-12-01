@@ -35,7 +35,8 @@ import {
   AppIconDef,
   getResourceIcon,
   persistSkIcon,
-  selListWaypointIcons
+  selListWaypointIcons,
+  waypointCategory
 } from 'src/app/modules/icons';
 import {
   COORD_ENTRY_FORMATS,
@@ -450,7 +451,11 @@ export class WaypointDialog {
   protected dialogIcon: string; // dialog add / edit icon
 
   // waypoint properties
-  protected wptType: string;
+  protected wptType: string; // the category shown and picked in the dialog
+  // The category the waypoint opened with. Its `type` is rewritten only when
+  // the user picks a different one: a value Freeboard doesn't know (another
+  // app's, or a legacy spelling) is shown as a category but saved unchanged.
+  private openedCategory: string;
   protected wptDescription: string;
   protected wptReadOnly = false;
   // Last valid position entered, in any format. The text controls show it
@@ -515,10 +520,8 @@ export class WaypointDialog {
 
     // initialise waypoint icons and selections
     this.rebuildIconOptions(false);
-    const typeKeys = Object.keys(this.wptOptions);
-    this.wptType = !typeKeys.includes(this.data.waypoint.type)
-      ? 'waypoint'
-      : this.data.waypoint.type;
+    this.wptType = waypointCategory(this.data.waypoint.type);
+    this.openedCategory = this.wptType;
 
     this.wptIcon.update(() => this.getIconDef(this.data.waypoint));
 
@@ -748,7 +751,9 @@ export class WaypointDialog {
     if (save) {
       this.data.waypoint.name = this.inpName.value;
       this.data.waypoint.description = this.wptDescription;
-      this.data.waypoint.type = this.wptType;
+      if (!this.data.waypoint.type || this.wptType !== this.openedCategory) {
+        this.data.waypoint.type = this.wptType;
+      }
       this.data.waypoint.feature.geometry.coordinates = [
         this.wptLon,
         this.wptLat
@@ -789,7 +794,7 @@ export class WaypointDialog {
 
   protected handleWptTypeChange(value: string) {
     this.iconsForSelection.set(this.wptOptions[value].icons);
-    if (this.data.waypoint.type === value) {
+    if (value === this.openedCategory) {
       this.wptIcon.update(() => this.getIconDef(this.data.waypoint));
     } else {
       this.wptIcon.set(this.wptOptions[value].icons[0]);

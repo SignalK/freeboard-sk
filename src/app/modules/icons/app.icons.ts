@@ -49,6 +49,35 @@ export const getSymbolGpxMapping = (
   return _symbolRegistry.getGpxMapping(ref);
 };
 
+/** The waypoint categories Freeboard offers, as written to a waypoint's `type`. */
+export const WAYPOINT_CATEGORIES = [
+  'waypoint',
+  'pseudoaton',
+  'whale',
+  'pob',
+  'start-boat',
+  'start-pin'
+] as const;
+export type WaypointCategory = (typeof WAYPOINT_CATEGORIES)[number];
+
+/**
+ * @description The category Freeboard shows a waypoint under: its dialog
+ * chip, its icon, its map symbol. A built-in category matches
+ * case-insensitively, so a legacy `pseudoAtoN` is still `pseudoaton`. Any
+ * other value, or none, is a generic `waypoint`.
+ *
+ * Use it for display and comparisons only. The waypoint keeps its `type`
+ * exactly as received: another app may have written a value Freeboard does
+ * not know (e.g. a template id such as `custom:marina`), and that must
+ * survive an edit.
+ */
+export const waypointCategory = (type?: string): WaypointCategory => {
+  const key = (type ?? '').toLowerCase();
+  return (WAYPOINT_CATEGORIES as readonly string[]).includes(key)
+    ? (key as WaypointCategory)
+    : 'waypoint';
+};
+
 /**
  * @description Compute the value to persist as a waypoint's skIcon for a
  * selected built-in/external icon.
@@ -189,7 +218,7 @@ export const getResourceIcon = (
   const wptType =
     typeof resource === 'string' || typeof resource === 'undefined'
       ? resource
-      : (resource as SKWaypoint).type;
+      : waypointCategory((resource as SKWaypoint).type);
   const wid = skIcon ?? wptType ?? 'default';
 
   if (!resource || wid === 'default') {
@@ -199,9 +228,9 @@ export const getResourceIcon = (
       name: undefined
     };
   }
-  // The 'waypoint' type — and typeless resources, treated as generic
-  // waypoints — participate in symbol overrides; other types (start-pin,
-  // pseudoaton, …) always render their built-in icon. Ignore the
+  // The 'waypoint' category — which includes typeless waypoints and types
+  // Freeboard doesn't know — participates in symbol overrides; the other
+  // categories (start-pin, pseudoaton, …) always render their built-in icon. Ignore the
   // 'no-such-symbol' fallback so an unresolved/foreign value (e.g. a GPX
   // <type>) falls back to the default waypoint icon, not the missing marker.
   const isGenericWaypoint = !wptType || wptType === 'waypoint';

@@ -14,6 +14,7 @@ import { MapComponent } from '../map.component';
 import { FBFeatureLayerComponent } from '../sk-feature.component';
 import { FBWaypoints, RouteStyle } from 'src/app/types';
 import { SKWaypoint } from 'src/app/modules/skresources';
+import { waypointCategory } from 'src/app/modules/icons';
 import {
   MapImageRegistry,
   ROUTE_MARKER_END,
@@ -236,7 +237,7 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
   // build waypoint style
   buildStyle(id: string, wpt: SKWaypoint): Style {
     const icon = this.mapImages.getWaypoint(
-      wpt.type || 'waypoint',
+      waypointCategory(wpt.type),
       wpt.feature.properties?.skIcon
     );
     if (icon && typeof this.waypointStyles === 'undefined') {

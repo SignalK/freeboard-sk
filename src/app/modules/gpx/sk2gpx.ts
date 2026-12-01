@@ -8,7 +8,7 @@ import {
   GPXTrack,
   GPXTrackSegment
 } from './gpxlib';
-import { getSymbolGpxMapping } from 'src/app/modules/icons';
+import { getSymbolGpxMapping, waypointCategory } from 'src/app/modules/icons';
 import type { Position } from 'src/app/types';
 
 export class SK2GPX {
@@ -116,7 +116,7 @@ export class SK2GPX {
     // If a 'waypoint'-type waypoint uses a symbol, write that symbol's GPX
     // mapping back to the file — gpxType → <type> and gpxSym → <sym> — using
     // whichever values the symbol actually provides.
-    if (w.type === 'waypoint') {
+    if (waypointCategory(w.type) === 'waypoint') {
       const gpx = getSymbolGpxMapping(w.feature.properties['skIcon']);
       if (gpx?.gpxType) {
         wpt.type = gpx.gpxType;
