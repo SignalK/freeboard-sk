@@ -54,7 +54,10 @@ import {
   clampCenterOffset
 } from 'src/app/lib/follow-offset';
 import { RadarAPIService, SKRadar } from '../../radar/radar-api.service';
-import { CourseService } from 'src/app/modules/course/course.service';
+import {
+  AutoAdvance,
+  CourseService
+} from 'src/app/modules/course/course.service';
 import { IAppConfig } from 'src/app/types';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
 import {
@@ -118,6 +121,17 @@ export class SettingsDialog implements OnInit {
   protected radarList = signal<SKRadar[]>([]);
   /** Ranges (m) the radar emulator can be set to open at for watching. */
   protected watchRanges = [926, 1852, 2778, 5556, 11112];
+  /** The server's route advance setting; undefined where the server has none. */
+  protected serverAutoAdvance = signal<AutoAdvance | undefined>(undefined);
+  protected readonly autoAdvanceOptions: Array<[AutoAdvance, string]> = [
+    ['either', 'Arrival circle or perpendicular'],
+    ['arrivalCircle', 'Arrival circle'],
+    ['perpendicular', 'Perpendicular passed'],
+    ['off', 'Off']
+  ];
+  /** The setting the server last took, shown again when it refuses a change. */
+  private autoAdvanceStored: AutoAdvance | undefined;
+  private autoAdvanceWrites: Promise<void> = Promise.resolve();
 
   private saveOnClose = false;
   private arrivalCircleChanged = false;
@@ -233,6 +247,27 @@ export class SettingsDialog implements OnInit {
       }
     });
     this.refreshRadars();
+    this.course.getAutoAdvance().then((mode) => {
+      this.autoAdvanceStored = mode;
+      this.serverAutoAdvance.set(mode);
+    });
+  }
+
+  /**
+   * The server applies the choice to every client at once, so it is sent
+   * right away. Choices made before an earlier one is answered go out in turn,
+   * and a refused one shows the setting the server last took.
+   */
+  protected onServerAutoAdvanceChange(mode: AutoAdvance) {
+    this.serverAutoAdvance.set(mode);
+    this.autoAdvanceWrites = this.autoAdvanceWrites.then(async () => {
+      if (await this.course.setAutoAdvance(mode)) {
+        this.autoAdvanceStored = mode;
+      } else if (this.serverAutoAdvance() === mode) {
+        this.serverAutoAdvance.set(this.autoAdvanceStored);
+      }
+    });
+    return this.autoAdvanceWrites;
   }
 
   protected refreshRadars() {
