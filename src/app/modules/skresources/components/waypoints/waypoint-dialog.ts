@@ -1011,12 +1011,18 @@ export class WaypointDialog {
 
   /** Fill in a position read from the clipboard, in the selected notation. */
   protected async pastePosition() {
+    const before = [this.wptLon, this.wptLat];
     let text: string;
     try {
       text = await navigator.clipboard.readText();
     } catch {
       // Refused by the user or the browser's permission settings.
       this.pasteError.set('The browser did not allow reading the clipboard.');
+      return;
+    }
+    // The read may wait on a browser prompt; a position entered meanwhile
+    // is the newer one and stays.
+    if (this.wptLon !== before[0] || this.wptLat !== before[1]) {
       return;
     }
     const position = parsePosition(text);

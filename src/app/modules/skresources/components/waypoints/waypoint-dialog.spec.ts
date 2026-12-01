@@ -1191,6 +1191,20 @@ describe('waypoint dialog pasted position', () => {
     expect(save(fixture, close)).toEqual([-3.5, 47.6375]);
   });
 
+  it('keeps a position typed while the clipboard read was pending', async () => {
+    let answer: (text: string) => void = () => undefined;
+    clipboardHolds(() => new Promise<string>((r) => (answer = r)));
+    const { fixture, close } = await open([0, 0]);
+    (pasteButton(fixture) as HTMLButtonElement).click();
+    const [lat, lon] = positionInputs(fixture);
+    type(fixture, lat, '12');
+    type(fixture, lon, '34');
+    answer('47.6375, -3.5');
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(save(fixture, close)).toEqual([34, 12]);
+  });
+
   it('says so when the clipboard holds no position', async () => {
     clipboardHolds(() => Promise.resolve('a shopping list'));
     const { fixture, close } = await open([-3.5, 47.6375]);
