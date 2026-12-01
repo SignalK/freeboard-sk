@@ -124,6 +124,16 @@ describe('SplitViewService: swapping sides', () => {
     split.swapSides();
     expect(split.swapped()).toBe(false);
   });
+
+  it('keeps the sides while the divider is dragged, from the menu too', () => {
+    const split = new SplitViewService();
+    split.holdDivider(true);
+    split.swapSides();
+    expect(split.swapped()).toBe(false);
+    split.holdDivider(false);
+    split.swapSides();
+    expect(split.swapped()).toBe(true);
+  });
 });
 
 describe('SplitViewService: layout and saving', () => {

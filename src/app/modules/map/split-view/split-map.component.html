@@ -18,8 +18,8 @@
   <mat-icon>drag_indicator</mat-icon>
 </div>
 
-<!-- Clear of the grip, so a drag never swaps; keyboards and screen readers
-     swap from the map menu. -->
+<!-- Clear of the grip, so a drag never reaches it; keyboards and screen
+     readers swap from the map menu. -->
 <button
   type="button"
   class="split-swap"
@@ -27,7 +27,7 @@
   aria-label="Swap sides"
   matTooltip="Swap sides"
   (pointerdown)="$event.stopPropagation()"
-  (click)="swapSides()"
+  (click)="split.swapSides()"
 >
   <mat-icon>{{ split.stacked() ? 'swap_vert' : 'swap_horiz' }}</mat-icon>
 </button>

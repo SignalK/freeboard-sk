@@ -307,6 +307,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.panelSize?.disconnect();
     cancelAnimationFrame(this.gripFrame);
     this.endDrag?.();
+    this.split.holdDivider(false);
     this.stopMirror?.();
     this.stopUseWatch.forEach((stop) => stop());
     this.mainMap?.un('moveend', this.onMainMoved);
@@ -591,6 +592,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     grip.setPointerCapture?.(ev.pointerId);
     ev.preventDefault();
     this.dragging.set(true);
+    this.split.holdDivider(true);
     const size = this.gripStacked ? this.gripRect.height : this.gripRect.width;
     const start = this.split.shownRatio();
     this.gripStart = start;
@@ -662,13 +664,6 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     });
   }
 
-  /** A finger still on the grip never swaps the sides. */
-  protected swapSides() {
-    if (!this.dragging()) {
-      this.split.swapSides();
-    }
-  }
-
   /** Sets and saves where the divider was let go, and ends the drag. */
   protected gripUp() {
     const rect = this.gripRect;
@@ -691,6 +686,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.endDrag?.();
     this.endDrag = null;
     this.dragging.set(false);
+    this.split.holdDivider(false);
     this.updateFootprint();
   }
 

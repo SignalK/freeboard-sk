@@ -73,6 +73,7 @@ export class SplitViewService {
   private active = signal<SplitPane>('main');
   private commands = new Subject<PaneCommand>();
   private panel = signal<{ width: number; height: number } | null>(null);
+  private dividerHeld = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -162,9 +163,19 @@ export class SplitViewService {
     this.update({ enabled: true, pane });
   }
 
-  /** Puts the second pane on the other side of the main chart. */
+  /**
+   * Puts the second pane on the other side of the main chart, unless the
+   * divider is being dragged: a swap would move it from under the finger.
+   */
   swapSides() {
-    this.update({ swapped: !this.state().swapped });
+    if (!this.dividerHeld) {
+      this.update({ swapped: !this.state().swapped });
+    }
+  }
+
+  /** Set by the second pane while its divider is being dragged. */
+  holdDivider(held: boolean) {
+    this.dividerHeld = held;
   }
 
   close() {
