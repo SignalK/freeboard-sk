@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 import { SignalKClient } from 'signalk-client-angular';
+import { Subject } from 'rxjs';
 
 import { PlotterExtensionService } from './plotterext.service';
 import { RouteBufferRegistry } from './route-buffer.registry';
@@ -47,9 +48,11 @@ describe('PlotterExtensionService widget panel', () => {
     };
   };
   let saves: number;
+  let configEvents: Subject<'ready' | 'saved'>;
 
   beforeEach(() => {
     saves = 0;
+    configEvents = new Subject();
     config = {
       display: { widgetPanel: true },
       plotterExtensions: { widgets: [], panel: { pages: [], widgets: [] } }
@@ -57,6 +60,7 @@ describe('PlotterExtensionService widget panel', () => {
     const appStub = {
       config,
       configReady: true,
+      config$: configEvents,
       saveConfig: () => saves++,
       debug: () => {}
     };
@@ -136,6 +140,43 @@ describe('PlotterExtensionService widget panel', () => {
     expect(service.panelPages()).toEqual([
       { id: blank.id, title: 'Tanks', cols: 2 }
     ]);
+  });
+
+  const followSettings = () =>
+    (service as unknown as { followPanelOnce(): void }).followPanelOnce();
+
+  it('shows the panel of settings loaded from the server', () => {
+    followSettings();
+    config.plotterExtensions.panel = {
+      pages: [{ id: 'loaded', title: 'Tanks', cols: 2 }],
+      widgets: [
+        {
+          instanceId: 'w1',
+          extension: ext,
+          widget: 'gauge',
+          anchor: 'loaded',
+          col: 0,
+          row: 0
+        }
+      ]
+    };
+    configEvents.next('ready');
+    expect(service.panelPages()[0]).toEqual({
+      id: 'loaded',
+      title: 'Tanks',
+      cols: 2
+    });
+    expect(service.activePanelWidgets().map((w) => w.instanceId)).toEqual([
+      'w1'
+    ]);
+  });
+
+  it('closes the panel when the user switches it off', () => {
+    followSettings();
+    service.setWidgetPanelOpen(true);
+    config.display.widgetPanel = false;
+    configEvents.next('saved');
+    expect(service.widgetPanelOpen()).toBe(false);
   });
 
   it('shares the drawer with extension panels, one at a time', () => {

@@ -192,6 +192,9 @@ const MOVE_SLOP_PX = 15;
         flex: 1;
         min-height: 0;
         overflow-y: auto;
+        /* cells are sized from this width: a scrollbar coming and going
+           would resize them and could bring it back again */
+        scrollbar-gutter: stable;
         position: relative;
         padding: 0 10px;
       }

@@ -1863,13 +1863,6 @@ export class PlotterExtensionService {
     };
   }
 
-  private followingDisplay = false;
-
-  /**
-   * Emit `display.changed` when the panel background opacity changes, from the
-   * settings dialog or a settings load from the server. Started from init(),
-   * when the user config is final, so the stored state seeds silently.
-   */
   private followingPanel = false;
 
   /**
@@ -1888,6 +1881,13 @@ export class PlotterExtensionService {
     });
   }
 
+  private followingDisplay = false;
+
+  /**
+   * Emit `display.changed` when the panel background opacity changes, from the
+   * settings dialog or a settings load from the server. Started from init(),
+   * when the user config is final, so the stored state seeds silently.
+   */
   private followDisplayOnce(): void {
     if (this.followingDisplay) return;
     this.followingDisplay = true;

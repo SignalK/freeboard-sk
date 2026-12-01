@@ -276,7 +276,7 @@ export const AppConfigSchema = Type.Object({
         Type.Object({
           id: Type.String(),
           title: Type.Optional(Type.String()),
-          cols: Type.Number()
+          cols: Type.Integer({ minimum: 2, maximum: 4 })
         }),
         { default: [] }
       ),

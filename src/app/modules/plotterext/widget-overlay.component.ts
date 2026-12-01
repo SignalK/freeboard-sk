@@ -462,11 +462,13 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     // bar (.pe-chips, which covers the chip body, label and clear button),
     // and extension windows floating over the map (.fb-pe-window, plus the
     // backdrop behind a modal one). A panel the user moves by holding it
-    // ([fbMovablePanel]) is app chrome too.
+    // ([fbMovablePanel]) is app chrome too, as is the side drawer: on a narrow
+    // screen the anchor areas reach under it, and the widget panel in it has
+    // a press-and-hold of its own.
     const target = e.target as HTMLElement | null;
     if (
       target?.closest(
-        '.cdk-overlay-container, mat-dialog-container, button, mat-toolbar, .pe-cell, .pe-chips, .fb-pe-window, .fb-pe-window-backdrop, [fbMovablePanel]'
+        '.cdk-overlay-container, mat-dialog-container, button, mat-toolbar, .pe-cell, .pe-chips, .fb-pe-window, .fb-pe-window-backdrop, [fbMovablePanel], fb-plotterext-panel-drawer'
       )
     ) {
       return;

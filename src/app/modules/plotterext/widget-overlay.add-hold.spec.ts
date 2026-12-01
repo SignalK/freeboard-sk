@@ -122,6 +122,18 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
     expect(openAddWidgetPicker).not.toHaveBeenCalled();
   });
 
+  it('ignores a press in the side drawer, even over an anchor area', () => {
+    const drawer = document.createElement('fb-plotterext-panel-drawer');
+    const cell = drawer.appendChild(document.createElement('div'));
+    document.body.appendChild(drawer);
+    cell.dispatchEvent(
+      pointerEvent('pointerdown', { x: 150, y: 550, pointerType: 'touch' })
+    );
+    vi.advanceTimersByTime(1500);
+    drawer.remove();
+    expect(openAddWidgetPicker).not.toHaveBeenCalled();
+  });
+
   it('finds a hidden widget in an area under the one the press lands in', () => {
     const hidden = { instanceId: 'i-hidden', minScreen: 'tablet' };
     hiddenWidgetAt.mockImplementation((anchor: string) =>

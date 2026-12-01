@@ -378,6 +378,29 @@ describe('PlotterExtensionService iframe contexts', () => {
       });
     });
 
+    it('keeps device state of widgets on the widget panel', async () => {
+      place('inst-1');
+      (config.plotterExtensions.panel.widgets as unknown[]).push({
+        instanceId: 'on-panel',
+        extension: 'ext-a',
+        widget: 'gauge',
+        anchor: 'page-1',
+        col: 0,
+        row: 0
+      });
+      localStorage.setItem(
+        DEVICE_KEY,
+        JSON.stringify({
+          'ext-a': { instances: { 'on-panel': { v: 6 }, gone: { v: 9 } } }
+        })
+      );
+      const client = await connect(attachGauge);
+      await client.state.set({ v: 1 }, { storage: 'device' });
+      expect(deviceStored()).toEqual({
+        'ext-a': { instances: { 'on-panel': { v: 6 }, 'inst-1': { v: 1 } } }
+      });
+    });
+
     it('keeps device state of widgets in other saved layouts', async () => {
       place('inst-1');
       service.retainInstances(() => ['other-layout']);
