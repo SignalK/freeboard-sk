@@ -460,8 +460,8 @@ export const TOOLS: ToolDef[] = [
       name: `fsk_${verb}_resources`,
       description:
         verb === 'show'
-          ? "Show stored resources in Freeboard-SK in addition to what is already shown — the same as ticking them in the resource list (capability `resources.display`). Ids not fetched yet are accepted, so a resource just created on the server can be shown at once. Types: routes, waypoints, regions, charts; notes turns the whole notes layer on. Does not move the map — follow with fsk_set_view or fsk_fit_bounds."
-          : "Hide stored resources in Freeboard-SK without touching the rest of that type — the same as unticking them in the resource list (capability `resources.display`). Stored resources are not modified. Types: routes, waypoints, regions, charts. Notes can't be hidden one by one: that rejects with resources.typeNotSupported.",
+          ? "Show stored resources in Freeboard-SK. With `ids`: in addition to what is already shown, the same as ticking them in the resource list (capability `resources.display`); ids not fetched yet are accepted, so a resource just created on the server can be shown at once. With `match` (waypoints only): a standing choice that also shows every waypoint matching the conditions, including ones loaded later. With `all: true`: show every resource of the type (a reset). With `exclusive: true`: show exactly the `ids` and/or `match` selection and nothing else of the type (a reset, waypoints only). `match`, `all` and `exclusive` need capability `resources.displayMatch`. Types: routes, waypoints, regions, charts; notes turns the whole notes layer on. Does not move the map — follow with fsk_set_view or fsk_fit_bounds."
+          : "Hide stored resources in Freeboard-SK. With `ids`: without touching the rest of that type, the same as unticking them in the resource list (capability `resources.display`). With `all: true`: hide every resource of the type (a reset; capability `resources.displayMatch`). Stored resources are not modified. Types: routes, waypoints, regions, charts. Notes can't be hidden one by one: `ids` rejects with resources.typeNotSupported, `all` turns the layer off.",
       inputSchema: withSession(
         {
           type: {
@@ -474,16 +474,47 @@ export const TOOLS: ToolDef[] = [
             items: { type: 'string' },
             minItems: 1,
             description: 'Resource ids (the keys of /resources/<type>).'
-          }
+          },
+          all: {
+            type: 'boolean',
+            enum: [true],
+            description: 'The whole type. Takes no ids, match or exclusive.'
+          },
+          ...(verb === 'show'
+            ? {
+                match: {
+                  type: 'array',
+                  items: { type: 'object' },
+                  minItems: 1,
+                  description:
+                    'AND-combined conditions in the resources.setFilter grammar, e.g. [{ "path": "type", "op": "eq", "value": "custom:marina" }]. With ids, a resource must be listed AND match.'
+                },
+                exclusive: {
+                  type: 'boolean',
+                  description:
+                    'Show exactly the ids/match selection and nothing else of the type.'
+                }
+              }
+            : {})
         },
-        ['type', 'ids']
+        ['type']
       ),
-      run: (hub, a: Session & { type: string; ids: string[] }) =>
-        hub.call(
-          `resources.${verb}`,
-          { type: a.type, ids: a.ids },
-          { session: a.session }
-        )
+      run: (
+        hub,
+        a: Session & {
+          type: string;
+          ids?: string[];
+          match?: object[];
+          all?: true;
+          exclusive?: boolean;
+        }
+      ) => {
+        const params: Record<string, unknown> = { type: a.type };
+        for (const key of ['ids', 'match', 'all', 'exclusive'] as const) {
+          if (a[key] !== undefined) params[key] = a[key];
+        }
+        return hub.call(`resources.${verb}`, params, { session: a.session });
+      }
     })
   ),
   tool({
