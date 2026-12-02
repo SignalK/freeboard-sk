@@ -19,6 +19,10 @@ import {
   type Options as S57Options
 } from './modules/map/ol/lib/charts/s57.service';
 import { DEFAULT_TAP_FADE_SPEED } from './modules/map/cursor-marker';
+import type {
+  DisplayBaseline,
+  DisplaySelection
+} from './modules/skresources/waypoint-display';
 import type { TidalCurrentsDensity } from './modules/map/ol/lib/tidal-currents.service';
 
 // A choice is checked only as a string or a number: a value a later release
@@ -43,6 +47,21 @@ const position = () =>
   );
 const palettePosition = () =>
   nullable(Type.Object({ x: Type.Number(), y: Type.Number() }));
+// A display selection (resources.displayMatch): listed AND matching. The
+// condition grammar is checked when the choice is made, not here.
+const displaySelection = Type.Object({
+  ids: Type.Optional(Type.Array(Type.String())),
+  match: Type.Optional(
+    Type.Array(
+      Type.Object({
+        path: Type.String(),
+        op: Type.String(),
+        value: Type.Optional(Type.Unknown()),
+        exact: Type.Optional(Type.Boolean())
+      })
+    )
+  )
+});
 const selfLine = (length: number, color: string, weight: number) =>
   Type.Object({
     length: num(length),
@@ -305,7 +324,18 @@ export const AppConfigSchema = Type.Object({
   }),
   selections: Type.Object({
     routes: strings(),
+    // Waypoints shown by id: the user's ticks and resources.show({ ids }).
     waypoints: strings(),
+    // Waypoints shown by property or as a whole (resources.displayMatch, the
+    // list's check-all). Kept as rules, never expanded into ids.
+    waypointDisplay: Type.Object({
+      baseline: Type.Unsafe<DisplayBaseline>(
+        Type.Union([Type.String(), displaySelection], { default: 'none' })
+      ),
+      rules: Type.Unsafe<DisplaySelection[]>(
+        Type.Array(displaySelection, { default: [] })
+      )
+    }),
     regions: strings(),
     tracks: nullable(Type.Array(Type.String())),
     charts: strings(['openstreetmap', 'openseamap']),

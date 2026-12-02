@@ -1,0 +1,182 @@
+import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MatDialog } from '@angular/material/dialog';
+import { SignalKClient } from 'signalk-client-angular';
+
+import { SKResourceService } from './resources.service';
+import { AppFacade } from '../../app.facade';
+import { FBMapInteractService } from '../map/fbmap-interact.service';
+import { SKWorkerService } from '../skstream/skstream.service';
+import type { FBWaypoint, FBWaypoints } from '../../types/resources/freeboard';
+import type { DisplayChoices } from './waypoint-display';
+
+/**
+ * Waypoint display choices (`resources.displayMatch`): show rules and a
+ * baseline, saved as a short list and never expanded into ids, applied to
+ * waypoints as they enter the cache. A large source is loaded by area, so
+ * nothing here may read the whole store to carry out a choice.
+ */
+const MARINA = [{ path: 'type', op: 'eq' as const, value: 'custom:marina' }];
+const wpt = (id: string, type: string): FBWaypoint =>
+  [
+    id,
+    { name: id, type, feature: { properties: {} } },
+    false
+  ] as unknown as FBWaypoint;
+
+// The "server": two areas of a source too large to read in full.
+const NORTH = [wpt('m1', 'custom:marina'), wpt('a1', 'custom:anchorage')];
+const SOUTH = [wpt('m2', 'custom:marina'), wpt('a2', 'custom:anchorage')];
+
+describe('SKResourceService waypoint display choices', () => {
+  let s: SKResourceService;
+  let config: {
+    selections: { waypoints: string[]; waypointDisplay: DisplayChoices };
+  };
+  let listFromServer: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    config = {
+      selections: {
+        waypoints: [],
+        waypointDisplay: { baseline: 'none', rules: [] }
+      }
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        SKResourceService,
+        {
+          provide: AppFacade,
+          useValue: {
+            config,
+            data: { activeWaypoint: null },
+            saveConfig: () => {},
+            debug: () => {}
+          }
+        },
+        { provide: MatDialog, useValue: {} },
+        { provide: SignalKClient, useValue: {} },
+        {
+          provide: SKWorkerService,
+          useValue: { resource$: () => new Subject() }
+        },
+        { provide: FBMapInteractService, useValue: {} }
+      ]
+    });
+    s = TestBed.inject(SKResourceService);
+    listFromServer = vi
+      .spyOn(s, 'listFromServer')
+      .mockImplementation(async () => [...NORTH, ...SOUTH].map(copy) as never);
+  });
+
+  const copy = (w: FBWaypoint): FBWaypoint => [w[0], w[1], w[2]];
+  /** Load one area, as area loading (#1439) will. */
+  const loadArea = (area: FBWaypoints) =>
+    s.mergeWaypoints(area.map(copy), true);
+  const shown = () =>
+    s
+      .waypoints()
+      .filter((w) => w[2])
+      .map((w) => w[0])
+      .sort();
+
+  it('shows a matching waypoint loaded after the rule, with no store read', () => {
+    loadArea(NORTH);
+    s.addWaypointShowRule({ match: MARINA });
+    expect(shown()).toEqual(['m1']);
+
+    loadArea(SOUTH);
+    expect(shown()).toEqual(['m1', 'm2']);
+    expect(listFromServer).not.toHaveBeenCalled();
+    // The rule is saved as a rule, never as the ids it selects.
+    expect(config.selections.waypoints).toEqual([]);
+    expect(config.selections.waypointDisplay.rules).toEqual([
+      { match: MARINA }
+    ]);
+  });
+
+  it('keeps an untick across a refetch of its area, until a new match shows it again', () => {
+    s.addWaypointShowRule({ match: MARINA });
+    loadArea(NORTH);
+    s.setWaypointsShown(['m1'], false);
+
+    loadArea(NORTH);
+    expect(shown()).toEqual([]);
+
+    s.addWaypointShowRule({ match: MARINA });
+    expect(shown()).toEqual(['m1']);
+    // A repeated rule is not saved twice.
+    expect(config.selections.waypointDisplay.rules).toHaveLength(1);
+  });
+
+  it('leaves a waypoint the new rule does not select as the user left it', () => {
+    s.addWaypointShowRule({ match: MARINA });
+    loadArea(NORTH);
+    s.setWaypointsShown(['m1'], false);
+    s.addWaypointShowRule({
+      match: [{ path: 'type', op: 'eq', value: 'custom:anchorage' }]
+    });
+    expect(shown()).toEqual(['a1']);
+  });
+
+  it('saves a tick and resources.show({ ids }) as explicit shows', async () => {
+    loadArea(NORTH);
+    s.setWaypointsShown(['a1'], true);
+    await s.showStored('waypoints', ['a2']);
+    expect(config.selections.waypoints).toEqual(['a1', 'a2']);
+    expect(shown()).toEqual(['a1', 'a2']);
+
+    s.hideStored('waypoints', ['a1']);
+    expect(config.selections.waypoints).toEqual(['a2']);
+    expect(shown()).toEqual(['a2']);
+  });
+
+  it('shows a cached waypoint the user hid when resources.show lists it', async () => {
+    s.addWaypointShowRule({ match: MARINA });
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['m1'], false);
+    await s.showStored('waypoints', ['m1']);
+    expect(shown()).toEqual(['m1', 'm2']);
+  });
+
+  it.each([
+    [
+      'show all',
+      () => s.setAllStoredVisible('waypoints', true),
+      ['a1', 'a2', 'm1', 'm2']
+    ],
+    ['hide all', () => s.setAllStoredVisible('waypoints', false), []],
+    ['exclusive', () => s.resetWaypointDisplay({ ids: ['a2'] }), ['a2']]
+  ])(
+    '%s clears earlier rules and explicit shows',
+    async (_name, reset, expected) => {
+      await s.refreshWaypoints();
+      s.addWaypointShowRule({ match: MARINA });
+      s.setWaypointsShown(['a1'], true);
+
+      await reset();
+
+      expect(config.selections.waypointDisplay.rules).toEqual([]);
+      expect(config.selections.waypoints).toEqual([]);
+      expect(shown()).toEqual(expected);
+    }
+  );
+
+  it('ANDs ids and match under exclusive, now and for waypoints loaded later', () => {
+    loadArea(NORTH);
+    s.resetWaypointDisplay({ ids: ['m1', 'a1', 'm2'], match: MARINA });
+    expect(shown()).toEqual(['m1']);
+    loadArea(SOUTH);
+    expect(shown()).toEqual(['m1', 'm2']);
+  });
+
+  it('answers the list checkbox from the cached flag, or the choices for an unloaded waypoint', () => {
+    s.addWaypointShowRule({ match: MARINA });
+    loadArea(NORTH);
+    s.setWaypointsShown(['m1'], false);
+    expect(s.waypointShown('m1', NORTH[0][1])).toBe(false);
+    expect(s.waypointShown('m2', SOUTH[0][1])).toBe(true);
+    expect(s.waypointShown('a2', SOUTH[1][1])).toBe(false);
+  });
+});

@@ -82,6 +82,16 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
    * @param checked Determines if all checkboxes are checked or unchecked
    */
   protected toggleAll(checked: boolean) {
+    this.markAll(checked);
+    if (checked) {
+      this.skres.selectionUnfilter(this.collection);
+    } else {
+      this.skres.selectionClear(this.collection);
+    }
+  }
+
+  /** Check or uncheck every entry, leaving the selections alone. */
+  protected markAll(checked: boolean) {
     // fullList update
     this.fullList.forEach((item) => (item[2] = checked));
     // filteredList update
@@ -89,11 +99,6 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
       fl.forEach((item) => (item[2] = checked));
       return fl;
     });
-    if (checked) {
-      this.skres.selectionUnfilter(this.collection);
-    } else {
-      this.skres.selectionClear(this.collection);
-    }
     this.someSel = false;
     this.allSel = checked ? true : false;
   }
@@ -103,6 +108,28 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
    * @param checked Item is checked
    */
   protected toggleItem(checked: boolean, id: string): number {
+    const idx = this.markItem(checked, id);
+    const countFullList = this.fullList.length;
+    const countSelected = this.fullList.filter((i) => i[2]).length;
+    const fullSel = countFullList === countSelected;
+    if (!this.skres.selectionIsFiltered(this.collection) && !fullSel) {
+      // update selections array to contain selected items
+      const sel = this.fullList
+        .filter((item) => item[2])
+        .map((item) => item[0]);
+      this.skres.selectionClear(this.collection);
+      this.skres.selectionAdd(this.collection, sel);
+    } else if (this.skres.selectionIsFiltered(this.collection) && fullSel) {
+      this.skres.selectionUnfilter(this.collection);
+    }
+    return idx;
+  }
+
+  /**
+   * Check or uncheck one entry, leaving the selections alone.
+   * @returns the entry's index in the filtered list, or -1
+   */
+  protected markItem(checked: boolean, id: string): number {
     let idx: number;
     // fullList update
     idx = this.fullList.findIndex((item) => item[0] === id);
@@ -117,21 +144,7 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
       }
       return fl;
     });
-
     this.alignSelections();
-    const countFullList = this.fullList.length;
-    const countSelected = this.fullList.filter((i) => i[2]).length;
-    const fullSel = countFullList === countSelected;
-    if (!this.skres.selectionIsFiltered(this.collection) && !fullSel) {
-      // update selections array to contain selected items
-      const sel = this.fullList
-        .filter((item) => item[2])
-        .map((item) => item[0]);
-      this.skres.selectionClear(this.collection);
-      this.skres.selectionAdd(this.collection, sel);
-    } else if (this.skres.selectionIsFiltered(this.collection) && fullSel) {
-      this.skres.selectionUnfilter(this.collection);
-    }
     return idx;
   }
 }

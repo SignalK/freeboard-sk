@@ -506,9 +506,7 @@ export class GPXImportDialog implements OnInit {
           this.subCount--;
           if (Math.floor(r['statusCode'] / 100) === 2) {
             this.app.debug('SUCCESS: Waypoint added.');
-            // selectionAdd handles the unfiltered (null) selection safely;
-            // a raw push throws when the selection filter is null.
-            this.skres.selectionAdd('waypoints', wptObj[0]);
+            this.skres.setWaypointsShown([wptObj[0]], true);
           } else {
             this.errorCount++;
           }
