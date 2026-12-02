@@ -625,20 +625,37 @@ describe('waypoint dialog templates', () => {
   const field = (f: ComponentFixture<WaypointDialog>, key: string) =>
     el(f).querySelector(`input[data-field="${key}"]`) as HTMLInputElement;
 
-  const icons = (f: ComponentFixture<WaypointDialog>) =>
-    Array.from(el(f).querySelectorAll('._ap-wpt-icons [data-icon]')).map((t) =>
-      t.getAttribute('data-icon')
-    );
+  const iconSelect = (f: ComponentFixture<WaypointDialog>) =>
+    f.debugElement.query(By.css('mat-select[aria-label="Icon"]'));
 
-  const selectedIcon = (f: ComponentFixture<WaypointDialog>) =>
-    el(f)
-      .querySelector('._ap-wpt-icons .selected-icon')
+  /** The icons the Icon dropdown offers, in order. */
+  async function icons(f: ComponentFixture<WaypointDialog>) {
+    const select = iconSelect(f).componentInstance as MatSelect;
+    select.open();
+    f.detectChanges();
+    await f.whenStable();
+    const refs = overlayOptions().map((o) => o.getAttribute('data-icon'));
+    select.close();
+    f.detectChanges();
+    await f.whenStable();
+    return refs;
+  }
+
+  /** The icon the closed Icon dropdown shows. */
+  const selectedIcon = (f: ComponentFixture<WaypointDialog>) => {
+    f.detectChanges();
+    return (iconSelect(f).nativeElement as HTMLElement)
+      .querySelector('[data-icon]')
       ?.getAttribute('data-icon');
+  };
 
   async function clickIcon(f: ComponentFixture<WaypointDialog>, ref: string) {
-    (
-      el(f).querySelector(`._ap-wpt-icons [data-icon="${ref}"]`) as HTMLElement
-    ).click();
+    (iconSelect(f).componentInstance as MatSelect).open();
+    f.detectChanges();
+    await f.whenStable();
+    overlayOptions()
+      .find((o) => o.getAttribute('data-icon') === ref)
+      ?.click();
     f.detectChanges();
     await f.whenStable();
   }
@@ -694,7 +711,7 @@ describe('waypoint dialog templates', () => {
     await pickTemplate(fixture, 'Marina');
     // Fuel is required.
     expect(saveButton(fixture).disabled).toBe(true);
-    await pick(fixture, 3, 'diesel'); // after the hemispheres and template
+    await pick(fixture, 4, 'diesel'); // after hemispheres, template and icon
     type(fixture, field(fixture, 'minDepth'), '10');
     expect(saveButton(fixture).disabled).toBe(false);
 
@@ -765,7 +782,10 @@ describe('waypoint dialog templates', () => {
       templates: templatesStub([dive]),
       properties: { skIcon: 'anchorage' }
     });
-    expect(icons(fixture)).toEqual(['dive-site']);
+    // Shown, but there is nothing to pick.
+    expect((iconSelect(fixture).componentInstance as MatSelect).disabled).toBe(
+      true
+    );
     expect(selectedIcon(fixture)).toBe('dive-site');
     expect(el(fixture).textContent).not.toContain('Show all symbols');
     expect(saved(fixture, close).feature.properties.skIcon).toBe('dive-site');
@@ -785,7 +805,11 @@ describe('waypoint dialog templates', () => {
       templates: templatesStub([poi])
     });
     await pickTemplate(fixture, 'custom:poi');
-    expect(icons(fixture)).toEqual(['marina', 'custom:poi_a', 'acme:poi_b']);
+    expect(await icons(fixture)).toEqual([
+      'marina',
+      'custom:poi_a',
+      'acme:poi_b'
+    ]);
     expect(selectedIcon(fixture)).toBe('marina');
     // A namespace Freeboard never offers is offered once a template lists it.
     await clickIcon(fixture, 'acme:poi_b');
@@ -798,7 +822,12 @@ describe('waypoint dialog templates', () => {
       templates: templatesStub([free])
     });
     await pickTemplate(fixture, 'custom:free');
-    expect(icons(fixture).length).toBeGreaterThan(20);
+    const row = el(fixture).querySelector('._ap-wpt-template-row');
+    expect(
+      row?.querySelector('mat-select[aria-label="Template"]')
+    ).toBeTruthy();
+    expect(row?.querySelector('mat-select[aria-label="Icon"]')).toBeTruthy();
+    expect((await icons(fixture)).length).toBeGreaterThan(20);
     expect(selectedIcon(fixture)).toBe('anchorage');
     expect(el(fixture).textContent).toContain('Show all symbols');
   });

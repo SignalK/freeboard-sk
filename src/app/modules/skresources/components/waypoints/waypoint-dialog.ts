@@ -373,72 +373,68 @@ interface DialogData {
               </mat-form-field>
             </div>
 
-            <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
-              <div>
-                <div>
-                  <div
-                    style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;"
-                  >
-                    <mat-form-field
-                      floatLabel="always"
-                      class="_ap-wpt-template-field"
-                    >
-                      <mat-label>Template</mat-label>
-                      <mat-select
-                        aria-label="Template"
-                        [value]="templateId()"
-                        [disabled]="wptReadOnly"
-                        (selectionChange)="handleTemplateChange($event.value)"
-                      >
-                        @for (t of templateList(); track t.id) {
-                          <mat-option [value]="t.id">{{ t.name }}</mat-option>
-                        }
-                      </mat-select>
-                      @if (template().description; as d) {
-                        <mat-hint>{{ d }}</mat-hint>
-                      }
-                    </mat-form-field>
-                    @if (iconMode() === 'free' && !wptReadOnly) {
-                      <mat-slide-toggle
-                        labelPosition="before"
-                        [hideIcon]="true"
-                        [checked]="showAllIcons()"
-                        (change)="showAllIcons.set($event.checked)"
-                        style="font-size:10pt;margin-left:4px;"
-                      >
-                        Show all symbols
-                      </mat-slide-toggle>
-                    }
-                  </div>
-                  <div
-                    class="_ap-wpt-icons"
-                    [class.fixed]="iconMode() === 'fixed'"
-                  >
-                    @for (i of iconOptions(); track iconKey(i)) {
-                      <div
-                        style="background-color:silver;padding:2px;"
-                        [attr.data-icon]="iconKey(i)"
-                        [ngClass]="{
-                          'selected-icon': iconKey(i) === iconKey(wptIcon()),
-                          'unselected-icon': iconKey(i) !== iconKey(wptIcon())
-                        }"
-                        (click)="handleIconSelected(i)"
-                      >
-                        <!-- Touch gestures off: on a touch platform MatTooltip
-                        sets inline touch-action:none on its trigger to reserve
-                        the long press, and every tile of this scrolling grid is
-                        a trigger — so a finger has nowhere to land that scrolls
-                        it (#651). -->
-                        <mat-icon
-                          [svgIcon]="i.svgIcon"
-                          [matTooltip]="i.ref ?? i.svgIcon"
-                          matTooltipTouchGestures="off"
-                        ></mat-icon>
-                      </div>
-                    }
-                  </div>
-                </div>
-              </div>
+            <div class="_ap-wpt-template-row">
+              <mat-form-field
+                floatLabel="always"
+                class="_ap-wpt-template-field"
+              >
+                <mat-label>Template</mat-label>
+                <mat-select
+                  aria-label="Template"
+                  [value]="templateId()"
+                  [disabled]="wptReadOnly"
+                  (selectionChange)="handleTemplateChange($event.value)"
+                >
+                  @for (t of templateList(); track t.id) {
+                    <mat-option [value]="t.id">{{ t.name }}</mat-option>
+                  }
+                </mat-select>
+                @if (template().description; as d) {
+                  <mat-hint>{{ d }}</mat-hint>
+                }
+              </mat-form-field>
+              <!-- The same picker as the note dialog's icon. A fixed icon is
+              shown in it, disabled, rather than hidden. -->
+              <mat-form-field floatLabel="always" class="_ap-wpt-icon-field">
+                <mat-label>Icon</mat-label>
+                <mat-select
+                  aria-label="Icon"
+                  [value]="iconKey(wptIcon())"
+                  [disabled]="wptReadOnly || iconMode() === 'fixed'"
+                  (selectionChange)="handleIconSelected($event.value)"
+                >
+                  <mat-select-trigger>
+                    <mat-icon
+                      [svgIcon]="wptIcon().svgIcon"
+                      [attr.data-icon]="iconKey(wptIcon())"
+                    ></mat-icon>
+                  </mat-select-trigger>
+                  @for (i of iconOptions(); track iconKey(i)) {
+                    <!-- Touch gestures off: on a touch platform MatTooltip sets
+                    inline touch-action:none on its trigger to reserve the long
+                    press, and every row of this panel is a trigger — so a
+                    finger has nowhere to land that scrolls the list (#651). -->
+                    <mat-option
+                      [value]="iconKey(i)"
+                      [attr.data-icon]="iconKey(i)"
+                      [matTooltip]="i.ref ?? i.svgIcon"
+                      matTooltipTouchGestures="off"
+                      ><mat-icon [svgIcon]="i.svgIcon"></mat-icon>
+                    </mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              @if (iconMode() === 'free' && !wptReadOnly) {
+                <mat-slide-toggle
+                  labelPosition="before"
+                  [hideIcon]="true"
+                  [checked]="showAllIcons()"
+                  (change)="showAllIcons.set($event.checked)"
+                  style="font-size:10pt;"
+                >
+                  Show all symbols
+                </mat-slide-toggle>
+              }
             </div>
 
             @if (fields().length) {
@@ -552,8 +548,19 @@ interface DialogData {
         margin-bottom: 16px;
       }
 
+      ._ap-wpt-template-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 8px;
+      }
+
       ._ap-wpt-template-field {
-        flex: 1 1 200px;
+        flex: 1 1 180px;
+      }
+
+      ._ap-wpt-icon-field {
+        width: 80px;
       }
 
       ._ap-wpt-coords {
@@ -579,19 +586,6 @@ interface DialogData {
         font-size: 9pt;
       }
 
-      ._ap-wpt-icons {
-        display: flex;
-        flex-wrap: wrap;
-        padding-bottom: 10px;
-        height: 64px;
-        overflow-y: auto;
-      }
-
-      /* A fixed icon is shown, not picked. */
-      ._ap-wpt-icons.fixed {
-        pointer-events: none;
-      }
-
       ._ap-wpt-details {
         padding-top: 4px;
       }
@@ -613,14 +607,6 @@ interface DialogData {
 
       ._ap-wpt-field-error {
         color: var(--mat-sys-error);
-      }
-
-      ._ap-waypoint .selected-icon {
-        border: red 2px solid;
-      }
-
-      ._ap-waypoint .unselected-icon {
-        border: black 1px solid;
       }
     `
   ]
@@ -1037,8 +1023,9 @@ export class WaypointDialog {
     this.pickedTemplate.set(id);
   }
 
-  protected handleIconSelected(icon: IconOption) {
-    if (this.iconMode() !== 'fixed') {
+  protected handleIconSelected(key: string) {
+    const icon = this.iconOptions().find((i) => this.iconKey(i) === key);
+    if (icon && this.iconMode() !== 'fixed') {
       this.pickedIcon.set(icon);
     }
   }
