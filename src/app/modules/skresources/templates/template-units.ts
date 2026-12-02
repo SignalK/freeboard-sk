@@ -137,6 +137,18 @@ export const fieldUnit = (
 };
 
 /**
+ * A number as typed, or NaN. A comma works as the decimal mark, as in
+ * Freeboard's position entry, and only decimal notation is accepted (so
+ * not `0x1A`).
+ */
+export const parseEntryNumber = (text: string): number => {
+  const t = text.trim();
+  return /^[-+]?(\d+([.,]\d*)?|[.,]\d+)([eE][-+]?\d+)?$/.test(t)
+    ? Number(t.replace(',', '.'))
+    : NaN;
+};
+
+/**
  * A number as it is put into an input: three decimals at most, and no
  * trailing zeros. Keeps `6.889763…` ft from reading as noise.
  */

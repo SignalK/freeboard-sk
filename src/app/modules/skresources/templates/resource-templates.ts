@@ -302,9 +302,11 @@ const iconEntries = (template: ResourceTemplate | undefined): string[] =>
     : [];
 
 /**
- * The icons a template allows, given the symbols there are to choose from.
- * Concrete entries are offered in their listed order, even when nothing
- * names them as a candidate: listing a symbol adopts it. Patterns add every
+ * The icons a template allows, given the symbols there are to choose from
+ * (built-in ids first, then provider refs). Every entry is a glob: a bare
+ * `marina` allows the built-in and `custom:marina` alike. Concrete entries
+ * come first, in their listed order; one that matches nothing is still
+ * offered as written, since listing a symbol adopts it. Patterns add every
  * matching candidate after them.
  */
 export const allowedIcons = (
@@ -318,7 +320,12 @@ export const allowedIcons = (
       result.push(ref);
     }
   };
-  entries.filter((e) => !isIconPattern(e)).forEach(add);
+  for (const entry of entries.filter((e) => !isIconPattern(e))) {
+    const matches = entry.includes(':')
+      ? []
+      : candidates.filter((c) => iconGlobMatch(entry, c));
+    (matches.length ? matches : [entry]).forEach(add);
+  }
   const patterns = entries.filter(isIconPattern);
   if (patterns.length) {
     candidates

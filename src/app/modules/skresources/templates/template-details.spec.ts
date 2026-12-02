@@ -49,6 +49,15 @@ describe('template details', () => {
     expect(bag.minDepth).toBeCloseTo(3.048, 9);
   });
 
+  it('takes a comma as the decimal mark', () => {
+    const bag: Record<string, unknown> = {};
+    const d = details(bag);
+    d.setText(depth, '10,5');
+    expect(d.error(depth)).toBeNull();
+    d.apply([depth]);
+    expect(bag.minDepth).toBeCloseTo(3.2004, 9);
+  });
+
   it('keeps a value the user did not change exactly as stored', () => {
     const bag: Record<string, unknown> = { minDepth: 2.1 };
     const d = details(bag);

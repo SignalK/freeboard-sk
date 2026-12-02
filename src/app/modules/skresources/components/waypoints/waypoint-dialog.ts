@@ -37,6 +37,7 @@ import {
   PLAIN_WAYPOINT_TEMPLATE,
   allowedIcons,
   builtinWaypointIconIds,
+  iconGlobMatch,
   iconMode as templateIconMode,
   templateFields
 } from '../../templates/resource-templates';
@@ -45,6 +46,7 @@ import { fieldUnit } from '../../templates/template-units';
 import { merge } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  FALLBACK_ICON,
   getExternalSymbolRefs,
   getResourceIcon,
   persistSkIcon,
@@ -411,7 +413,7 @@ interface DialogData {
                       [attr.data-icon]="iconKey(wptIcon())"
                     ></mat-icon>
                   </mat-select-trigger>
-                  @for (i of iconOptions(); track iconKey(i)) {
+                  @for (i of pickerOptions(); track iconKey(i)) {
                     <!-- Touch gestures off: on a touch platform MatTooltip sets
                     inline touch-action:none on its trigger to reserve the long
                     press, and every row of this panel is a trigger — so a
@@ -716,9 +718,17 @@ export class WaypointDialog {
           ...getExternalSymbolRefs()
         ])
   );
-  protected iconMode = computed<IconMode>(() =>
-    this.allowedRefs().length ? templateIconMode(this.template()) : 'free'
-  );
+  /** One allowed icon is fixed only when the template names one; a glob or
+   * a bare id matching a single symbol today may match more tomorrow. */
+  protected iconMode = computed<IconMode>(() => {
+    const allowed = this.allowedRefs().length;
+    if (!allowed) {
+      return 'free';
+    }
+    return allowed === 1 && templateIconMode(this.template()) === 'fixed'
+      ? 'fixed'
+      : 'constrained';
+  });
   protected iconOptions = computed<IconOption[]>(() => {
     if (this.iconMode() === 'free') {
       return selListWaypointIcons(this.showAllIcons()).waypoint.icons.map(
@@ -726,6 +736,16 @@ export class WaypointDialog {
       );
     }
     return this.allowedRefs().map((ref) => this.refOption(ref));
+  });
+  /** The options, plus the selected icon when the list lacks it, so the
+   * Icon field never shows blank for an icon the save will write. */
+  protected pickerOptions = computed<IconOption[]>(() => {
+    const options = this.iconOptions();
+    const selected = this.wptIcon();
+    const key = this.iconKey(selected);
+    return options.some((o) => this.iconKey(o) === key)
+      ? options
+      : [selected, ...options];
   });
   private pickedIcon = signal<IconOption | null>(null);
   /** The selected icon: the user's pick, else the waypoint's own while it
@@ -997,15 +1017,19 @@ export class WaypointDialog {
     return { ref, svgIcon };
   }
 
-  /** The waypoint's own icon, if its template allows it. */
+  /** The waypoint's own icon, if its template allows it; else the
+   * template's default. */
   private openedIcon(): IconOption {
-    if (this.iconMode() === 'free') {
-      return {
-        svgIcon:
-          getResourceIcon('waypoints', this.data.waypoint).svgIcon ?? 'waypoint'
-      };
-    }
     const skIcon = this.data.waypoint.feature.properties?.skIcon;
+    if (this.iconMode() === 'free') {
+      return skIcon
+        ? {
+            svgIcon:
+              getResourceIcon('waypoints', this.data.waypoint).svgIcon ??
+              'waypoint'
+          }
+        : this.templateIcon();
+    }
     return skIcon && this.allowedRefs().includes(skIcon)
       ? this.refOption(skIcon)
       : this.templateIcon();
@@ -1015,11 +1039,21 @@ export class WaypointDialog {
   private templateIcon(): IconOption {
     const t = this.template();
     if (this.iconMode() === 'free') {
-      return { svgIcon: resolveSkIcon(t.icon || PLAIN_WAYPOINT_TEMPLATE) };
+      const icon = t.icon || PLAIN_WAYPOINT_TEMPLATE;
+      const svgIcon = resolveSkIcon(icon);
+      // A symbol that can't be drawn just now is still the template's
+      // choice: keep the reference, so the save never writes the
+      // placeholder.
+      return svgIcon === FALLBACK_ICON ? { svgIcon, ref: icon } : { svgIcon };
     }
     const allowed = this.allowedRefs();
+    const icon = t.icon;
     return this.refOption(
-      t.icon && allowed.includes(t.icon) ? t.icon : allowed[0]
+      (icon &&
+        (allowed.includes(icon)
+          ? icon
+          : allowed.find((r) => iconGlobMatch(icon, r)))) ||
+        allowed[0]
     );
   }
 
@@ -1036,7 +1070,7 @@ export class WaypointDialog {
   }
 
   protected handleIconSelected(key: string) {
-    const icon = this.iconOptions().find((i) => this.iconKey(i) === key);
+    const icon = this.pickerOptions().find((i) => this.iconKey(i) === key);
     if (icon && this.iconMode() !== 'fixed') {
       this.pickedIcon.set(icon);
     }

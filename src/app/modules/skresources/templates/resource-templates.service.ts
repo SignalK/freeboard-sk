@@ -1,4 +1,4 @@
-import { inject, Injectable, isDevMode, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable } from 'rxjs';
 import { SignalKClient } from 'signalk-client-angular';
 import { AppFacade } from 'src/app/app.facade';
@@ -75,9 +75,9 @@ export class ResourceTemplatesService {
         this.waypointTemplates.set(
           mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [])
         );
-      } else if (isDevMode()) {
+      } else {
         // A transient failure keeps the last good set.
-        console.debug('[ResourceTemplates] Could not load templates:', err);
+        this.app.debug('[ResourceTemplates] Could not load templates:', err);
       }
     }
   }

@@ -254,6 +254,20 @@ describe('template icons', () => {
     ]);
   });
 
+  it('reads a bare entry as the id in any namespace', () => {
+    const candidates = ['marina', 'fuel', 'custom:orca', 'custom:marina'];
+    expect(
+      allowedIcons(template('a', { icons: ['orca'] }), candidates)
+    ).toEqual(['custom:orca']);
+    expect(
+      allowedIcons(template('a', { icons: ['marina'] }), candidates)
+    ).toEqual(['marina', 'custom:marina']);
+    // Listed but nowhere to be found: still offered, as written.
+    expect(
+      allowedIcons(template('a', { icons: ['kraken'] }), candidates)
+    ).toEqual(['kraken']);
+  });
+
   it('allows nothing when a template does not limit its icons', () => {
     expect(allowedIcons(template('a'), ['marina'])).toEqual([]);
   });

@@ -6,10 +6,15 @@
  * so saving writes only fields the user changed and never removes a key the
  * form does not show (#3407 §1.9). A field left as it opened keeps its stored
  * value exactly, so a depth shown rounded in feet is not re-stored rounded.
+ *
+ * Numbers are shown and entered with Convert rather than the display funnel
+ * (formatValueForDisplay): an entry needs one fixed unit and an exact inverse,
+ * and the funnel switches units by size (metres below 1000 m for kilometres)
+ * and rounds. Limits are worded in that same entry unit.
  */
 
 import { TemplateField } from './resource-templates';
-import { FieldUnit, entryText } from './template-units';
+import { FieldUnit, entryText, parseEntryNumber } from './template-units';
 
 type Bag = Record<string, unknown>;
 
@@ -114,7 +119,7 @@ export class TemplateDetails {
     if (f.kind !== 'number' && f.kind !== 'integer') {
       return null;
     }
-    const shown = Number(text);
+    const shown = parseEntryNumber(text);
     if (!Number.isFinite(shown)) {
       return 'Enter a number';
     }
@@ -162,7 +167,8 @@ export class TemplateDetails {
         delete bag[f.key];
       } else if (f.kind === 'number' || f.kind === 'integer') {
         const unit = this.unitOf(f);
-        let stored = unit ? unit.toStored(Number(text)) : Number(text);
+        const shown = parseEntryNumber(text);
+        let stored = unit ? unit.toStored(shown) : shown;
         // Undo the rounding of a limit typed back as shown.
         if (f.minimum !== undefined) stored = Math.max(stored, f.minimum);
         if (f.maximum !== undefined) stored = Math.min(stored, f.maximum);

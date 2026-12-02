@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FALLBACK_BASE_UNITS, entryText, fieldUnit } from './template-units';
+import {
+  FALLBACK_BASE_UNITS,
+  entryText,
+  fieldUnit,
+  parseEntryNumber
+} from './template-units';
 
 const settings = {
   speed: 'kn',
@@ -78,6 +83,17 @@ describe('template field units', () => {
     })!;
     expect(u.symbol).toBe('m');
     expect(u.toStored(2)).toBe(2);
+  });
+
+  it('reads a typed number, with a comma as the decimal mark too', () => {
+    expect(parseEntryNumber('2.5')).toBe(2.5);
+    expect(parseEntryNumber(' 2,5 ')).toBe(2.5);
+    expect(parseEntryNumber('-3')).toBe(-3);
+    expect(parseEntryNumber('.5')).toBe(0.5);
+    expect(parseEntryNumber('1e3')).toBe(1000);
+    expect(parseEntryNumber('0x1A')).toBeNaN();
+    expect(parseEntryNumber('1,000.5')).toBeNaN();
+    expect(parseEntryNumber('deep')).toBeNaN();
   });
 
   it('writes an entry with at most three decimals', () => {

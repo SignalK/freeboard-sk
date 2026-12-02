@@ -897,6 +897,67 @@ describe('waypoint dialog templates', () => {
     });
   });
 
+  it("preselects a free template's icon for a waypoint that has none", async () => {
+    const free = withIcons('custom:free', 'anchorage');
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:free', {
+      templates: templatesStub([free])
+    });
+    expect(selectedIcon(fixture)).toBe('anchorage');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('anchorage');
+  });
+
+  it("keeps a free template's icon that can't be drawn, never the placeholder", async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({
+        svgIcon: ref === 'custom:orca' ? 'no-such-symbol' : ref
+      }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+    const orca = withIcons('custom:orcas', 'custom:orca');
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([orca])
+    });
+    await pickTemplate(fixture, 'custom:orcas');
+    expect(selectedIcon(fixture)).toBe('custom:orca');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it('fixes a bare icon entry to the symbol of that id', async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:orca']
+    });
+    const orca = withIcons('custom:orcas', 'orca', ['orca']);
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([orca])
+    });
+    await pickTemplate(fixture, 'custom:orcas');
+    expect((iconSelect(fixture).componentInstance as MatSelect).disabled).toBe(
+      true
+    );
+    expect(selectedIcon(fixture)).toBe('custom:orca');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it('shows the selected icon even when the picker list lacks it', async () => {
+    // `whale` is not among the full picker's waypoint icons.
+    const sightings = withIcons('custom:sightings', 'whale');
+    const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([sightings])
+    });
+    await pickTemplate(fixture, 'custom:sightings');
+    expect(selectedIcon(fixture)).toBe('whale');
+    expect(await icons(fixture)).toContain('whale');
+  });
+
   it('keeps a read-only waypoint read-only', async () => {
     const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
       templates: templatesStub([marina]),
