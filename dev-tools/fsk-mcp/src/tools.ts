@@ -460,7 +460,7 @@ export const TOOLS: ToolDef[] = [
       name: `fsk_${verb}_resources`,
       description:
         verb === 'show'
-          ? 'Show stored resources in Freeboard-SK in addition to what is already shown — the same as ticking them in the resource list (capability `resources.display`). Ids not fetched yet are accepted, so a resource just created on the server can be shown at once. Types: routes, waypoints, regions, charts; notes turns the whole notes layer on. Does not move the map — follow with fsk_set_view or fsk_fit_bounds.'
+          ? "Show stored resources in Freeboard-SK in addition to what is already shown — the same as ticking them in the resource list (capability `resources.display`). Ids not fetched yet are accepted, so a resource just created on the server can be shown at once. Types: routes, waypoints, regions, charts; notes turns the whole notes layer on. Does not move the map — follow with fsk_set_view or fsk_fit_bounds."
           : "Hide stored resources in Freeboard-SK without touching the rest of that type — the same as unticking them in the resource list (capability `resources.display`). Stored resources are not modified. Types: routes, waypoints, regions, charts. Notes can't be hidden one by one: that rejects with resources.typeNotSupported.",
       inputSchema: withSession(
         {
@@ -827,11 +827,7 @@ export const TOOLS: ToolDef[] = [
     }),
     run: (
       hub,
-      {
-        session,
-        ids,
-        ...decorations
-      }: Session & { ids?: string[] } & Record<
+      { session, ids, ...decorations }: Session & { ids?: string[] } & Record<
           'style' | 'colors' | 'badge',
           unknown
         >
