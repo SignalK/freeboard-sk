@@ -326,7 +326,7 @@
   <!-- Waypoints -->
   <fb-waypoints
     [darkMode]="app.uiConfig().invertColor"
-    [waypoints]="skres.waypoints()"
+    [waypoints]="plotterExt.visibleWaypoints()"
     [activeWaypoint]="app.data.activeWaypoint"
     [routeStyle]="app.config.resources.routeStyle"
     [labelMinZoom]="this.app.config.map.labelsMinZoom"
