@@ -1,6 +1,7 @@
 import {
   Component,
   DestroyRef,
+  computed,
   effect,
   inject,
   input,
@@ -25,6 +26,8 @@ import { AppFacade } from 'src/app/app.facade';
 import { AppIconDef, getResourceIcon } from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { SKResourceService } from '../../resources.service';
+import { ResourceTemplatesService } from '../../templates/resource-templates.service';
+import { displayFields } from '../../templates/template-display';
 import { FBNotes, Position } from 'src/app/types';
 import {
   FBResourceGroups,
@@ -48,7 +51,29 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     RemarkModule
   ],
   templateUrl: `waypoint-panel.html`,
-  styleUrls: []
+  styles: [
+    `
+      .wpt-template-fields {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 10px;
+        font-size: 10pt;
+        padding-bottom: 8px;
+      }
+
+      .wpt-field-title {
+        font-weight: bold;
+      }
+
+      .wpt-field-value {
+        overflow-wrap: anywhere;
+      }
+
+      .wpt-source {
+        font-style: italic;
+      }
+    `
+  ]
 })
 export class WaypointPanel {
   protected readonly mdProcessor = markdownProcessor;
@@ -58,6 +83,25 @@ export class WaypointPanel {
   interacting = input<boolean>(false);
 
   protected _waypoint = linkedSignal(() => this.waypoint());
+  private templates = inject(ResourceTemplatesService);
+  /** The waypoint's template, unless it is one of Freeboard's built-ins,
+   * which display as they always have. */
+  protected template = computed(() => {
+    const t = this.templates.waypointTemplate(this._waypoint().type);
+    return t && !t.builtin ? t : undefined;
+  });
+  protected typeLabel = computed(
+    () => this.template()?.name ?? (this._waypoint().type || 'waypoint')
+  );
+  /** A method, not a computed: the values follow the unit settings, which
+   * are not a signal, so they are formatted again on each check. */
+  protected fields() {
+    return displayFields(
+      this.template(),
+      this._waypoint().feature.properties ?? undefined,
+      this.templates.formatNumber
+    );
+  }
   protected notes = signal<FBNotes>([]);
   protected groups = signal<FBResourceGroups>([]);
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SKChart, SKNote } from './resource-classes';
+import { SKChart, SKNote, SKWaypoint } from './resource-classes';
 
 /**
  * `SKChart` is constructed from a server chart resource, which spells its zoom
@@ -149,5 +149,27 @@ describe('SKNote', () => {
     });
 
     expect(note.timestamp).toBe('2026-05-04T10:20:30Z');
+  });
+});
+
+describe('SKWaypoint provenance', () => {
+  it('keeps the $source it was listed with, without sending it back', () => {
+    const w = new SKWaypoint({
+      name: 'Marina',
+      type: 'custom:marina',
+      feature: {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [1, 2] },
+        properties: {}
+      },
+      $source: 'signalk-activecaptain-resources'
+    } as never);
+    expect(w.$source).toBe('signalk-activecaptain-resources');
+    expect(JSON.parse(JSON.stringify(w)).$source).toBeUndefined();
+    expect({ ...w }.$source).toBeUndefined();
+  });
+
+  it('has no $source when the server gave none', () => {
+    expect(new SKWaypoint().$source).toBeUndefined();
   });
 });

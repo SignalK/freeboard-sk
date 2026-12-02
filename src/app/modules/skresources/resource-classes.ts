@@ -53,11 +53,24 @@ export class SKWaypoint {
   description: string;
   feature: PointFeature;
   type: string;
+  /**
+   * The provider that published the waypoint, as the server lists it. Kept
+   * non-enumerable: it is provenance, so a save must not send it back, and
+   * the waypoint is serialised whole on save.
+   */
+  declare readonly $source?: string;
 
   constructor(wpt?: WaypointResource) {
     this.name = wpt?.name ? wpt.name : '';
     this.description = wpt?.description ? wpt.description : '';
     this.type = wpt?.type ? wpt.type : '';
+    const source = (wpt as { $source?: unknown } | undefined)?.$source;
+    if (typeof source === 'string' && source) {
+      Object.defineProperty(this, '$source', {
+        value: source,
+        enumerable: false
+      });
+    }
     this.feature = wpt?.feature ?? {
       type: 'Feature',
       geometry: {

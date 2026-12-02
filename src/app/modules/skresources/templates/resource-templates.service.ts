@@ -5,11 +5,13 @@ import { AppFacade } from 'src/app/app.facade';
 import {
   BUILTIN_WAYPOINT_TEMPLATES,
   ResourceTemplate,
+  TemplateField,
   findTemplate,
   mergeTemplates,
   parseTemplateListing
 } from './resource-templates';
 import { FALLBACK_BASE_UNITS } from './template-units';
+import { formatTemplateNumber } from './template-display';
 
 const isNotFound = (err: unknown) =>
   (err as { status?: number })?.status === 404;
@@ -39,6 +41,12 @@ export class ResourceTemplatesService {
   waypointTemplate(type: string | undefined): ResourceTemplate | undefined {
     return findTemplate(this.waypointTemplates(), type);
   }
+
+  /** A template number field's value in the user's units, with symbol. */
+  readonly formatNumber = (value: number, field: TemplateField): string =>
+    formatTemplateNumber(value, field, this.baseUnits(), (v, unit, options) =>
+      this.app.formatValueForDisplay(v, unit, options)
+    );
 
   /**
    * Fetch the templates and unit categories again. Cheap enough to run each
