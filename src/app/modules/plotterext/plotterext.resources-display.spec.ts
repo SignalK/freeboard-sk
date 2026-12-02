@@ -64,6 +64,11 @@ describe('PlotterExtensionService resources.display', () => {
         );
       },
       setChartsVisibility,
+      refreshCharts: async () => undefined,
+      chartsForHostApi: async () => [
+        ['c1', {}, true],
+        ['c2', {}, false]
+      ],
       // Read by the service's chart-event effect, which runs while a call awaits.
       charts: signal([]).asReadonly()
     });
@@ -172,5 +177,53 @@ describe('PlotterExtensionService resources.display', () => {
   it('shows notes by turning the notes layer on', async () => {
     await call('resources.show', { type: 'notes', ids: ['n1'] });
     expect(uiConfig().showNotes).toBe(true);
+  });
+
+  it('turns the notes layer off for hide all', async () => {
+    uiConfig.set({ showNotes: true });
+    await call('resources.hide', { type: 'notes', all: true });
+    expect(uiConfig().showNotes).toBe(false);
+  });
+
+  it('hides every route for hide all, dropping each mirror as route.hide does', async () => {
+    registry.show({ routeId: HREF, name: 'Route 2', points: [], href: HREF });
+
+    await call('resources.hide', { type: 'routes', all: true });
+
+    expect(skres.routes()).toEqual([]);
+    expect(selection()).toEqual([]);
+    expect(registry.getByHref(HREF)).toBeUndefined();
+    expect(events.at(-1)).toMatchObject({ type: 'hidden', routeId: HREF });
+  });
+
+  it('hides a saved route with pending edits that the route cache no longer lists', async () => {
+    registry.show({ routeId: HREF, name: 'Route 2', points: [], href: HREF });
+    registry.replace(HREF, [{ position: [0, 0] }, { position: [1, 1] }]);
+    // A resource group excluded it: gone from the cache, kept as a dirty buffer.
+    (
+      skres as unknown as { routeCacheSignal: { set: (v: FBRoutes) => void } }
+    ).routeCacheSignal.set([route('rte-1')]);
+    const draft = registry.create({ name: 'Draft' });
+
+    await call('resources.hide', { type: 'routes', all: true });
+
+    expect(registry.getByHref(HREF)).toBeUndefined();
+    expect(registry.get(draft.routeId)).toBeDefined();
+  });
+
+  it('shows every route for show all', async () => {
+    await call('resources.hide', { type: 'routes', all: true });
+    await call('resources.show', { type: 'routes', all: true });
+    expect(selection()).toBeNull();
+    expect(skres.routes().map((r) => r[0])).toEqual(SERVER_ROUTES);
+  });
+
+  it('sets every chart through setChartsVisibility for all', async () => {
+    await call('resources.hide', { type: 'charts', all: true });
+    await call('resources.show', { type: 'charts', all: true });
+    expect(setChartsVisibility.mock.calls).toEqual([
+      [['c1', 'c2'], false],
+      [['c1', 'c2'], true]
+    ]);
   });
 });

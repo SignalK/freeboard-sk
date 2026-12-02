@@ -6,7 +6,8 @@ import {
   output,
   inject,
   input,
-  DestroyRef
+  DestroyRef,
+  untracked
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -102,6 +103,12 @@ export class WaypointListComponent extends ResourceListBase {
         this.initItems(true);
       }
     });
+    // A display choice made elsewhere (an extension, a resource group)
+    // changes the cached flags: show them in the checkboxes.
+    effect(() => {
+      this.skres.waypoints();
+      untracked(() => this.alignWithCache());
+    });
   }
 
   ngOnInit() {
@@ -173,17 +180,29 @@ export class WaypointListComponent extends ResourceListBase {
     }
   }
 
+  /** Set each entry's checkbox to whether the waypoint is shown. */
+  private alignWithCache() {
+    let changed = false;
+    const isShown = this.skres.waypointShownResolver();
+    for (const entry of this.fullList) {
+      const shown = isShown(entry[0], entry[1]);
+      if (entry[2] !== shown) {
+        entry[2] = shown;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.doFilter();
+    }
+  }
+
   /**
    * @description Toggle selections on / off
    * @param checked Determines if all checkboxes are checked or unchecked
    */
   protected override toggleAll(checked: boolean) {
-    super.toggleAll(checked);
-    if (checked) {
-      this.skres.waypointAddFromServer();
-    } else {
-      this.skres.waypointRemove();
-    }
+    this.markAll(checked);
+    this.skres.setAllStoredVisible('waypoints', checked);
   }
 
   /**
@@ -192,14 +211,12 @@ export class WaypointListComponent extends ResourceListBase {
    * @param id Waypoint identifier
    */
   protected itemSelect(checked: boolean, id: string) {
-    const idx = this.toggleItem(checked, id);
-    // update cache
-    if (idx !== -1) {
-      if (checked) {
-        this.skres.waypointAdd([this.filteredList()[idx]]);
-      } else {
-        this.skres.waypointRemove([this.filteredList()[idx][0]]);
-      }
+    this.markItem(checked, id);
+    this.skres.setWaypointsShown([id], checked);
+    // A waypoint not loaded yet: load the list's copy, so the map shows it now.
+    const entry = this.fullList.find((w) => w[0] === id);
+    if (checked && entry && !this.skres.fromCache('waypoints', id)) {
+      this.skres.mergeWaypoints([[id, entry[1], true]], true);
     }
   }
 

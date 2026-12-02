@@ -418,7 +418,8 @@ export class CourseService {
           'waypoints',
           this.app.data.activeWaypoint
         );
-        if (!wpt) {
+        // The cache holds hidden waypoints too: show one that is hidden.
+        if (!wpt?.[2]) {
           this.skres.waypointAddFromServer([this.app.data.activeWaypoint]);
         }
       } else {

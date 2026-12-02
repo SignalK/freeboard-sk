@@ -15,7 +15,7 @@ Freeboard-SK. The host-agnostic contracts it implements live in:
 
 The wire contract (the JSON-RPC-over-`postMessage` bus) is the
 [`signalk-plotterext-bus`](https://www.npmjs.com/package/signalk-plotterext-bus)
-package; Freeboard depends on it (`^0.26.0`) and imports its host entry point
+package; Freeboard depends on it (`^0.29.0`) and imports its host entry point
 (`signalk-plotterext-bus/host`).
 
 ## How the host works
@@ -78,8 +78,8 @@ package; Freeboard depends on it (`^0.26.0`) and imports its host entry point
 `widgets`, `panels.iframe`, `panels.state`, `buttons`, `buttons.visibility`,
 `buttons.decorations`, `events.publish`, `state.storage`, `signalk.stream`,
 `signalk.put`, `units`,
-`map`, `resources`, `resources.filter`, `resources.display`, `routes`, `charts`,
-`charts.time`,
+`map`, `resources`, `resources.filter`, `resources.display`,
+`resources.displayMatch`, `routes`, `charts`, `charts.time`,
 `nightMode`, `display`, `resourceGroups`, `background.iframe`, `ui`, `windows`, `panes`,
 `overlays.image`, `overlays.animated`, `overlays.data`, `actions`, `actions.overlay`,
 `map.pick`.
@@ -474,10 +474,12 @@ it puts back exactly what was drawn before.
 ### Where filters apply
 
 Freeboard filters **notes** and **waypoints**. `visibleNotes` and
-`visibleWaypoints` in `PlotterExtensionService` are the resource caches with
-every active filter for that type applied, composed by intersection, and they
-feed the map's notes and waypoints layers. With no filter on a type they return
-the cache itself, so the layer is not redrawn.
+`visibleWaypoints` in `PlotterExtensionService` are what the display choices
+show (for waypoints, the cached waypoints whose shown flag is set, see
+`resources.display` below) with every active filter for that type applied,
+composed by intersection, and they feed the map's notes and waypoints layers.
+With no filter on notes, `visibleNotes` returns the cache itself, so the layer
+is not redrawn.
 
 - **Map only.** The Waypoints and Notes lists ignore extension filters. They are
   the user's catalogue of everything stored, and the place to tick a resource on
@@ -512,27 +514,95 @@ does not exist is a no-op.
 
 ## The `resources.display` capability
 
-`resources.show` / `resources.hide` change, one resource at a time, the same
-display choice the user makes by ticking or unticking a resource in its list.
-They never touch stored resources; create, edit and delete go through the
-server's resources API, and Freeboard follows the change from the server's
-`resources.*` deltas.
+`resources.show` / `resources.hide` change the same display choice the user
+makes by ticking or unticking a resource in its list. With `ids` they change it
+one resource at a time; with `resources.displayMatch` (below) they also take a
+standing `match`, `all`, and an `exclusive` show. They never touch stored
+resources; create, edit and delete go through the server's resources API, and
+Freeboard follows the change from the server's `resources.*` deltas.
 
 ### The display model
 
-Routes, waypoints and regions are displayed through
-`app.config.selections.<type>` (an explicit id list, or `null` = "show all").
-`SKResourceService.showStored` adds ids to the list (a no-op in show-all mode)
-and refreshes, keeping ids it has not fetched yet so a resource an extension has
-just created appears once it arrives. `hideStored` removes ids, first
-materialising show-all mode into an explicit list of what is shown, unless none
-of the ids is shown, in which case show-all is kept so later resources still
-appear. Charts go through `setChartsVisibility`, as `chart.setVisibility` does.
+**Routes and regions** are displayed through `app.config.selections.<type>` (an
+explicit id list, or `null` = "show all"). `SKResourceService.showStored` adds
+ids to the list (a no-op in show-all mode) and refreshes, keeping ids it has not
+fetched yet so a resource an extension has just created appears once it
+arrives. `hideStored` removes ids, first materialising show-all mode into an
+explicit list of what is shown, unless none of the ids is shown, in which case
+show-all is kept so later resources still appear. Charts go through
+`setChartsVisibility`, as `chart.setVisibility` does.
+
+**Waypoints** are displayed by a flag on each cached waypoint, decided from the
+saved choices. The design aim is a waypoint source too large to read in full
+(tens of thousands of waypoints, queried by position): no call ever reads the
+whole store, and nothing per waypoint is saved because of a choice made by
+property.
+
+- **Explicit shows.** `selections.waypoints` is always an id list: the
+  waypoints someone asked to show by id, with a tick in the Waypoints list or
+  `resources.show({ ids })`. An untick, or `resources.hide({ ids })`, removes the
+  id. Nothing records a hide.
+- **Show rules and baseline.** `selections.waypointDisplay` holds the show rules
+  made by `resources.show({ match })` (each a `{ ids?, match }` selection,
+  deduplicated) and the baseline set by the last reset: `'all'`, `'none'`, or the
+  selection of an `exclusive` show. Before any reset the baseline is `'none'`.
+- **The cache and its flag.** The waypoint cache holds every loaded waypoint,
+  shown or not, and `[2]` is whether it is shown. It is decided once, when the
+  waypoint first enters the cache (`mergeWaypoints`, the one way in): shown if
+  it is an explicit show, OR a rule selects it, OR the baseline does. A refetch
+  that returns a waypoint already cached keeps its flag, so an untick lasts the
+  session. The service also remembers which choices selected each waypoint
+  (explicit, baseline, and each rule by its `match`), apart from the resource,
+  which a local edit may change in place. When an edit makes a choice select a
+  waypoint that it did not select before, the waypoint is shown, even over an
+  earlier untick. When nothing selects it any more, it is hidden. Otherwise its
+  flag stays, as the spec's standing choice requires.
+- **The latest choice wins.** A new rule sets the flag of every cached waypoint
+  it selects, including ones the user unticked, and leaves the others alone. A
+  reset (`all`, `exclusive`, the Waypoints list's check-all and uncheck-all, or
+  applying a resource group) clears the rules and the explicit shows, then
+  decides every cached flag again. A tick or untick changes one flag.
+- **One answer.** `SKResourceService.waypointShown` (the cached flag, or for a
+  waypoint not loaded yet, what the choices make of it) drives both the map
+  layer (`visibleWaypoints`) and the Waypoints list's checkboxes.
+  `alwaysShownWaypoints` (the active waypoint) is drawn whatever its flag, and
+  becoming the destination also shows it, as a tick does.
+- **A hide before the waypoint is loaded.** The Waypoints list holds the whole
+  store, the cache only what is loaded. Unticking a waypoint that is not loaded
+  yet is remembered for the session (`hiddenUnloaded`), so the waypoint enters
+  the cache hidden unless a rule made after the untick selects it. A failed
+  refresh, which empties the cache, keeps the session's hides the same way.
+- **A short rule list.** Show rules with the same `match` are kept as one (the
+  listed ids are merged, and a rule with no ids covers any listed subset), so
+  repeated calls don't grow the saved config.
+
+**Known deviation: an untick under a rule does not survive a reload.** Because
+hides are never saved, a waypoint the user unticks is shown again after a
+reload if a show rule or the baseline selects it. The spec's *Persistence* rule
+(a call lasts as long as the same change made by the user would) still holds:
+an untick only removes from the explicit shows, and that is what is saved.
 
 **Notes** have no per-note selection: they are fetched around the map centre and
 drawn above a zoom level. Following the spec's rule for coarser hosts,
 `resources.show` on notes turns the notes layer on (`ui.showNotes`) and
-`resources.hide` is refused.
+`resources.hide` by `ids` is refused.
+
+### `resources.displayMatch`
+
+| Call | Waypoints | Routes, regions | Charts | Notes |
+| --- | --- | --- | --- | --- |
+| `show({ match })` | adds a show rule | `typeNotSupported` | `typeNotSupported` | layer on |
+| `show({ all: true })` | reset: show all | list check-all | every chart shown, and later ones | layer on |
+| `hide({ all: true })` | reset: show none | list uncheck-all | every chart hidden | layer off |
+| `show({ ids?, match?, exclusive: true })` | reset: exactly the selection | `typeNotSupported` | `typeNotSupported` | `typeNotSupported` |
+
+Routes, regions and charts are small, user-curated stores, so Freeboard takes
+only the `all` resets for them, as the spec allows. Hiding every route has the
+effect of `route.hide` on each saved route in the visible set, as hiding one by
+id does, including one with pending edits that the route cache no longer
+lists. The active route stays
+drawn while it is followed. Draft routes are never affected. `setFilter`
+filters still apply on top of any choice.
 
 ### Events
 
@@ -543,18 +613,22 @@ once, pending edits included, as `route.hide` does. Charts emit
 
 ### Error reasons
 
-`resources.badRequest` (missing or non-string `type`, or `ids` not a non-empty
-array of strings), `resources.typeNotSupported` (any type other than routes,
-waypoints, regions and charts, and `hide` on notes; `data.type` names it),
-`resources.notSupported`.
+`resources.badRequest` (missing or non-string `type`; `ids` not a non-empty
+array of strings; no selector; `match` not a non-empty array of valid
+conditions; `all` not `true` or combined with anything; `match` or `exclusive`
+on `hide`), checked first. Then `resources.typeNotSupported` (any type other
+than routes, waypoints, regions, charts and notes; `hide` on notes by `ids`;
+`match` or `exclusive` on routes, regions and charts; `exclusive` on notes;
+`data.type` names it), `resources.notSupported`.
 
 ### Key files
 
 | File | Role |
 |------|------|
 | `src/app/modules/plotterext/resource-display-methods.ts` | the `resources.show` / `resources.hide` handlers + param validation |
-| `src/app/modules/plotterext/plotterext.service.ts` | binds them (`setStoredVisible`), drops a hidden route's mirror, turns the notes layer on |
-| `src/app/modules/skresources/resources.service.ts` | `showStored` / `hideStored` on the selection lists |
+| `src/app/modules/plotterext/plotterext.service.ts` | binds them (`setStoredVisible`, `setAllStoredVisible`), drops a hidden route's mirror, turns the notes layer on or off |
+| `src/app/modules/skresources/resources.service.ts` | `showStored` / `hideStored` / `setAllStoredVisible`; the waypoint flag: `waypointShown`, `mergeWaypoints`, `setWaypointsShown`, `addWaypointShowRule`, `resetWaypointDisplay` |
+| `src/app/modules/skresources/waypoint-display.ts` | the saved-choice types, `chosen`, `selects`, `mergeIntoCache` |
 
 ## The `display` capability
 

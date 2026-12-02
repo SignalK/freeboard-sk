@@ -79,7 +79,14 @@ export class SKResourceGroupService {
     );
     const refresh = {
       routes: () => this.skres.refreshRoutes(),
-      waypoints: () => this.skres.refreshWaypoints(),
+      // A group replaces every earlier waypoint display choice, rules included.
+      waypoints: () => {
+        this.skres.resetWaypointDisplay(
+          'none',
+          this.app.config.selections.waypoints
+        );
+        return this.skres.refreshWaypoints();
+      },
       regions: () => this.skres.refreshRegions(),
       charts: () => this.skres.refreshCharts()
     };

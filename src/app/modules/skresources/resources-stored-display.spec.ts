@@ -3,83 +3,97 @@ import { signal } from '@angular/core';
 import { SKResourceService } from './resources.service';
 import {
   FBChart,
-  FBWaypoint,
-  FBWaypoints
+  FBRegion,
+  FBRegions
 } from 'src/app/types/resources/freeboard';
 
 /**
  * `showStored` / `hideStored` back the plotter-extension `resources.show` /
- * `resources.hide` methods for waypoints, routes and regions. They change the
- * selection the resource lists change, so a hide survives a refresh even from
- * the default unfiltered ("show all") state, and a show accepts an id the cache
- * has not fetched yet (a resource an extension has just created).
+ * `resources.hide` methods for routes and regions. They change the selection
+ * the resource lists change, so a hide survives a refresh even from the
+ * default unfiltered ("show all") state, and a show accepts an id the cache
+ * has not fetched yet (a resource an extension has just created). Waypoints
+ * use their own display flag instead (resources-waypoint-display.spec).
  *
  * Run on a bare prototype with a mock app and stubbed refreshes, as
  * resources-route-hide.spec does — no Angular DI.
  */
-const wpt = (id: string): FBWaypoint => [id, {}, true] as unknown as FBWaypoint;
+const region = (id: string): FBRegion => [id, {}, true] as unknown as FBRegion;
 
 function svc(selection: string[] | null, cache: string[]) {
   const s = Object.create(SKResourceService.prototype) as SKResourceService;
-  const refreshWaypoints = vi.fn(async () => undefined);
+  const refreshRegions = vi.fn(async () => undefined);
   Object.assign(s as unknown as Record<string, unknown>, {
     app: {
-      config: { selections: { waypoints: selection } },
+      config: { selections: { regions: selection } },
       saveConfig: (): void => undefined
     },
-    waypointCacheSignal: signal<FBWaypoints>(cache.map(wpt)),
-    refreshWaypoints
+    regionCacheSignal: signal<FBRegions>(cache.map(region)),
+    refreshRegions
   });
   const state = s as unknown as {
-    app: { config: { selections: { waypoints: string[] | null } } };
-    waypointCacheSignal: () => FBWaypoints;
+    app: { config: { selections: { regions: string[] | null } } };
+    regionCacheSignal: () => FBRegions;
   };
   return {
     s,
-    refreshWaypoints,
-    selection: () => state.app.config.selections.waypoints,
-    cacheIds: () => state.waypointCacheSignal().map((w) => w[0])
+    refreshRegions,
+    selection: () => state.app.config.selections.regions,
+    cacheIds: () => state.regionCacheSignal().map((w) => w[0])
   };
 }
 
 describe('SKResourceService.showStored', () => {
   it('adds ids, including unfetched ones, to a filtered selection and refreshes', async () => {
-    const t = svc(['w1'], ['w1']);
-    await t.s.showStored('waypoints', ['w2', 'new']);
-    expect(t.selection()).toEqual(['w1', 'w2', 'new']);
-    expect(t.refreshWaypoints).toHaveBeenCalledOnce();
+    const t = svc(['r1'], ['r1']);
+    await t.s.showStored('regions', ['r2', 'new']);
+    expect(t.selection()).toEqual(['r1', 'r2', 'new']);
+    expect(t.refreshRegions).toHaveBeenCalledOnce();
   });
 
   it('leaves an unfiltered collection unfiltered', async () => {
-    const t = svc(null, ['w1', 'w2']);
-    await t.s.showStored('waypoints', ['w2']);
+    const t = svc(null, ['r1', 'r2']);
+    await t.s.showStored('regions', ['r2']);
     expect(t.selection()).toBeNull();
-    expect(t.refreshWaypoints).toHaveBeenCalledOnce();
+    expect(t.refreshRegions).toHaveBeenCalledOnce();
   });
 });
 
 describe('SKResourceService.hideStored', () => {
   it('materialises an unfiltered collection, minus the hidden ids', () => {
-    const t = svc(null, ['w1', 'w2', 'w3']);
-    t.s.hideStored('waypoints', ['w2']);
-    expect(t.selection()).toEqual(['w1', 'w3']);
-    expect(t.cacheIds()).toEqual(['w1', 'w3']);
+    const t = svc(null, ['r1', 'r2', 'r3']);
+    t.s.hideStored('regions', ['r2']);
+    expect(t.selection()).toEqual(['r1', 'r3']);
+    expect(t.cacheIds()).toEqual(['r1', 'r3']);
   });
 
   it('removes the ids from a filtered selection', () => {
-    const t = svc(['w1', 'w2'], ['w1', 'w2']);
-    t.s.hideStored('waypoints', ['w1', 'gone']);
-    expect(t.selection()).toEqual(['w2']);
-    expect(t.cacheIds()).toEqual(['w2']);
+    const t = svc(['r1', 'r2'], ['r1', 'r2']);
+    t.s.hideStored('regions', ['r1', 'gone']);
+    expect(t.selection()).toEqual(['r2']);
+    expect(t.cacheIds()).toEqual(['r2']);
   });
 
   it('keeps an unfiltered collection unfiltered when none of the ids is shown', () => {
-    // Materialising here would freeze the shown set and hide every waypoint
+    // Materialising here would freeze the shown set and hide every region
     // created afterwards.
-    const t = svc(null, ['w1', 'w2']);
-    t.s.hideStored('waypoints', ['unknown']);
+    const t = svc(null, ['r1', 'r2']);
+    t.s.hideStored('regions', ['unknown']);
     expect(t.selection()).toBeNull();
-    expect(t.cacheIds()).toEqual(['w1', 'w2']);
+    expect(t.cacheIds()).toEqual(['r1', 'r2']);
+  });
+});
+
+describe('SKResourceService.setAllStoredVisible', () => {
+  it('shows every region by unfiltering, and none by clearing', async () => {
+    const t = svc(['r1'], ['r1']);
+    await t.s.setAllStoredVisible('regions', true);
+    expect(t.selection()).toBeNull();
+    expect(t.refreshRegions).toHaveBeenCalledOnce();
+
+    await t.s.setAllStoredVisible('regions', false);
+    expect(t.selection()).toEqual([]);
+    expect(t.cacheIds()).toEqual([]);
   });
 });
 
@@ -126,5 +140,44 @@ describe('SKResourceService.setChartsVisibility with an unlisted id', () => {
     const t = charts(['osm', 'A']);
     await t.s.setChartsVisibility(['B'], true);
     expect(t.selection()).toBeNull();
+  });
+});
+
+describe('SKResourceService.setAllChartsVisible', () => {
+  const chart = (id: string, shown: boolean) =>
+    [id, {}, shown] as unknown as FBChart;
+
+  function charts(selection: string[] | null, shown: boolean[]) {
+    const s = Object.create(SKResourceService.prototype) as SKResourceService;
+    const list = ['osm', 'A', 'B'].map((id, i) => chart(id, shown[i]));
+    const app = {
+      config: { selections: { charts: selection } },
+      saveConfig: (): void => undefined,
+      debug: (): void => undefined
+    };
+    const refreshCharts = vi.fn(async () => undefined);
+    Object.assign(s as unknown as Record<string, unknown>, {
+      app,
+      chartsForHostApi: async () => list,
+      listChartsFromServer: async () => list,
+      appendOSM: (l: unknown) => l,
+      refreshCharts
+    });
+    return { s, refreshCharts, selection: () => app.config.selections.charts };
+  }
+
+  it('makes show all a standing choice when every chart is already shown', async () => {
+    // A resource group listed every chart: nothing changes, but a chart
+    // added later must still be shown.
+    const t = charts(['osm', 'A', 'B'], [true, true, true]);
+    await t.s.setAllChartsVisible(true);
+    expect(t.selection()).toBeNull();
+    expect(t.refreshCharts).toHaveBeenCalled();
+  });
+
+  it('hides every chart', async () => {
+    const t = charts(null, [true, true, false]);
+    await t.s.setAllChartsVisible(false);
+    expect(t.selection()).toEqual([]);
   });
 });

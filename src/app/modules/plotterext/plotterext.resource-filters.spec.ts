@@ -152,6 +152,27 @@ describe('PlotterExtensionService resource display filters', () => {
     expect(shownWaypoints()).toEqual(['wpt-a']);
   });
 
+  it('draws only the cached waypoints that are shown, and the active one', () => {
+    const hide = new Set(['wpt-b', 'wpt-d']);
+    waypoints.set(
+      WAYPOINTS.map(([id, w]) => [id, w, !hide.has(id)] as FBWaypoint)
+    );
+    expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-c']);
+
+    appData.activeWaypoint = 'wpt-d';
+    courseData.set({});
+    expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-c', 'wpt-d']);
+  });
+
+  it('still hides a waypoint a display choice shows', async () => {
+    // Every cached waypoint is shown (a "show all" choice); the filter wins.
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { mode: 'exclude', ids: ['wpt-a'] }
+    });
+    expect(shownWaypoints()).toEqual(['wpt-b', 'wpt-c', 'wpt-d']);
+  });
+
   it('hides the waypoints an exclude filter lists', async () => {
     await call('ext-a', 'resources.setFilter', {
       type: 'waypoints',

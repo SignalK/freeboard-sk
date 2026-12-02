@@ -29,6 +29,7 @@ describe('SKResourceGroupService.applyGroup', () => {
     skres = {
       refreshRoutes: vi.fn(),
       refreshWaypoints: vi.fn(),
+      resetWaypointDisplay: vi.fn(),
       refreshRegions: vi.fn(),
       refreshCharts: vi.fn()
     };
@@ -63,6 +64,19 @@ describe('SKResourceGroupService.applyGroup', () => {
     expect(skres.refreshWaypoints).not.toHaveBeenCalled();
     expect(skres.refreshRegions).not.toHaveBeenCalled();
     expect(app.saveConfig).toHaveBeenCalledTimes(1);
+  });
+
+  it("replaces every earlier waypoint display choice with the group's list", async () => {
+    await service.applyGroup('g1', {
+      name: 'g',
+      description: '',
+      waypoints: ['w1', 'w2']
+    });
+    expect(skres.resetWaypointDisplay).toHaveBeenCalledExactlyOnceWith('none', [
+      'w1',
+      'w2'
+    ]);
+    expect(skres.refreshWaypoints).toHaveBeenCalledTimes(1);
   });
 
   it('announces every apply on applied$, including a repeat of the same group', async () => {

@@ -292,3 +292,26 @@ test('fsk_show_resources / fsk_hide_resources relay type, ids and session', () =
     ]
   );
 });
+
+test('fsk_show_resources / fsk_hide_resources relay match, all and exclusive', () => {
+  const match = [{ path: 'type', op: 'eq', value: 'custom:marina' }];
+  assert.deepStrictEqual(
+    run('fsk_show_resources', {
+      type: 'waypoints',
+      ids: ['w1'],
+      match,
+      exclusive: true
+    }),
+    [
+      [
+        'resources.show',
+        { type: 'waypoints', ids: ['w1'], match, exclusive: true },
+        { session: undefined }
+      ]
+    ]
+  );
+  assert.deepStrictEqual(
+    run('fsk_hide_resources', { type: 'charts', all: true, session: 's1' }),
+    [['resources.hide', { type: 'charts', all: true }, { session: 's1' }]]
+  );
+});

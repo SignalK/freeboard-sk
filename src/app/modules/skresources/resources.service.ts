@@ -126,6 +126,17 @@ import {
   TRACK_IMPORTS_LIST,
   TRACK_STORE_PATH
 } from './track-store';
+import {
+  anyReason,
+  mergeIntoCache,
+  nextShown,
+  reasonsFor,
+  ruleIdentity,
+  selects,
+  type DisplayBaseline,
+  type Reasons,
+  type DisplaySelection
+} from './waypoint-display';
 
 export type SKResourceType =
   'routes' | 'waypoints' | 'regions' | 'notes' | 'charts' | 'tracks';
@@ -457,13 +468,18 @@ export class SKResourceService {
       skf?.subscribe(
         (res: Routes | Waypoints | Regions | Notes | Charts | Tracks) => {
           const list: FBResource[] = [];
+          const waypointShown =
+            collection === 'waypoints' ? this.waypointShownResolver() : null;
           Object.keys(res).forEach((id: string) => {
+            const resource = this.transform(collection, res[id], id);
             list.push([
               id,
-              this.transform(collection, res[id], id),
-              !this.selectionIsFiltered(collection)
-                ? true
-                : this.selectionHas(collection, id)
+              resource,
+              waypointShown
+                ? waypointShown(id, resource)
+                : !this.selectionIsFiltered(collection)
+                  ? true
+                  : this.selectionHas(collection, id)
             ] as FBResource);
           });
           resolve(list as T[]);
@@ -2195,6 +2211,32 @@ export class SKResourceService {
   }
 
   /**
+   * @description Display every chart, or none: a reset. Each change goes
+   * through setChartsVisibility; the selection is then set to "all" or
+   * "none" even where no chart changed, so a chart added later follows the
+   * choice.
+   * @param visible Display all when true, none when false
+   */
+  public async setAllChartsVisible(visible: boolean) {
+    const charts = await this.chartsForHostApi();
+    await this.setChartsVisibility(
+      charts.map((c: FBChart) => c[0]),
+      visible
+    );
+    const done = visible
+      ? !this.selectionIsFiltered('charts')
+      : this.selectionLists.charts?.length === 0;
+    if (!done) {
+      if (visible) {
+        this.selectionUnfilter('charts');
+      } else {
+        this.selectionClear('charts');
+      }
+      await this.refreshCharts();
+    }
+  }
+
+  /**
    * @description Set display opacity (0-1) on a set of charts. Persists to
    * config so the value survives a refresh and applies to a chart once it
    * becomes visible; also updates the rendered cache for currently-visible ones.
@@ -2558,7 +2600,11 @@ export class SKResourceService {
    * @param ids Resource identifiers
    */
   public async showStored(collection: StoredDisplayType, ids: string[]) {
-    this.selectionAdd(collection, ids);
+    if (collection === 'waypoints') {
+      this.setWaypointsShown(ids, true);
+    } else {
+      this.selectionAdd(collection, ids);
+    }
     if (collection === 'routes') {
       await this.refreshRoutes();
     } else if (collection === 'waypoints') {
@@ -2575,10 +2621,16 @@ export class SKResourceService {
    * first materialised into an explicit selection — otherwise the resources
    * would reappear on the next refresh. When none of the ids is shown, the
    * collection is left unfiltered, so resources created later still appear.
+   * Waypoints have no unfiltered state: hiding one only clears its flag and
+   * its explicit show (see setWaypointsShown).
    * @param collection Resource collection
    * @param ids Resource identifiers
    */
   public hideStored(collection: StoredDisplayType, ids: string[]) {
+    if (collection === 'waypoints') {
+      this.setWaypointsShown(ids, false);
+      return;
+    }
     if (!this.selectionIsFiltered(collection)) {
       const shown = this.storedCacheIds(collection);
       if (!ids.some((id) => shown.includes(id))) {
@@ -2589,21 +2641,45 @@ export class SKResourceService {
     }
     if (collection === 'routes') {
       this.routeRemove(ids);
-    } else if (collection === 'waypoints') {
-      this.waypointRemove(ids);
     } else {
       this.regionRemove(ids);
     }
   }
 
+  /**
+   * @description Display every stored resource of a collection, or none: a
+   * reset, as checking or unchecking "all" in its resource list is. The
+   * active route stays drawn while it is followed (see routeRemove).
+   * @param collection Resource collection
+   * @param visible Display all when true, none when false
+   */
+  public async setAllStoredVisible(
+    collection: StoredDisplayType,
+    visible: boolean
+  ) {
+    if (collection === 'waypoints') {
+      this.resetWaypointDisplay(visible ? 'all' : 'none');
+    } else if (collection === 'routes') {
+      if (visible) {
+        this.selectionUnfilter('routes');
+        await this.refreshRoutes();
+      } else {
+        this.routeRemove();
+      }
+    } else if (visible) {
+      this.selectionUnfilter('regions');
+      await this.refreshRegions();
+    } else {
+      this.regionRemove();
+    }
+  }
+
   /** Ids of the resources currently in a collection's displayed cache. */
-  private storedCacheIds(collection: StoredDisplayType): string[] {
+  private storedCacheIds(collection: 'routes' | 'regions'): string[] {
     const cache =
       collection === 'routes'
         ? this.routeCacheSignal()
-        : collection === 'waypoints'
-          ? this.waypointCacheSignal()
-          : this.regionCacheSignal();
+        : this.regionCacheSignal();
     return cache.map((r) => r[0]);
   }
 
@@ -2885,8 +2961,111 @@ export class SKResourceService {
 
   // **** WAYPOINTS ****
 
+  /**
+   * Every waypoint loaded from the server, shown or not. `[2]` is whether it
+   * is displayed: decided when it first enters the cache (see
+   * mergeWaypoints), then changed only by a display choice.
+   */
   private waypointCacheSignal = signal<FBWaypoints>([]);
   readonly waypoints = this.waypointCacheSignal.asReadonly();
+
+  /** The shown flag of each cached waypoint, by id. */
+  private waypointFlags = computed(
+    () => new Map(this.waypointCacheSignal().map((w) => [w[0], w[2]]))
+  );
+
+  /**
+   * The choices that selected each cached waypoint when its flag was last
+   * decided. Kept apart from the cached resource, which an edit may change in
+   * place, so a refetch can tell when an edit changed what selects it.
+   */
+  private waypointReasons = new Map<string, Reasons>();
+
+  /**
+   * Waypoints hidden while not in the cache (the Waypoints list holds the
+   * whole store, the cache only what is loaded, and a failed refresh empties
+   * the cache), each with the reasons its hide was made against. For this
+   * session only, as no hide is saved: once loaded, such a waypoint stays
+   * hidden unless a choice made later selects it.
+   */
+  private hiddenUnloaded = new Map<string, Reasons>();
+
+  /**
+   * @description Whether a waypoint is displayed: its cached flag, or for a
+   * waypoint not loaded yet, what the display choices make of it. The one
+   * answer for the map layer and the Waypoints list's checkbox.
+   * @param id Waypoint identifier
+   * @param resource The waypoint, to evaluate one not in the cache
+   */
+  public waypointShown(id: string, resource?: unknown): boolean {
+    return this.waypointShownResolver()(id, resource);
+  }
+
+  /** waypointShown, built once to answer for many waypoints (a whole list). */
+  public waypointShownResolver(): (id: string, resource?: unknown) => boolean {
+    const flags = untracked(() => this.waypointFlags());
+    const reasonsOf = this.waypointReasoner();
+    const hidden = this.hiddenUnloaded;
+    return (id, resource) => {
+      const flag = flags.get(id);
+      if (flag !== undefined) {
+        return flag;
+      }
+      if (resource === undefined) {
+        return false;
+      }
+      const now = reasonsOf(id, resource);
+      const before = hidden.get(id);
+      return before ? nextShown(false, before, now) : anyReason(now);
+    };
+  }
+
+  /** The choices that select a waypoint, built once for one pass. */
+  private waypointReasoner(): (id: string, resource: unknown) => Reasons {
+    const choices = this.app.config.selections.waypointDisplay;
+    const explicit = new Set(this.app.config.selections.waypoints);
+    return (id, resource) => reasonsFor(choices, explicit, id, resource);
+  }
+
+  /** Record what selects each cached waypoint (all, or just `ids`). */
+  private recordWaypointReasons(ids?: ReadonlySet<string>) {
+    const reasonsOf = this.waypointReasoner();
+    for (const [id, wpt] of untracked(() => this.waypointCacheSignal())) {
+      if (!ids || ids.has(id)) {
+        this.waypointReasons.set(id, reasonsOf(id, wpt));
+      }
+    }
+  }
+
+  /**
+   * After a choice changes, decide each cached waypoint (all, or just `ids`)
+   * again from what selected it before and what selects it now (see
+   * nextShown), and record the new reasons. A cached waypoint edited in place
+   * into a rule's match is shown here, not left for a refetch that would no
+   * longer see the change.
+   */
+  private reconcileWaypoints(ids?: ReadonlySet<string>) {
+    const reasonsOf = this.waypointReasoner();
+    const cache = untracked(() => this.waypointCacheSignal());
+    let changed = false;
+    const next = cache.map((w): FBWaypoint => {
+      if (ids && !ids.has(w[0])) {
+        return w;
+      }
+      const now = reasonsOf(w[0], w[1]);
+      const before = this.waypointReasons.get(w[0]) ?? now;
+      this.waypointReasons.set(w[0], now);
+      const shown = nextShown(!!w[2], before, now);
+      if (shown === !!w[2]) {
+        return w;
+      }
+      changed = true;
+      return [w[0], w[1], shown];
+    });
+    if (changed) {
+      this.waypointCacheSignal.set(next);
+    }
+  }
 
   /**
    * @description Refresh Waypoint cache with entries fetched from sk server
@@ -2899,15 +3078,159 @@ export class SKResourceService {
     this.app.debug(`** refreshWaypoints(): ${query}`);
     try {
       if (this.app.data.activeWaypoint) {
-        this.selectionAdd('waypoints', this.app.data.activeWaypoint);
+        this.setWaypointsShown([this.app.data.activeWaypoint], true);
       }
       const wpts = await this.listFromServer<FBWaypoint>('waypoints', query);
-      const flist = wpts.filter((waypoint: FBWaypoint) => waypoint[2]);
-      this.waypointCacheSignal.set(flist);
+      // A filtered listing is part of the store: keep what it leaves out.
+      this.mergeWaypoints(wpts, !!query);
     } catch (err) {
       this.app.debug('** refreshWaypoints:', err);
+      // Keep the session's hides through the empty cache, so a transient
+      // failure does not act like a reload.
+      for (const [id, , shown] of untracked(() => this.waypointCacheSignal())) {
+        const reasons = this.waypointReasons.get(id);
+        if (!shown && reasons) {
+          this.hiddenUnloaded.set(id, reasons);
+        }
+      }
+      this.waypointReasons.clear();
       this.waypointCacheSignal.set([]);
     }
+  }
+
+  /**
+   * @description Put loaded waypoints into the cache, deciding the shown flag
+   * of each that is new to it and keeping the flag of each already there
+   * (see mergeIntoCache). Every load goes through here, so a display choice
+   * applies to waypoints loaded after it was made.
+   * @param waypoints The loaded waypoints
+   * @param keepUnloaded Keep cached waypoints that are not in `waypoints`:
+   * true for a load of one part of the store (one area), false when
+   * `waypoints` is the whole store.
+   */
+  public mergeWaypoints(waypoints: FBWaypoints, keepUnloaded = false) {
+    const reasonsOf = this.waypointReasoner();
+    const prior = (id: string) =>
+      this.waypointReasons.get(id) ?? this.hiddenUnloaded.get(id);
+    const { entries, reasons } = mergeIntoCache<SKWaypoint>(
+      untracked(() => this.waypointCacheSignal()),
+      waypoints,
+      reasonsOf,
+      prior,
+      keepUnloaded
+    );
+    if (!keepUnloaded) {
+      this.waypointReasons = reasons;
+    } else {
+      reasons.forEach((r, id) => this.waypointReasons.set(id, r));
+    }
+    // Loaded now: each flag carries its hide.
+    reasons.forEach((_r, id) => this.hiddenUnloaded.delete(id));
+    this.waypointCacheSignal.set(entries as FBWaypoints);
+  }
+
+  /**
+   * @description Show or hide waypoints by id, as ticking or unticking them
+   * in the Waypoints list does. A show is saved as an explicit show; a hide
+   * only removes one, since hidden waypoints are never saved. Ids not loaded
+   * yet are shown, or kept hidden, when they are.
+   * @param ids Waypoint identifiers
+   * @param shown Show when true, hide when false
+   */
+  public setWaypointsShown(ids: string[], shown: boolean) {
+    const flags = untracked(() => this.waypointFlags());
+    if (shown) {
+      this.selectionAdd('waypoints', ids);
+      ids.forEach((id) => this.hiddenUnloaded.delete(id));
+    } else {
+      this.selectionRemove('waypoints', ids);
+      // Hidden against every choice made so far: only a later one shows it.
+      const known: Reasons = {
+        explicit: false,
+        baseline: true,
+        rules:
+          this.app.config.selections.waypointDisplay.rules.map(ruleIdentity)
+      };
+      ids
+        .filter((id) => !flags.has(id))
+        .forEach((id) => this.hiddenUnloaded.set(id, known));
+    }
+    const listed = new Set(ids);
+    this.waypointCacheSignal.update((cache) =>
+      cache.map((w) =>
+        listed.has(w[0]) && w[2] !== shown ? [w[0], w[1], shown] : w
+      )
+    );
+    this.recordWaypointReasons(listed);
+  }
+
+  /**
+   * @description Also show every waypoint a selection selects, now and as
+   * more are loaded (`resources.show` with `match`). The choice is saved as a
+   * rule, never as the ids it selects. It shows the matching cached waypoints,
+   * including any the user hid, and leaves the rest as they are. Rules with
+   * the same `match` are kept as one, so the saved list stays short however
+   * often an extension calls.
+   * @param selection The waypoints to show
+   */
+  public addWaypointShowRule(selection: DisplaySelection) {
+    const display = this.app.config.selections.waypointDisplay;
+    const identity = ruleIdentity(selection);
+    const same = display.rules.find((rule) => ruleIdentity(rule) === identity);
+    if (!same) {
+      display.rules = display.rules.concat(
+        selection.ids
+          ? { ids: [...selection.ids], match: selection.match }
+          : { match: selection.match }
+      );
+    } else if (!selection.ids) {
+      // Every waypoint the match selects: it covers any listed subset.
+      delete same.ids;
+    } else if (same.ids) {
+      same.ids = [...new Set([...same.ids, ...selection.ids])];
+    }
+    this.app.saveConfig();
+    // A hide made before this call loses to it, once the rule selects the
+    // waypoint as it loads.
+    this.hiddenUnloaded.forEach((before, id) => {
+      if (!selection.ids || selection.ids.includes(id)) {
+        this.hiddenUnloaded.set(id, {
+          ...before,
+          rules: before.rules.filter((rule) => rule !== identity)
+        });
+      }
+    });
+    this.waypointCacheSignal.update((cache) =>
+      cache.map((w) =>
+        !w[2] && selects(selection, w[0], w[1]) ? [w[0], w[1], true] : w
+      )
+    );
+    this.reconcileWaypoints();
+  }
+
+  /**
+   * @description Replace every earlier waypoint display choice, the user's
+   * included: display all, none, or exactly a selection, plus any waypoints
+   * listed in `explicit`. Clears the show rules and the explicit shows.
+   * @param baseline What to display
+   * @param explicit Waypoints to show by id as well (a resource group)
+   */
+  public resetWaypointDisplay(
+    baseline: DisplayBaseline,
+    explicit: string[] = []
+  ) {
+    this.app.config.selections.waypointDisplay = { baseline, rules: [] };
+    this.app.config.selections.waypoints = [...explicit];
+    this.app.saveConfig();
+    this.hiddenUnloaded.clear();
+    this.recordWaypointReasons();
+    this.waypointCacheSignal.update((cache) =>
+      cache.map((w) => [
+        w[0],
+        w[1],
+        anyReason(this.waypointReasons.get(w[0]) as Reasons)
+      ])
+    );
   }
 
   /**
@@ -2951,52 +3274,12 @@ export class SKResourceService {
   }
 
   /**
-   * @description Add FBWaypoint objects to the Waypoint Cache
-   * @param ids Array of waypoint identifiers. If not supplied all waypoints will be added.
+   * @description Show waypoints and fetch them into the cache.
+   * @param ids Waypoint identifiers
    */
-  public waypointAddFromServer(ids?: string[]) {
-    if (!ids) {
-      // add all waypoints retrieved from server
-      this.selectionUnfilter('waypoints');
-    } else {
-      if (this.selectionIsFiltered('waypoints')) {
-        this.selectionAdd('waypoints', ids);
-      }
-    }
+  public waypointAddFromServer(ids: string[]) {
+    this.setWaypointsShown(ids, true);
     this.refreshWaypoints();
-  }
-
-  /**
-   * @description Add FBWaypoint objects to the Waypoint Cache
-   * @param waypoints FBWaypoint array
-   */
-  public waypointAdd(waypoints: FBWaypoints) {
-    this.waypointCacheSignal.update((current: FBWaypoints) => {
-      if (this.selectionIsFiltered('waypoints')) {
-        this.selectionAdd(
-          'waypoints',
-          waypoints.map((w: FBWaypoint) => w[0])
-        );
-      }
-      return current.concat(waypoints);
-    });
-  }
-
-  /**
-   * @description Remove FBWaypoint objects from the Waypoint Cache
-   * @param ids Array of waypoint identifiers. If not supplied all waypoints are removed.
-   */
-  public waypointRemove(ids?: string[]) {
-    this.waypointCacheSignal.update((current: FBWaypoints) => {
-      if (!ids) {
-        // remove all entries
-        this.selectionClear('waypoints');
-        return [];
-      } else {
-        this.selectionRemove('waypoints', ids);
-        return current.filter((w: FBWaypoint) => !ids.includes(w[0]));
-      }
-    });
   }
 
   /**
@@ -3045,7 +3328,7 @@ export class SKResourceService {
           try {
             const w = await this.postToServer('waypoints', r.waypoint);
             if (w.id) {
-              this.selectionAdd('waypoints', w.id);
+              this.setWaypointsShown([w.id], true);
             }
           } catch (err) {
             this.app.parseHttpErrorResponse(err);
