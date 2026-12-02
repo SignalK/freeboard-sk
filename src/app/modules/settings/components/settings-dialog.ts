@@ -58,6 +58,11 @@ import { CourseService } from 'src/app/modules/course/course.service';
 import { IAppConfig } from 'src/app/types';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
 import { actionButtonOptions } from 'src/app/modules/plotterext/action-button';
+import { SKResourceService } from 'src/app/modules/skresources/resources.service';
+import type {
+  WaypointLoadOverride,
+  WaypointProviderInfo
+} from 'src/app/modules/skresources/waypoint-area';
 
 interface PreferredPathsResult {
   save: boolean;
@@ -123,6 +128,43 @@ export class SettingsDialog implements OnInit {
   protected radarApi = inject(RadarAPIService);
   private plotterExt = inject(PlotterExtensionService);
   private mapImages = inject(MapImageRegistry);
+  protected skres = inject(SKResourceService);
+
+  /** A waypoint provider's load setting: automatic unless the user set one. */
+  protected waypointLoadOverride(id: string): WaypointLoadOverride {
+    return this.facade.settings.resources.waypoints.providers[id] ?? 'auto';
+  }
+
+  /** Set how a waypoint provider is loaded, and load it that way now. */
+  protected setWaypointLoadOverride(id: string, value: WaypointLoadOverride) {
+    const providers = this.facade.settings.resources.waypoints.providers;
+    if (value === 'auto') {
+      delete providers[id];
+    } else {
+      providers[id] = value;
+    }
+    this.persistModel();
+    this.skres.refreshWaypoints();
+  }
+
+  /** The automatic choice, naming what was detected. */
+  protected autoLoadLabel(p: WaypointProviderInfo): string {
+    return p.detected === 'area'
+      ? 'Automatic (large source)'
+      : p.detected === 'full'
+        ? 'Automatic (small source)'
+        : 'Automatic';
+  }
+
+  /** How a waypoint provider is loaded now. */
+  protected waypointProviderStatus(p: WaypointProviderInfo): string {
+    if (p.mode === 'area') {
+      return 'Loaded by area as the map moves';
+    }
+    return p.count === undefined
+      ? 'Loaded in full'
+      : `Loaded in full: ${p.count} waypoints`;
+  }
 
   protected fabOptions(): Array<[string, string]> {
     return actionButtonOptions(

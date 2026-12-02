@@ -1395,6 +1395,49 @@
     <mat-tab label="Resources">
       <div class="theme-page settings">
         <div class="theme-panel">
+          <div class="setting-group" id="sectWaypoints">
+            <div class="setting-group-title">WAYPOINTS</div>
+            <mat-card class="setting-card">
+              <mat-card-content>
+                <div class="setting-card-row">
+                  <div class="setting-card-row-item">
+                    <mat-form-field style="width: 100%">
+                      <mat-label>Large Source Zoom Level</mat-label>
+                      <mat-select
+                        [(value)]="facade.settings.resources.waypoints.minZoom"
+                        (selectionChange)="persistModel()"
+                        matTooltip="Below this zoom level, no waypoints are loaded from a source loaded by area."
+                      >
+                        @for(i of options.zoomLevels; track i) {
+                        <mat-option [value]="i">{{i}}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+                </div>
+                @for(p of skres.waypointProviders(); track p.id) {
+                <div class="setting-card-row waypoint-provider">
+                  <div class="setting-card-row-item">
+                    <mat-form-field style="width: 100%">
+                      <mat-label>{{p.id}}</mat-label>
+                      <mat-select
+                        [value]="waypointLoadOverride(p.id)"
+                        (selectionChange)="setWaypointLoadOverride(p.id, $event.value)"
+                      >
+                        <mat-option value="auto"
+                          >{{autoLoadLabel(p)}}</mat-option
+                        >
+                        <mat-option value="full">Load in full</mat-option>
+                        <mat-option value="area">Load by area</mat-option>
+                      </mat-select>
+                      <mat-hint>{{waypointProviderStatus(p)}}</mat-hint>
+                    </mat-form-field>
+                  </div>
+                </div>
+                }
+              </mat-card-content>
+            </mat-card>
+          </div>
           <div class="setting-group" id="sectNotes">
             <div class="setting-group-title">NOTES</div>
             <mat-card class="setting-card">
