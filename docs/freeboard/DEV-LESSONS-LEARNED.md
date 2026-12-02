@@ -59,25 +59,34 @@ mutates the feature geometry re-derives the drawn form by itself — you keep li
 feedback while editing, and no split vertex can ever reach saved data, without
 maintaining a shadow feature.
 
-### The waypoint cache holds only the waypoints shown on the map
+### A cached waypoint is not necessarily a shown one
 
 **The trap.** `SKResourceService.fromCache('waypoints', id)` (and the `waypoints()`
-signal behind it) reads like a lookup into every waypoint on the server. It is not.
-`refreshWaypoints()` keeps only the waypoints selected for display (`waypoint[2]`)
-from the current fetch. A waypoint the user has hidden in the Waypoints list, or one
-outside the fetch area, is simply absent. Nothing fails: the lookup returns
-`undefined`, and the code falls through to whatever it does for an unknown id. This
-matters wherever one resource points at another by `href`, such as a route point
-stored as `{ href: "/resources/waypoints/<id>" }` (what **Build Route** writes). The
-reference resolves while the waypoint is on the chart and stops resolving when the
-user hides it.
+signal behind it) holds every waypoint Freeboard has loaded, shown or hidden.
+`waypoint[2]` is whether it is displayed. Code written when the cache held only
+shown waypoints treats a cache hit as "it is on the chart", and that is now wrong:
+a waypoint the user unticked is still a hit. Nothing fails. The code just skips
+whatever it does for a waypoint that isn't shown. `CourseService` did exactly this
+when deciding whether a new destination needed showing.
 
-**What to do instead.** Treat a cache miss as normal, not as a broken reference.
-Fall back to data you already hold, such as a `name` stored next to the `href`.
-Fetch from the server only if the value really must be current. When testing,
-remember that the result depends on what is displayed: tick the waypoint in the
-Waypoints list before expecting a reference to resolve, and test the hidden case
-too.
+The opposite also holds: a miss is normal. The cache holds only what has been
+loaded. A waypoint outside the loaded area, or one requested while a refresh failed,
+is absent, and the lookup returns `undefined`. This matters wherever one resource
+points at another by `href`, such as a route point stored as
+`{ href: "/resources/waypoints/<id>" }` (what **Build Route** writes).
+
+**What to do instead.**
+
+- **To ask whether a waypoint is shown,** read `[2]`, or call
+  `SKResourceService.waypointShown(id)`. Don't test for presence in the cache.
+- **To show or hide one,** go through `setWaypointsShown()` (a tick or untick) or a
+  display choice. Don't write `[2]` yourself: the flag and the saved choices
+  have to agree, or the next refetch or reload undoes the change. The model is
+  described under *The `resources.display` capability* in
+  [`freeboard-plotter-ext-support.md`](freeboard-plotter-ext-support.md).
+- **Treat a miss as normal,** not as a broken reference. Fall back to data you
+  already hold, such as a `name` stored next to the `href`. Fetch from the server
+  only if the value really must be current.
 
 A related constraint applies when you build test routes by hand: the server
 validates each `coordinatesMeta` entry as either a name entry (`name` required, other
