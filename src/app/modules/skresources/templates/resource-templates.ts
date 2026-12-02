@@ -66,19 +66,21 @@ const builtin = (
 
 /**
  * The `type` values Freeboard has always written, as templates with no
- * fields (#3077 §1.2). Their names and icons are the dialog's former
- * categories, so an existing waypoint needs no migration.
+ * fields (#3077 §1.2), so an existing waypoint needs no migration. Their
+ * icons are the dialog's former categories; their names are marked
+ * "(legacy)" to set them apart from templates with fields. Only the id is
+ * ever stored.
  */
 export const BUILTIN_WAYPOINT_TEMPLATES: readonly ResourceTemplate[] = [
-  builtin('waypoint', 'Waypoints'),
-  builtin('pseudoaton', 'Pseudo AtoN', [
+  builtin('waypoint', 'Waypoint (legacy)'),
+  builtin('pseudoaton', 'Pseudo AtoN (legacy)', [
     'pseudoaton',
     ...iconIds(AtoNsType1.files)
   ]),
-  builtin('whale', 'Sightings', ['whale']),
-  builtin('pob', 'Alarms', ['pob']),
-  builtin('start-boat', 'Start Boat', ['start-boat']),
-  builtin('start-pin', 'Start Pin', ['start-pin'])
+  builtin('whale', 'Sightings (legacy)', ['whale']),
+  builtin('pob', 'Alarms (legacy)', ['pob']),
+  builtin('start-boat', 'Start Boat (legacy)', ['start-boat']),
+  builtin('start-pin', 'Start Pin (legacy)', ['start-pin'])
 ];
 
 const BUILTIN_IDS = new Set(BUILTIN_WAYPOINT_TEMPLATES.map((t) => t.id));

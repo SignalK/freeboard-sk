@@ -548,7 +548,7 @@ describe('waypoint dialog type', () => {
     'keeps an unrecognised type %s when only the name is edited',
     async (type) => {
       const { fixture, close } = await open([10, 20], 'XY', type);
-      expect(selectedTemplate(fixture)).toBe('Waypoints');
+      expect(selectedTemplate(fixture)).toBe('Waypoint (legacy)');
       await rename(fixture, 'Renamed');
       const w = saved(fixture, close);
       expect(w.name).toBe('Renamed');
@@ -558,13 +558,13 @@ describe('waypoint dialog type', () => {
 
   it('shows a legacy pseudoAtoN as Pseudo AtoN and saves it unchanged', async () => {
     const { fixture, close } = await open([10, 20], 'XY', 'pseudoAtoN');
-    expect(selectedTemplate(fixture)).toBe('Pseudo AtoN');
+    expect(selectedTemplate(fixture)).toBe('Pseudo AtoN (legacy)');
     expect(saved(fixture, close).type).toBe('pseudoAtoN');
   });
 
   it('sets the type to the category the user picks', async () => {
     const { fixture, close } = await open([10, 20], 'XY', 'custom:marina');
-    await pickTemplate(fixture, 'Sightings');
+    await pickTemplate(fixture, 'Sightings (legacy)');
     expect(saved(fixture, close).type).toBe('whale');
   });
 
@@ -659,12 +659,12 @@ describe('waypoint dialog templates', () => {
     const { fixture, templates } = await open([10, 20]);
     expect(templates.refresh).toHaveBeenCalled();
     expect(await templateNames(fixture)).toEqual([
-      'Waypoints',
-      'Pseudo AtoN',
-      'Sightings',
-      'Alarms',
-      'Start Boat',
-      'Start Pin'
+      'Waypoint (legacy)',
+      'Pseudo AtoN (legacy)',
+      'Sightings (legacy)',
+      'Alarms (legacy)',
+      'Start Boat (legacy)',
+      'Start Pin (legacy)'
     ]);
     expect(el(fixture).querySelector('._ap-wpt-details')).toBeNull();
   });
@@ -731,7 +731,7 @@ describe('waypoint dialog templates', () => {
       templates,
       properties: { fuel: 'diesel' }
     });
-    expect(selectedTemplate(fixture)).toBe('Waypoints');
+    expect(selectedTemplate(fixture)).toBe('Waypoint (legacy)');
     templates.waypointTemplates.set(
       mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina])
     );
@@ -747,7 +747,7 @@ describe('waypoint dialog templates', () => {
       templates: templatesStub([marina]),
       properties: { fuel: 'diesel', skIcon: 'marina' }
     });
-    await pickTemplate(fixture, 'Sightings');
+    await pickTemplate(fixture, 'Sightings (legacy)');
     const w = saved(fixture, close);
     expect(w.type).toBe('whale');
     expect(w.feature.properties.fuel).toBe('diesel');

@@ -27,12 +27,12 @@ describe('template registry', () => {
   it('offers only the six built-ins with no provider', () => {
     const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, []);
     expect(merged.map((t) => [t.id, t.name])).toEqual([
-      ['waypoint', 'Waypoints'],
-      ['pseudoaton', 'Pseudo AtoN'],
-      ['whale', 'Sightings'],
-      ['pob', 'Alarms'],
-      ['start-boat', 'Start Boat'],
-      ['start-pin', 'Start Pin']
+      ['waypoint', 'Waypoint (legacy)'],
+      ['pseudoaton', 'Pseudo AtoN (legacy)'],
+      ['whale', 'Sightings (legacy)'],
+      ['pob', 'Alarms (legacy)'],
+      ['start-boat', 'Start Boat (legacy)'],
+      ['start-pin', 'Start Pin (legacy)']
     ]);
     expect(merged.every((t) => t.builtin)).toBe(true);
   });
