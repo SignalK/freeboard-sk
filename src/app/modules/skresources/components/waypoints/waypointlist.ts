@@ -149,7 +149,11 @@ export class WaypointListComponent extends ResourceListBase {
     this.listCache(this.skres.waypoints());
   }
 
-  /** Load the waypoints again from the server: the Reload button. */
+  /**
+   * Load the waypoints again from the server: the Reload button. When every
+   * provider was read in full, explicit shows of waypoints that no longer
+   * exist are dropped.
+   */
   protected async reload() {
     if (this.app.sIsFetching()) {
       return;
@@ -157,7 +161,18 @@ export class WaypointListComponent extends ResourceListBase {
     this.app.sIsFetching.set(true);
     this.templates.refresh();
     try {
-      await this.skres.refreshWaypoints();
+      const { ok, complete } = await this.skres.refreshWaypoints();
+      if (!ok) {
+        this.app.showAlert(
+          'Waypoints',
+          'Unable to load waypoints from the server.'
+        );
+      } else if (complete) {
+        this.skres.selectionClean(
+          'waypoints',
+          this.skres.waypoints().map((w) => w[0])
+        );
+      }
     } finally {
       this.app.sIsFetching.set(false);
     }

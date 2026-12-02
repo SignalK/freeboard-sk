@@ -83,7 +83,12 @@ describe('SKResourceService waypoint loading by area', () => {
   };
   let appData: { activeWaypoint: string | null; activeRoute: string | null };
   let stores: Record<string, Fake[]>;
-  let providersOk: boolean;
+  /** How the server answers `_providers`: a list, 404 (old server), or 503. */
+  let providersAnswer: 'list' | 'missing' | 'down';
+  /** Providers whose area queries fail. */
+  let areaFails: Set<string>;
+  /** When set, area answers wait for it. */
+  let areaGate: Promise<void> | null;
   let queries: string[];
   let byId: string[];
   let routes: FBRoute[];
@@ -98,7 +103,9 @@ describe('SKResourceService waypoint loading by area', () => {
       resources: { waypoints: { minZoom: 10, providers: {} } }
     };
     stores = { own: [...OWN], big: [...BIG], posonly: [...POSONLY] };
-    providersOk = true;
+    providersAnswer = 'list';
+    areaFails = new Set();
+    areaGate = null;
     queries = [];
     byId = [];
     routes = [];
@@ -121,9 +128,12 @@ describe('SKResourceService waypoint loading by area', () => {
           useValue: {
             api: {
               get: (_v: number, path: string) =>
-                path === '/resources/waypoints/_providers' && providersOk
-                  ? of(Object.keys(stores))
-                  : throwError(() => new Error('404'))
+                path !== '/resources/waypoints/_providers' ||
+                providersAnswer === 'missing'
+                  ? throwError(() => ({ status: 404 }))
+                  : providersAnswer === 'down'
+                    ? throwError(() => ({ status: 503 }))
+                    : of(Object.keys(stores))
             }
           }
         },
@@ -143,6 +153,15 @@ describe('SKResourceService waypoint loading by area', () => {
         return routes;
       }
       queries.push(query ?? '');
+      if ((query ?? '').includes('position=')) {
+        const provider = new URLSearchParams(query).get('provider') ?? '';
+        if (areaGate) {
+          await areaGate;
+        }
+        if (areaFails.has(provider)) {
+          throw new Error('503');
+        }
+      }
       return listWaypoints(query ?? '');
     }) as never);
     vi.spyOn(s, 'fromServer').mockImplementation((async (
@@ -208,8 +227,8 @@ describe('SKResourceService waypoint loading by area', () => {
       });
     });
 
-    it('finds a provider large when the probe returns more than N', async () => {
-      await s.refreshWaypoints();
+    it('finds a provider large when the probe returns more than N, and keeps none of its sample', async () => {
+      const result = await s.refreshWaypoints();
 
       expect(s.waypointProviders()).toContainEqual({
         id: 'big',
@@ -217,6 +236,8 @@ describe('SKResourceService waypoint loading by area', () => {
         mode: 'area'
       });
       expect(s.waypointsLoadedByArea()).toBe(true);
+      expect(cached().some((id) => id.startsWith('big'))).toBe(false);
+      expect(result).toEqual({ ok: true, complete: false });
     });
 
     it('finds a provider large when it refuses a list with no area, and probes it again', async () => {
@@ -272,11 +293,27 @@ describe('SKResourceService waypoint loading by area', () => {
     });
 
     it('reads every waypoint in one request from a server that cannot list its providers', async () => {
-      providersOk = false;
-      await s.refreshWaypoints();
+      providersAnswer = 'missing';
+      const result = await s.refreshWaypoints();
 
       expect(queries).toEqual(['']);
       expect(s.waypointsLoadedByArea()).toBe(false);
+      expect(result).toEqual({ ok: true, complete: true });
+    });
+
+    it('keeps what is loaded when the provider list fails, rather than read every provider', async () => {
+      s.setWaypointView(VIEW_A);
+      await s.refreshWaypoints();
+      expect(has('posA')).toBe(true);
+      queries = [];
+      providersAnswer = 'down';
+
+      const result = await s.refreshWaypoints();
+
+      expect(result).toEqual({ ok: false, complete: false });
+      expect(queries).toEqual([]);
+      expect(has('posA') && has('own1')).toBe(true);
+      expect(s.waypointsLoadedByArea()).toBe(true);
     });
   });
 
@@ -335,6 +372,42 @@ describe('SKResourceService waypoint loading by area', () => {
       expect(has('posB')).toBe(false);
     });
 
+    it('asks again on the next view change after an area request fails', async () => {
+      await s.refreshWaypoints();
+      areaFails.add('posonly');
+      s.setWaypointView(VIEW_A);
+      await flush();
+      expect(has('posA')).toBe(false);
+      expect(has('bigA0')).toBe(true);
+
+      areaFails.clear();
+      s.setWaypointView({ ...VIEW_A, center: [-80, 25.01] });
+      await flush();
+
+      expect(areaQueries()).toHaveLength(4);
+      expect(has('posA')).toBe(true);
+    });
+
+    it('keeps a delta that lands while an area request is under way', async () => {
+      await s.refreshWaypoints();
+      let open!: () => void;
+      areaGate = new Promise((r) => (open = r));
+      s.setWaypointView(VIEW_A);
+      await flush();
+
+      const moved = toEntry(['posA', -79, 24])[1];
+      (
+        s as unknown as { processResourceMessage(msg: PathValue[]): void }
+      ).processResourceMessage([
+        { path: 'resources.waypoints.posA', value: moved }
+      ] as PathValue[]);
+      open();
+      await flush();
+
+      const posA = s.waypoints().find((w) => w[0] === 'posA');
+      expect(posA?.[1].feature.geometry.coordinates).toEqual([-79, 24]);
+    });
+
     it('keeps an untick when an area is loaded again', async () => {
       await s.refreshWaypoints();
       s.setWaypointView(VIEW_A);
@@ -374,15 +447,14 @@ describe('SKResourceService waypoint loading by area', () => {
       expect(has('own1')).toBe(false);
     });
 
-    it('cleans explicit shows only when every provider was read in full', async () => {
+    it('says the cache is the whole store only when every provider was read in full, and cleans no shows itself', async () => {
       config.selections.waypoints = ['own1', 'gone'];
-      await s.refreshWaypoints();
-      expect(config.selections.waypoints).toEqual(['own1', 'gone']);
+      expect(await s.refreshWaypoints()).toEqual({ ok: true, complete: false });
 
       delete stores['big'];
       delete stores['posonly'];
-      await s.refreshWaypoints();
-      expect(config.selections.waypoints).toEqual(['own1']);
+      expect(await s.refreshWaypoints()).toEqual({ ok: true, complete: true });
+      expect(config.selections.waypoints).toEqual(['own1', 'gone']);
     });
   });
 

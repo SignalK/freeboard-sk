@@ -26,6 +26,9 @@ export const MIN_AREA_RADIUS = 10000;
  */
 export const MAX_AREA_RADIUS = 100000;
 
+/** Waypoints asked for by id at once; the rest wait for these. */
+export const BY_ID_BATCH = 8;
+
 /** How a provider's waypoints are loaded. */
 export type WaypointLoadMode = 'full' | 'area';
 
@@ -41,6 +44,14 @@ export interface WaypointProviderInfo {
   mode: WaypointLoadMode;
   /** How many waypoints it holds, when loaded in full. */
   count?: number;
+}
+
+/** The outcome of a waypoint refresh. */
+export interface WaypointRefresh {
+  /** Every provider answered. */
+  ok: boolean;
+  /** The cache holds every stored waypoint: each provider read in full. */
+  complete: boolean;
 }
 
 /**

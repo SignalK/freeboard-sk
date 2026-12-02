@@ -130,7 +130,8 @@ describe('settings dialog — arrival circle', () => {
           provide: SKResourceService,
           useValue: {
             waypointProviders: signal([]),
-            refreshWaypoints: () => Promise.resolve()
+            refreshWaypoints: () =>
+              Promise.resolve({ ok: true, complete: true })
           }
         },
         { provide: MatDialogRef, useValue: { close: (): void => undefined } },

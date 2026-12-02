@@ -85,7 +85,12 @@ export class SKResourceGroupService {
           'none',
           this.app.config.selections.waypoints
         );
-        return this.skres.refreshWaypoints();
+        // The group's waypoints may lie outside the area loaded so far.
+        return this.skres
+          .refreshWaypoints()
+          .then(() =>
+            this.skres.loadWaypointsById(this.app.config.selections.waypoints)
+          );
       },
       regions: () => this.skres.refreshRegions(),
       charts: () => this.skres.refreshCharts()

@@ -4118,11 +4118,13 @@ export class FBMapComponent implements OnInit, OnDestroy {
     }
     const extent = this.app.mapExtent();
     if (extent.length === 4) {
-      // The centre and extent share a world copy; the query needs the centre
-      // in [-180, 180].
-      const center = this.app.config.map.center as Position;
+      // A copy, normalised for the query. The extent may lie in another world
+      // copy; the distance to its corner is the same in any copy.
+      const center = GeoUtils.normaliseCoords([
+        ...this.app.config.map.center
+      ] as Position);
       this.skres.setWaypointView({
-        center: GeoUtils.normaliseCoords(center),
+        center,
         zoom: this.app.config.map.zoomLevel,
         halfDiagonal: GeoUtils.distanceTo(center, [extent[2], extent[3]])
       });

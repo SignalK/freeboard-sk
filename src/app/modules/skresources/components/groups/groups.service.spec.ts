@@ -28,7 +28,8 @@ describe('SKResourceGroupService.applyGroup', () => {
     };
     skres = {
       refreshRoutes: vi.fn(),
-      refreshWaypoints: vi.fn(),
+      refreshWaypoints: vi.fn(async () => ({ ok: true, complete: true })),
+      loadWaypointsById: vi.fn(async () => undefined),
       resetWaypointDisplay: vi.fn(),
       refreshRegions: vi.fn(),
       refreshCharts: vi.fn()
@@ -77,6 +78,11 @@ describe('SKResourceGroupService.applyGroup', () => {
       'w2'
     ]);
     expect(skres.refreshWaypoints).toHaveBeenCalledTimes(1);
+    // They may lie outside the area loaded so far (#1439).
+    expect(skres.loadWaypointsById).toHaveBeenCalledExactlyOnceWith([
+      'w1',
+      'w2'
+    ]);
   });
 
   it('announces every apply on applied$, including a repeat of the same group', async () => {

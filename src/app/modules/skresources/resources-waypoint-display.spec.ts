@@ -54,6 +54,8 @@ describe('SKResourceService waypoint display choices', () => {
           useValue: {
             config,
             data: appData,
+            // a server read in one list: no providers to load one by one
+            skApiVersion: 1,
             saveConfig: () => {},
             debug: () => {}
           }
