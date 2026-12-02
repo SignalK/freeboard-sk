@@ -167,6 +167,19 @@ describe('template number formatting', () => {
     ).toBe('3');
   });
 
+  it('shows a category named like an Object member as a bare number', () => {
+    for (const category of ['constructor', 'toString']) {
+      expect(
+        formatTemplateNumber(
+          4,
+          { kind: 'number', category },
+          FALLBACK_BASE_UNITS,
+          funnel
+        )
+      ).toBe('4');
+    }
+  });
+
   it('shows other categories and whole numbers in the base unit', () => {
     expect(
       formatTemplateNumber(

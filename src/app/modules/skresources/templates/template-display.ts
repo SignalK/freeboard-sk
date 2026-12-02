@@ -51,7 +51,12 @@ export const formatTemplateNumber = (
   funnel: DisplayFunnel
 ): string => {
   const category = field.category;
-  const funnelled = category ? FUNNELLED[category] : undefined;
+  // Own properties only: a category named `constructor` must not reach
+  // Object.prototype.
+  const funnelled =
+    category && Object.hasOwn(FUNNELLED, category)
+      ? FUNNELLED[category]
+      : undefined;
   if (funnelled && field.kind === 'number') {
     return funnel(
       value,
@@ -61,7 +66,8 @@ export const formatTemplateNumber = (
   }
   const unit =
     category && !NON_QUANTITY_CATEGORIES.has(category)
-      ? (funnelled?.unit ?? baseUnits[category] ?? '')
+      ? (funnelled?.unit ??
+        (Object.hasOwn(baseUnits, category) ? baseUnits[category] : ''))
       : '';
   return `${entryText(value)}${unit}`;
 };
