@@ -9,7 +9,7 @@ import {
   TemplateField,
   templateFields
 } from './resource-templates';
-import { entryText } from './template-units';
+import { NON_QUANTITY_CATEGORIES, entryText } from './template-units';
 
 /** AppFacade.formatValueForDisplay(), the display funnel. */
 export type DisplayFunnel = (
@@ -20,7 +20,10 @@ export type DisplayFunnel = (
 
 /**
  * Categories the funnel formats in the user's units. `distance` passes no
- * category: the funnel reads a metre value with none as a distance.
+ * category: the funnel reads a metre value with none as a distance. `time`
+ * is left out: the funnel shows seconds as an elapsed time rounded down to
+ * whole minutes, so 30 s would read "0 min", and the dialog enters it in
+ * seconds.
  */
 const FUNNELLED: Record<string, { unit: SI_BASE_UNIT; category?: string }> = {
   speed: { unit: 'm/s' },
@@ -30,15 +33,16 @@ const FUNNELLED: Record<string, { unit: SI_BASE_UNIT; category?: string }> = {
   length: { unit: 'm', category: 'length' },
   angle: { unit: 'rad' },
   angleDegrees: { unit: 'deg' },
-  percentage: { unit: 'ratio' },
-  time: { unit: 's' }
+  percentage: { unit: 'ratio' }
 };
 
 /**
  * A number field's value as shown. A quantity the funnel knows goes through
  * it, so it follows the user's unit settings everywhere else in Freeboard.
- * Any other category shows in its base unit, and so do whole numbers, which
- * the waypoint dialog also edits in the base unit.
+ * The funnel takes only the units it converts, so any other category shows
+ * in its base unit, written the way the funnel writes one; so do whole
+ * numbers, which the waypoint dialog also edits in the base unit. A
+ * category that is not a quantity has no unit to show.
  */
 export const formatTemplateNumber = (
   value: number,
@@ -55,8 +59,11 @@ export const formatTemplateNumber = (
       funnelled.category ? { category: funnelled.category } : undefined
     );
   }
-  const unit = category ? (funnelled?.unit ?? baseUnits[category] ?? '') : '';
-  return unit ? `${entryText(value)} ${unit}` : entryText(value);
+  const unit =
+    category && !NON_QUANTITY_CATEGORIES.has(category)
+      ? (funnelled?.unit ?? baseUnits[category] ?? '')
+      : '';
+  return `${entryText(value)}${unit}`;
 };
 
 export type NumberFormatter = (value: number, field: TemplateField) => string;

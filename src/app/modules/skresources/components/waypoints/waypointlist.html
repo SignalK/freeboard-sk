@@ -70,7 +70,8 @@
         *cdkVirtualFor="let r of filteredList(); let i= index;"
         style="border-bottom: silver 1px outset; border-radius: unset"
       >
-        <mat-card-content [class.with-summary]="!!summaryOf(r[1])">
+        @let summary = summaryOf(r[1]);
+        <mat-card-content [class.with-summary]="!!summary">
           <div style="display: flex; padding-left: 5px">
             <div style="flex: 1 1 auto; width: 215px">
               <div
@@ -87,7 +88,7 @@
                 </mat-icon>
                 <b>{{(r[1].name) ? r[1].name : 'Wpt-' + r[0].slice(-6)}}</b>
               </div>
-              @if(summaryOf(r[1]); as summary) {
+              @if(summary) {
               <div class="wpt-summary" [attr.title]="summary">{{summary}}</div>
               }
             </div>

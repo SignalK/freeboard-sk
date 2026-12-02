@@ -130,6 +130,43 @@ describe('template number formatting', () => {
     ]);
   });
 
+  it('shows a time in seconds, as the dialog enters it', () => {
+    calls.length = 0;
+    expect(
+      formatTemplateNumber(
+        30,
+        { kind: 'number', category: 'time' },
+        FALLBACK_BASE_UNITS,
+        funnel
+      )
+    ).toBe('30s');
+    expect(calls).toEqual([]);
+  });
+
+  it('adds no unit to a category that is not a quantity', () => {
+    const units = {
+      ...FALLBACK_BASE_UNITS,
+      epoch: 'Epoch Seconds',
+      unitless: 'tr'
+    };
+    expect(
+      formatTemplateNumber(
+        1700000000,
+        { kind: 'number', category: 'epoch' },
+        units,
+        funnel
+      )
+    ).toBe('1700000000');
+    expect(
+      formatTemplateNumber(
+        3,
+        { kind: 'integer', category: 'unitless' },
+        units,
+        funnel
+      )
+    ).toBe('3');
+  });
+
   it('shows other categories and whole numbers in the base unit', () => {
     expect(
       formatTemplateNumber(
@@ -138,7 +175,7 @@ describe('template number formatting', () => {
         FALLBACK_BASE_UNITS,
         funnel
       )
-    ).toBe('101325 Pa');
+    ).toBe('101325Pa');
     expect(
       formatTemplateNumber(
         3,
@@ -146,7 +183,7 @@ describe('template number formatting', () => {
         FALLBACK_BASE_UNITS,
         funnel
       )
-    ).toBe('3 m');
+    ).toBe('3m');
     expect(
       formatTemplateNumber(
         1.5,

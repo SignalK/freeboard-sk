@@ -93,13 +93,15 @@ export class WaypointPanel {
   protected typeLabel = computed(
     () => this.template()?.name ?? (this._waypoint().type || 'waypoint')
   );
-  protected fields = computed(() =>
-    displayFields(
+  /** A method, not a computed: the values follow the unit settings, which
+   * are not a signal, so they are formatted again on each check. */
+  protected fields() {
+    return displayFields(
       this.template(),
       this._waypoint().feature.properties ?? undefined,
       this.templates.formatNumber
-    )
-  );
+    );
+  }
   protected notes = signal<FBNotes>([]);
   protected groups = signal<FBResourceGroups>([]);
 
