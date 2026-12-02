@@ -551,8 +551,12 @@ property.
   waypoint first enters the cache (`mergeWaypoints`, the one way in): shown if
   it is an explicit show, OR a rule selects it, OR the baseline does. A refetch
   that returns a waypoint already cached keeps its flag, so an untick lasts the
-  session. An edit that changes whether the choices select a waypoint lets them
-  decide again, as the spec's standing choice requires.
+  session. The service also remembers which choices selected each waypoint
+  (explicit, baseline, and each rule by its `match`), apart from the resource,
+  which a local edit may change in place. When an edit makes a choice select a
+  waypoint that it did not select before, the waypoint is shown, even over an
+  earlier untick. When nothing selects it any more, it is hidden. Otherwise its
+  flag stays, as the spec's standing choice requires.
 - **The latest choice wins.** A new rule sets the flag of every cached waypoint
   it selects, including ones the user unticked, and leaves the others alone. A
   reset (`all`, `exclusive`, the Waypoints list's check-all and uncheck-all, or
@@ -565,9 +569,9 @@ property.
   becoming the destination also shows it, as a tick does.
 - **A hide before the waypoint is loaded.** The Waypoints list holds the whole
   store, the cache only what is loaded. Unticking a waypoint that is not loaded
-  yet is remembered for the session (`hiddenUnloaded`), with the show rules
-  made after it, so the waypoint enters the cache hidden unless a later rule
-  selects it.
+  yet is remembered for the session (`hiddenUnloaded`), so the waypoint enters
+  the cache hidden unless a rule made after the untick selects it. A failed
+  refresh, which empties the cache, keeps the session's hides the same way.
 - **A short rule list.** Show rules with the same `match` are kept as one (the
   listed ids are merged, and a rule with no ids covers any listed subset), so
   repeated calls don't grow the saved config.
@@ -588,13 +592,15 @@ drawn above a zoom level. Following the spec's rule for coarser hosts,
 | Call | Waypoints | Routes, regions | Charts | Notes |
 | --- | --- | --- | --- | --- |
 | `show({ match })` | adds a show rule | `typeNotSupported` | `typeNotSupported` | layer on |
-| `show({ all: true })` | reset: show all | list check-all | every chart shown | layer on |
+| `show({ all: true })` | reset: show all | list check-all | every chart shown, and later ones | layer on |
 | `hide({ all: true })` | reset: show none | list uncheck-all | every chart hidden | layer off |
 | `show({ ids?, match?, exclusive: true })` | reset: exactly the selection | `typeNotSupported` | `typeNotSupported` | `typeNotSupported` |
 
 Routes, regions and charts are small, user-curated stores, so Freeboard takes
 only the `all` resets for them, as the spec allows. Hiding every route has the
-effect of `route.hide` on each, as hiding one by id does. The active route stays
+effect of `route.hide` on each saved route in the visible set, as hiding one by
+id does, including one with pending edits that the route cache no longer
+lists. The active route stays
 drawn while it is followed. Draft routes are never affected. `setFilter`
 filters still apply on top of any choice.
 
