@@ -35,8 +35,10 @@ describe('SKResourceService waypoint display choices', () => {
     selections: { waypoints: string[]; waypointDisplay: DisplayChoices };
   };
   let listFromServer: ReturnType<typeof vi.spyOn>;
+  let appData: { activeWaypoint: string | null };
 
   beforeEach(() => {
+    appData = { activeWaypoint: null };
     config = {
       selections: {
         waypoints: [],
@@ -50,7 +52,7 @@ describe('SKResourceService waypoint display choices', () => {
           provide: AppFacade,
           useValue: {
             config,
-            data: { activeWaypoint: null },
+            data: appData,
             saveConfig: () => {},
             debug: () => {}
           }
@@ -178,5 +180,43 @@ describe('SKResourceService waypoint display choices', () => {
     expect(s.waypointShown('m1', NORTH[0][1])).toBe(false);
     expect(s.waypointShown('m2', SOUTH[0][1])).toBe(true);
     expect(s.waypointShown('a2', SOUTH[1][1])).toBe(false);
+  });
+
+  it('keeps a hide made before the waypoint was loaded, until a later rule selects it', () => {
+    s.resetWaypointDisplay('all');
+    loadArea(NORTH);
+    // The list holds the whole store: untick a waypoint of an unloaded area.
+    s.setWaypointsShown(['m2', 'a2'], false);
+    expect(s.waypointShown('m2', SOUTH[0][1])).toBe(false);
+
+    s.addWaypointShowRule({ match: MARINA });
+    loadArea(SOUTH);
+    expect(shown()).toEqual(['a1', 'm1', 'm2']);
+
+    // Once loaded, the flag carries the choice: a refetch keeps it.
+    loadArea(SOUTH);
+    expect(shown()).toEqual(['a1', 'm1', 'm2']);
+  });
+
+  it('keeps one rule per match, merging listed ids', () => {
+    s.addWaypointShowRule({ ids: ['m1'], match: MARINA });
+    s.addWaypointShowRule({ ids: ['m2'], match: MARINA });
+    expect(config.selections.waypointDisplay.rules).toEqual([
+      { ids: ['m1', 'm2'], match: MARINA }
+    ]);
+    s.addWaypointShowRule({ match: MARINA });
+    s.addWaypointShowRule({ ids: ['m3'], match: MARINA });
+    expect(config.selections.waypointDisplay.rules).toEqual([
+      { match: MARINA }
+    ]);
+  });
+
+  it('shows the active waypoint on a refresh, even one the user hid', async () => {
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['a1'], false);
+    appData.activeWaypoint = 'a1';
+    await s.refreshWaypoints();
+    expect(shown()).toEqual(['a1']);
+    expect(config.selections.waypoints).toEqual(['a1']);
   });
 });
