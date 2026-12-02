@@ -15,7 +15,7 @@ Freeboard-SK. The host-agnostic contracts it implements live in:
 
 The wire contract (the JSON-RPC-over-`postMessage` bus) is the
 [`signalk-plotterext-bus`](https://www.npmjs.com/package/signalk-plotterext-bus)
-package; Freeboard depends on it (`^0.26.0`) and imports its host entry point
+package; Freeboard depends on it (`^0.29.0`) and imports its host entry point
 (`signalk-plotterext-bus/host`).
 
 ## How the host works
@@ -561,7 +561,16 @@ property.
 - **One answer.** `SKResourceService.waypointShown` (the cached flag, or for a
   waypoint not loaded yet, what the choices make of it) drives both the map
   layer (`visibleWaypoints`) and the Waypoints list's checkboxes.
-  `alwaysShownWaypoints` (the active waypoint) is drawn whatever its flag.
+  `alwaysShownWaypoints` (the active waypoint) is drawn whatever its flag, and
+  becoming the destination also shows it, as a tick does.
+- **A hide before the waypoint is loaded.** The Waypoints list holds the whole
+  store, the cache only what is loaded. Unticking a waypoint that is not loaded
+  yet is remembered for the session (`hiddenUnloaded`), with the show rules
+  made after it, so the waypoint enters the cache hidden unless a later rule
+  selects it.
+- **A short rule list.** Show rules with the same `match` are kept as one (the
+  listed ids are merged, and a rule with no ids covers any listed subset), so
+  repeated calls don't grow the saved config.
 
 **Known deviation: an untick under a rule does not survive a reload.** Because
 hides are never saved, a waypoint the user unticks is shown again after a
