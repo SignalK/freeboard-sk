@@ -1271,4 +1271,19 @@ describe('waypoint dialog pasted position', () => {
     expect(save(fixture, close)).toEqual([-3.5, 10.123456789]);
   });
 
+  it('drops a clipboard refusal that comes after a newer entry', async () => {
+    let refuse: (reason: unknown) => void = () => undefined;
+    clipboardHolds(() => new Promise<string>((_, r) => (refuse = r)));
+    const { fixture, close } = await open([0, 0]);
+    (pasteButton(fixture) as HTMLButtonElement).click();
+    const [lat] = positionInputs(fixture);
+    paste(fixture, lat, '12, 34');
+    refuse(new DOMException('', 'NotAllowedError'));
+    await new Promise((r) => setTimeout(r));
+    fixture.detectChanges();
+    expect(el(fixture).textContent).not.toContain(
+      'The browser did not allow reading the clipboard.'
+    );
+    expect(save(fixture, close)).toEqual([34, 12]);
+  });
 });

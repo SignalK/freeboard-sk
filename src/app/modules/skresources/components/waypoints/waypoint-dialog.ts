@@ -1026,8 +1026,11 @@ export class WaypointDialog {
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      // Refused by the user or the browser's permission settings.
-      this.pasteError.set('The browser did not allow reading the clipboard.');
+      // Refused by the user or the browser's permission settings. An entry
+      // made meanwhile makes the refusal moot.
+      if (this.positionEdits === edits) {
+        this.pasteError.set('The browser did not allow reading the clipboard.');
+      }
       return;
     }
     // The read may wait on a browser prompt; an entry made meanwhile is the
