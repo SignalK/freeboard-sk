@@ -659,12 +659,12 @@ describe('waypoint dialog templates', () => {
     const { fixture, templates } = await open([10, 20]);
     expect(templates.refresh).toHaveBeenCalled();
     expect(await templateNames(fixture)).toEqual([
-      'Waypoint (legacy)',
+      'Alarms (legacy)',
       'Pseudo AtoN (legacy)',
       'Sightings (legacy)',
-      'Alarms (legacy)',
       'Start Boat (legacy)',
-      'Start Pin (legacy)'
+      'Start Pin (legacy)',
+      'Waypoint (legacy)'
     ]);
     expect(el(fixture).querySelector('._ap-wpt-details')).toBeNull();
   });
@@ -673,7 +673,11 @@ describe('waypoint dialog templates', () => {
     const { fixture } = await open([10, 20], 'XY', 'waypoint', {
       templates: templatesStub([marina])
     });
-    expect(await templateNames(fixture)).toContain('Marina');
+    // Templates with fields first, then the legacy built-ins.
+    expect((await templateNames(fixture)).slice(0, 2)).toEqual([
+      'Marina',
+      'Alarms (legacy)'
+    ]);
     await pickTemplate(fixture, 'Marina');
     expect(selectedTemplate(fixture)).toBe('Marina');
     expect(detailLabels(fixture)).toEqual(['Fuel', 'Minimum depth', 'Score']);

@@ -24,31 +24,37 @@ const template = (
 });
 
 describe('template registry', () => {
-  it('offers only the six built-ins with no provider', () => {
+  it('offers only the six built-ins, by name, with no provider', () => {
     const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, []);
     expect(merged.map((t) => [t.id, t.name])).toEqual([
-      ['waypoint', 'Waypoint (legacy)'],
+      ['pob', 'Alarms (legacy)'],
       ['pseudoaton', 'Pseudo AtoN (legacy)'],
       ['whale', 'Sightings (legacy)'],
-      ['pob', 'Alarms (legacy)'],
       ['start-boat', 'Start Boat (legacy)'],
-      ['start-pin', 'Start Pin (legacy)']
+      ['start-pin', 'Start Pin (legacy)'],
+      ['waypoint', 'Waypoint (legacy)']
     ]);
     expect(merged.every((t) => t.builtin)).toBe(true);
   });
 
-  it('lists provider templates after the built-ins, by name', () => {
+  it('lists provider templates before the built-ins, by name', () => {
     const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
       template('custom:marina', { name: 'Marina' }),
       template('struct:dive', { name: 'Dive site' })
     ]);
-    expect(merged.slice(6).map((t) => t.id)).toEqual([
-      'struct:dive',
-      'custom:marina'
+    expect(merged.map((t) => t.name)).toEqual([
+      'Dive site',
+      'Marina',
+      'Alarms (legacy)',
+      'Pseudo AtoN (legacy)',
+      'Sightings (legacy)',
+      'Start Boat (legacy)',
+      'Start Pin (legacy)',
+      'Waypoint (legacy)'
     ]);
   });
 
-  it('lets a provider template replace the built-in with the same id, in place', () => {
+  it('lets a provider template replace the built-in with the same id', () => {
     const pob = template('pob', {
       name: 'Person overboard',
       schema: {
@@ -58,8 +64,10 @@ describe('template registry', () => {
     });
     const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [pob]);
     expect(merged).toHaveLength(6);
-    expect(merged[3]).toBe(pob);
-    expect(merged[3].builtin).toBeUndefined();
+    expect(merged.filter((t) => t.id === 'pob')).toEqual([pob]);
+    // It is the provider's now, so it is listed with the provider's.
+    expect(merged[0]).toBe(pob);
+    expect(merged[0].builtin).toBeUndefined();
   });
 
   it('reads a listing, skipping entries that cannot be templates', () => {

@@ -123,21 +123,24 @@ export const parseTemplateListing = (
   return result;
 };
 
+const byName = (a: ResourceTemplate, b: ResourceTemplate) =>
+  a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+
 /**
- * Built-ins first, in their usual order, then the provider's templates by
- * name. A provider template with a built-in's id replaces it in place
- * (#3407 §1.5).
+ * The provider's templates by name, then the remaining built-ins by name:
+ * the templates with fields come before the legacy ones. A provider template
+ * with a built-in's id replaces that built-in (#3407 §1.5) and is listed
+ * with the provider's templates.
  */
 export const mergeTemplates = (
   builtins: readonly ResourceTemplate[],
   provided: readonly ResourceTemplate[]
 ): ResourceTemplate[] => {
-  const byId = new Map(provided.map((t) => [t.id, t]));
-  const merged = builtins.map((b) => byId.get(b.id) ?? b);
-  const own = provided
-    .filter((t) => !BUILTIN_IDS.has(t.id))
-    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
-  return [...merged, ...own];
+  const providedIds = new Set(provided.map((t) => t.id));
+  return [
+    ...[...provided].sort(byName),
+    ...builtins.filter((b) => !providedIds.has(b.id)).sort(byName)
+  ];
 };
 
 /**
