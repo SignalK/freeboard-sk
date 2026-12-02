@@ -410,7 +410,7 @@ interface DialogData {
                   <mat-select-trigger>
                     <mat-icon
                       [svgIcon]="wptIcon().svgIcon"
-                      [attr.data-icon]="iconKey(wptIcon())"
+                      [attr.data-icon]="wptIcon().ref ?? wptIcon().svgIcon"
                     ></mat-icon>
                   </mat-select-trigger>
                   @for (i of pickerOptions(); track iconKey(i)) {
@@ -420,7 +420,7 @@ interface DialogData {
                     finger has nowhere to land that scrolls the list (#651). -->
                     <mat-option
                       [value]="iconKey(i)"
-                      [attr.data-icon]="iconKey(i)"
+                      [attr.data-icon]="i.ref ?? i.svgIcon"
                       [matTooltip]="i.ref ?? i.svgIcon"
                       matTooltipTouchGestures="off"
                       ><mat-icon [svgIcon]="i.svgIcon"></mat-icon>
@@ -1018,7 +1018,8 @@ export class WaypointDialog {
   }
 
   /** The waypoint's own icon, if its template allows it; else the
-   * template's default. */
+   * template's default. The stored reference is kept as it is, so an edit
+   * never rewrites the icon, even one that can't be drawn just now. */
   private openedIcon(): IconOption {
     const skIcon = this.data.waypoint.feature.properties?.skIcon;
     if (this.iconMode() === 'free') {
@@ -1026,7 +1027,8 @@ export class WaypointDialog {
         ? {
             svgIcon:
               getResourceIcon('waypoints', this.data.waypoint).svgIcon ??
-              'waypoint'
+              'waypoint',
+            ref: skIcon
           }
         : this.templateIcon();
     }
@@ -1035,16 +1037,16 @@ export class WaypointDialog {
       : this.templateIcon();
   }
 
-  /** The template's default icon. */
+  /** The template's default icon. A provider template's is saved as the
+   * template names it, so a symbol override follows it. */
   private templateIcon(): IconOption {
     const t = this.template();
     if (this.iconMode() === 'free') {
       const icon = t.icon || PLAIN_WAYPOINT_TEMPLATE;
       const svgIcon = resolveSkIcon(icon);
-      // A symbol that can't be drawn just now is still the template's
-      // choice: keep the reference, so the save never writes the
-      // placeholder.
-      return svgIcon === FALLBACK_ICON ? { svgIcon, ref: icon } : { svgIcon };
+      return t.builtin && svgIcon !== FALLBACK_ICON
+        ? { svgIcon }
+        : { svgIcon, ref: icon };
     }
     const allowed = this.allowedRefs();
     const icon = t.icon;
@@ -1057,8 +1059,11 @@ export class WaypointDialog {
     );
   }
 
+  /** What tells two icons apart. In the full picker that is the drawing,
+   * since a selection may carry a stored reference the list writes another
+   * way (`marina` drawn as an `fsk:marina` override). */
   protected iconKey(i: IconOption): string {
-    return i.ref ?? i.svgIcon;
+    return this.iconMode() === 'free' ? i.svgIcon : (i.ref ?? i.svgIcon);
   }
 
   protected handleTemplateChange(id: string | undefined) {

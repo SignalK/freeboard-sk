@@ -72,6 +72,44 @@ describe('template registry', () => {
     expect(merged[5].builtin).toBeUndefined();
   });
 
+  it('drops malformed optional members of a provider template', () => {
+    const [t] = parseTemplateListing(
+      {
+        'waypoints:custom:bad': {
+          ...template('custom:bad'),
+          icon: 7,
+          icons: 'marina',
+          summary: 'fuel',
+          includeDescription: 'yes',
+          description: 3
+        }
+      },
+      'waypoints'
+    );
+    expect(t.icon).toBeUndefined();
+    expect(t.icons).toBeUndefined();
+    expect(t.summary).toBeUndefined();
+    expect(t.includeDescription).toBeUndefined();
+    expect(t.description).toBeUndefined();
+    // and one that is well formed is kept as it is
+    const [ok] = parseTemplateListing(
+      {
+        'waypoints:custom:ok': {
+          ...template('custom:ok'),
+          icon: 'marina',
+          icons: ['marina'],
+          includeDescription: true
+        }
+      },
+      'waypoints'
+    );
+    expect(ok).toMatchObject({
+      icon: 'marina',
+      icons: ['marina'],
+      includeDescription: true
+    });
+  });
+
   it('reads a listing, skipping entries that cannot be templates', () => {
     const listing = {
       'waypoints:custom:marina': template('custom:marina'),

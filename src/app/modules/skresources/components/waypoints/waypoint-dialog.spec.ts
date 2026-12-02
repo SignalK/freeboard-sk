@@ -958,6 +958,45 @@ describe('waypoint dialog templates', () => {
     expect(await icons(fixture)).toContain('whale');
   });
 
+  it("keeps a stored icon that can't be drawn just now", async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({
+        svgIcon: ref === 'custom:orca' ? 'no-such-symbol' : ref
+      }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+    const free = withIcons('custom:free', 'anchorage');
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:free', {
+      templates: templatesStub([free]),
+      properties: { skIcon: 'custom:orca' }
+    });
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it("saves a provider template's icon as the template names it", async () => {
+    // `marina` is drawn through an override, and still stored as `marina`.
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({
+        svgIcon: ref === 'marina' ? 'fsk:marina' : ref
+      }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: (id: string) => id === 'marina',
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+    const free = withIcons('custom:free', 'marina');
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([free])
+    });
+    await pickTemplate(fixture, 'custom:free');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('marina');
+  });
+
   it('keeps a read-only waypoint read-only', async () => {
     const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
       templates: templatesStub([marina]),

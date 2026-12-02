@@ -121,9 +121,18 @@ export const parseTemplateListing = (
     ) {
       continue;
     }
-    // A provider's template must not pass itself off as a built-in.
+    // A provider's template must not pass itself off as a built-in, and
+    // the optional members are dropped when malformed rather than trusted:
+    // they reach string and list operations.
     const t = { ...raw } as unknown as ResourceTemplate;
     delete t.builtin;
+    if (typeof raw.icon !== 'string' || raw.icon === '') delete t.icon;
+    if (!Array.isArray(raw.icons)) delete t.icons;
+    if (!Array.isArray(raw.summary)) delete t.summary;
+    if (typeof raw.includeDescription !== 'boolean') {
+      delete t.includeDescription;
+    }
+    if (typeof raw.description !== 'string') delete t.description;
     result.push(t);
   }
   return result;

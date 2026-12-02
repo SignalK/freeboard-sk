@@ -91,6 +91,16 @@ export class TemplateDetails {
     return this.unitOf(f)?.symbol ?? '';
   }
 
+  /** A field's limits. A whole number's round inward, so a valid entry is
+   *  never clamped to a fraction. */
+  private limits(f: TemplateField): { min?: number; max?: number } {
+    const whole = f.kind === 'integer';
+    return {
+      min: f.minimum !== undefined && whole ? Math.ceil(f.minimum) : f.minimum,
+      max: f.maximum !== undefined && whole ? Math.floor(f.maximum) : f.maximum
+    };
+  }
+
   private limitText(f: TemplateField, limit: number): string {
     const unit = this.unitOf(f);
     const shown = entryText(unit ? unit.toDisplay(limit) : limit);
@@ -116,8 +126,10 @@ export class TemplateDetails {
         ? `At most ${f.maxLength} characters`
         : null;
     }
-    if (f.kind !== 'number' && f.kind !== 'integer') {
-      return null;
+    if (f.kind === 'choice') {
+      // An edit kept from another template's same-named field may not be
+      // one of this template's choices.
+      return f.choices?.includes(s.text) ? null : 'Choose one of the values';
     }
     const shown = parseEntryNumber(text);
     if (!Number.isFinite(shown)) {
@@ -126,16 +138,20 @@ export class TemplateDetails {
     if (f.kind === 'integer' && !Number.isInteger(shown)) {
       return 'Enter a whole number';
     }
+    const unit = this.unitOf(f);
+    if (!Number.isFinite(unit ? unit.toStored(shown) : shown)) {
+      return 'Too large';
+    }
     // Compare where the user typed, against the limit as the user is shown
     // it: typing the rounded minimum back must be accepted.
-    const unit = this.unitOf(f);
     const shownLimit = (limit: number) =>
       Number(entryText(unit ? unit.toDisplay(limit) : limit));
-    if (f.minimum !== undefined && shown < shownLimit(f.minimum)) {
-      return `At least ${this.limitText(f, f.minimum)}`;
+    const { min, max } = this.limits(f);
+    if (min !== undefined && shown < shownLimit(min)) {
+      return `At least ${this.limitText(f, min)}`;
     }
-    if (f.maximum !== undefined && shown > shownLimit(f.maximum)) {
-      return `At most ${this.limitText(f, f.maximum)}`;
+    if (max !== undefined && shown > shownLimit(max)) {
+      return `At most ${this.limitText(f, max)}`;
     }
     return null;
   }
@@ -162,19 +178,20 @@ export class TemplateDetails {
       if (s.text === s.initialText) {
         continue;
       }
-      const text = f.kind === 'text' ? s.text : s.text.trim();
-      if (text.trim() === '') {
+      if (s.text.trim() === '') {
         delete bag[f.key];
       } else if (f.kind === 'number' || f.kind === 'integer') {
         const unit = this.unitOf(f);
-        const shown = parseEntryNumber(text);
+        const shown = parseEntryNumber(s.text);
         let stored = unit ? unit.toStored(shown) : shown;
         // Undo the rounding of a limit typed back as shown.
-        if (f.minimum !== undefined) stored = Math.max(stored, f.minimum);
-        if (f.maximum !== undefined) stored = Math.min(stored, f.maximum);
+        const { min, max } = this.limits(f);
+        if (min !== undefined) stored = Math.max(stored, min);
+        if (max !== undefined) stored = Math.min(stored, max);
         bag[f.key] = stored;
       } else {
-        bag[f.key] = text;
+        // Text and choices are stored exactly as typed or listed.
+        bag[f.key] = s.text;
       }
     }
   }

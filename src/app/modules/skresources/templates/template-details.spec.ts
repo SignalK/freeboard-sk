@@ -132,6 +132,46 @@ describe('template details', () => {
     expect(d.error(slips)).toBe('At least 0');
   });
 
+  it('refuses a choice kept from another template that this one lacks', () => {
+    const a = field('fuel', 'choice', { choices: ['none', 'gas'] });
+    const b = field('fuel', 'choice', { choices: ['none', 'electric'] });
+    const d = details({});
+    d.setText(a, 'gas');
+    expect(d.error(a)).toBeNull();
+    expect(d.error(b)).toBe('Choose one of the values');
+  });
+
+  it('stores a choice exactly as listed', () => {
+    const vhf = field('vhf', 'choice', { choices: [' VHF 16 ', 'VHF 9'] });
+    const bag: Record<string, unknown> = {};
+    const d = details(bag);
+    d.setText(vhf, ' VHF 16 ');
+    expect(d.error(vhf)).toBeNull();
+    d.apply([vhf]);
+    expect(bag.vhf).toBe(' VHF 16 ');
+  });
+
+  it('refuses an entry too large to store', () => {
+    const range = field('range', 'number', { category: 'distance' });
+    const d = details({});
+    d.setText(range, '1e308');
+    expect(d.error(range)).toBe('Too large');
+  });
+
+  it('keeps a whole number within whole limits', () => {
+    const slips = field('slips', 'integer', { maximum: 1.9999, minimum: 0.5 });
+    const bag: Record<string, unknown> = {};
+    const d = details(bag);
+    d.setText(slips, '2');
+    expect(d.error(slips)).toBe('At most 1');
+    d.setText(slips, '0');
+    expect(d.error(slips)).toBe('At least 1');
+    d.setText(slips, '1');
+    expect(d.error(slips)).toBeNull();
+    d.apply([slips]);
+    expect(bag.slips).toBe(1);
+  });
+
   it('limits the length of text', () => {
     const notes = field('notes', 'text', { maxLength: 3 });
     const d = details({});
