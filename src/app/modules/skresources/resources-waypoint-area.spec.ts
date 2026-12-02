@@ -12,6 +12,8 @@ import type { FBRoute, FBWaypoint } from '../../types/resources/freeboard';
 import type { PathValue } from '../../types';
 import type { DisplayChoices } from './waypoint-display';
 import {
+  AREA_RETRY_MS,
+  BY_ID_BATCH,
   LARGE_PROVIDER_COUNT,
   type WaypointLoadOverride
 } from './waypoint-area';
@@ -89,6 +91,12 @@ describe('SKResourceService waypoint loading by area', () => {
   let areaFails: Set<string>;
   /** When set, area answers wait for it. */
   let areaGate: Promise<void> | null;
+  /** When set, probe answers wait for it. */
+  let probeGate: Promise<void> | null;
+  /** When set, answers by id wait for it. */
+  let byIdGate: Promise<void> | null;
+  /** The clock (ms) the service reads. */
+  let clock: number;
   let queries: string[];
   let byId: string[];
   let routes: FBRoute[];
@@ -106,6 +114,10 @@ describe('SKResourceService waypoint loading by area', () => {
     providersAnswer = 'list';
     areaFails = new Set();
     areaGate = null;
+    probeGate = null;
+    byIdGate = null;
+    clock = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
     queries = [];
     byId = [];
     routes = [];
@@ -153,6 +165,9 @@ describe('SKResourceService waypoint loading by area', () => {
         return routes;
       }
       queries.push(query ?? '');
+      if (probeGate && (query ?? '').includes('limit=')) {
+        await probeGate;
+      }
       if ((query ?? '').includes('position=')) {
         const provider = new URLSearchParams(query).get('provider') ?? '';
         if (areaGate) {
@@ -169,6 +184,9 @@ describe('SKResourceService waypoint loading by area', () => {
       id: string
     ) => {
       byId.push(id);
+      if (byIdGate) {
+        await byIdGate;
+      }
       const found = Object.values(stores)
         .flat()
         .find((w) => w[0] === id);
@@ -372,19 +390,30 @@ describe('SKResourceService waypoint loading by area', () => {
       expect(has('posB')).toBe(false);
     });
 
-    it('asks again on the next view change after an area request fails', async () => {
+    it('asks only a provider whose area request failed again, and not before the retry wait', async () => {
       await s.refreshWaypoints();
       areaFails.add('posonly');
       s.setWaypointView(VIEW_A);
       await flush();
       expect(has('posA')).toBe(false);
       expect(has('bigA0')).toBe(true);
-
       areaFails.clear();
-      s.setWaypointView({ ...VIEW_A, center: [-80, 25.01] });
-      await flush();
+      const nudge = () =>
+        s.setWaypointView({ ...VIEW_A, center: [-80, 25.01] });
 
-      expect(areaQueries()).toHaveLength(4);
+      // Within the wait: no one is asked, however often the view changes.
+      clock += AREA_RETRY_MS - 1;
+      nudge();
+      nudge();
+      await flush();
+      expect(areaQueries()).toHaveLength(2);
+
+      clock += 1;
+      nudge();
+      await flush();
+      expect(areaQueries().slice(2)).toEqual([
+        'provider=posonly&position=[-80,25.01]&distance=40000'
+      ]);
       expect(has('posA')).toBe(true);
     });
 
@@ -506,6 +535,96 @@ describe('SKResourceService waypoint loading by area', () => {
 
       expect(byId).toEqual(['bigFar']);
       expect(s.waypoints().find((w) => w[0] === 'bigFar')?.[2]).toBe(true);
+    });
+  });
+
+  describe('loads and deltas under way together', () => {
+    const delta = (id: string, value: unknown) =>
+      (
+        s as unknown as { processResourceMessage(msg: PathValue[]): void }
+      ).processResourceMessage([
+        { path: `resources.waypoints.${id}`, value }
+      ] as PathValue[]);
+
+    it('keeps a delta that lands while a provider is read in full', async () => {
+      let open!: () => void;
+      probeGate = new Promise((r) => (open = r));
+      const refresh = s.refreshWaypoints();
+      await flush();
+
+      delta('own1', toEntry(['own1', -79, 24])[1]);
+      open();
+      await refresh;
+
+      const own1 = s.waypoints().find((w) => w[0] === 'own1');
+      expect(own1?.[1].feature.geometry.coordinates).toEqual([-79, 24]);
+    });
+
+    it('loads a waypoint again when a partial delta lands while it is loading by id', async () => {
+      await s.refreshWaypoints();
+      let open!: () => void;
+      byIdGate = new Promise((r) => (open = r));
+      const load = s.loadWaypointsById(['posB']);
+      await flush();
+
+      // Moved on the server; the delta carries only part of it.
+      stores['posonly'] = [POSONLY[0], ['posB', -77, 26]];
+      delta('posB', { name: 'renamed' });
+      byIdGate = null;
+      open();
+      await load;
+      await flush();
+
+      expect(byId).toEqual(['posB', 'posB']);
+      const posB = s.waypoints().find((w) => w[0] === 'posB');
+      expect(posB?.[1].feature.geometry.coordinates).toEqual([-77, 26]);
+    });
+
+    it('loads by id a few at a time', async () => {
+      await s.refreshWaypoints();
+      let open!: () => void;
+      byIdGate = new Promise((r) => (open = r));
+      const ids = BIG.slice(0, 20).map((w) => w[0]);
+      const load = s.loadWaypointsById(ids);
+      await flush();
+
+      expect(byId).toHaveLength(BY_ID_BATCH);
+      open();
+      await load;
+      expect(byId).toHaveLength(20);
+      expect(ids.every(has)).toBe(true);
+    });
+
+    it('waits for a refresh under way before loading route waypoints by id', async () => {
+      routes = [
+        [
+          'r1',
+          {
+            name: 'r1',
+            feature: {
+              geometry: { coordinates: [] },
+              properties: {
+                coordinatesMeta: [{ href: '/resources/waypoints/own1' }]
+              }
+            }
+          },
+          true
+        ] as unknown as FBRoute
+      ];
+      let open!: () => void;
+      probeGate = new Promise((r) => (open = r));
+      const refresh = s.refreshWaypoints();
+      await s.refreshRoutes();
+      await flush();
+      expect(byId).toEqual([]);
+
+      open();
+      await refresh;
+      await flush();
+
+      // The refresh loaded it: nothing is asked by id.
+      expect(byId).toEqual([]);
+      expect(has('own1')).toBe(true);
     });
   });
 

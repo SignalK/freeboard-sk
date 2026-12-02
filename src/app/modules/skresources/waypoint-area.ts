@@ -26,6 +26,9 @@ export const MIN_AREA_RADIUS = 10000;
  */
 export const MAX_AREA_RADIUS = 100000;
 
+/** How long (ms) before a provider whose area request failed is asked again. */
+export const AREA_RETRY_MS = 30000;
+
 /** Waypoints asked for by id at once; the rest wait for these. */
 export const BY_ID_BATCH = 8;
 

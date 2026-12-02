@@ -140,6 +140,7 @@ import {
 import {
   alwaysLoadedWaypointIds,
   areaQuery,
+  AREA_RETRY_MS,
   areaToLoad,
   BY_ID_BATCH,
   classifyProbe,
@@ -3115,19 +3116,30 @@ export class SKResourceService {
   private waypointProviderOf = new Map<string, string>();
   /** The map view areas are loaded for, as last reported by the map. */
   private waypointView: WaypointView | null = null;
-  /** The area last loaded from the providers loaded by area. */
-  private waypointArea: WaypointArea | null = null;
+  /** The area last loaded from each provider loaded by area. */
+  private waypointAreas = new Map<string, WaypointArea>();
+  /** When a provider whose area request failed may be asked again (ms). */
+  private waypointAreaRetry = new Map<string, number>();
   /** Waypoints being loaded by id. */
   private waypointsLoading = new Set<string>();
+  /** Waypoints to load by id again once the load under way ends. */
+  private waypointsReloadAfter = new Set<string>();
   /** The refresh under way, so a load that depends on it can wait for it. */
   private waypointRefresh: Promise<WaypointRefresh> | null = null;
   /**
-   * A count of waypoint loads and deltas, and the count at each waypoint's
-   * last delta. A load that started before a waypoint's last delta carries
-   * an older copy of it, and leaves it alone (see freshSince).
+   * A count of waypoint deltas, and the count at each waypoint's last delta.
+   * A load that started before a waypoint's last delta carries an older copy
+   * of it, and leaves it alone (see freshSince).
    */
   private waypointSeq = 0;
   private waypointDeltaSeq = new Map<string, number>();
+
+  private waypointsCompleteSignal = signal(false);
+  /**
+   * Whether the last refresh read every provider in full, so the cache holds
+   * every stored waypoint.
+   */
+  readonly waypointsComplete = this.waypointsCompleteSignal.asReadonly();
 
   /**
    * @description Load waypoints into the cache. Each small provider is read
@@ -3168,6 +3180,9 @@ export class SKResourceService {
       result = await this.listAllWaypoints(query);
     } else {
       result = await this.loadWaypointProviders(providers);
+    }
+    if (!query) {
+      this.waypointsCompleteSignal.set(result.ok && result.complete);
     }
     await this.loadAlwaysLoadedWaypoints();
     return result;
@@ -3219,7 +3234,8 @@ export class SKResourceService {
         .map(([id]) => id)
     );
     this.waypointProviderSignal.set(results.map((r) => r.info));
-    this.waypointArea = null;
+    this.waypointAreas.clear();
+    this.waypointAreaRetry.clear();
     await this.loadWaypointArea();
     return {
       ok: results.every((r) => r.ok),
@@ -3299,8 +3315,8 @@ export class SKResourceService {
         .filter(([id, p]) => p === provider && !listed.has(id))
         .map(([id]) => id)
     );
-    list.forEach((w) => this.waypointProviderOf.set(w[0], provider));
     const fresh = this.freshSince(list, since);
+    fresh.forEach((w) => this.waypointProviderOf.set(w[0], provider));
     if (fresh.length) {
       this.mergeWaypoints(fresh, true);
     }
@@ -3324,46 +3340,69 @@ export class SKResourceService {
     this.loadWaypointArea();
   }
 
-  /** Load the area around the map centre from each large provider. */
+  /**
+   * Load the area around the map centre from each large provider that needs
+   * it. Each provider keeps its own loaded area, so one that fails is asked
+   * again without asking the others, and not before AREA_RETRY_MS: a source
+   * that is out of reach (offline at sea) is not asked on every move-end.
+   */
   private async loadWaypointArea() {
-    const providers = untracked(() => this.waypointProviderSignal())
-      .filter((p) => p.mode === 'area')
-      .map((p) => p.id);
-    if (!this.waypointView || !providers.length) {
+    const view = this.waypointView;
+    if (!view) {
       return;
     }
-    const area = areaToLoad(
-      this.waypointView,
-      this.waypointArea,
-      this.app.config.resources.waypoints.minZoom
-    );
-    if (!area) {
+    const minZoom = this.app.config.resources.waypoints.minZoom;
+    const now = Date.now();
+    const requests = untracked(() => this.waypointProviderSignal())
+      .filter(
+        (p) =>
+          p.mode === 'area' && (this.waypointAreaRetry.get(p.id) ?? 0) <= now
+      )
+      .map((p) => ({
+        id: p.id,
+        before: this.waypointAreas.get(p.id),
+        area: areaToLoad(view, this.waypointAreas.get(p.id) ?? null, minZoom)
+      }))
+      .filter(
+        (
+          r
+        ): r is {
+          id: string;
+          before: WaypointArea | undefined;
+          area: WaypointArea;
+        } => r.area !== null
+      );
+    if (!requests.length) {
       return;
     }
-    const previous = this.waypointArea;
-    this.waypointArea = area;
-    this.app.debug('** loadWaypointArea():', area);
+    // Counted as loaded while asked, so a move meanwhile does not ask again.
+    requests.forEach((r) => this.waypointAreas.set(r.id, r.area));
     const since = this.waypointSeq;
     const results = await Promise.allSettled(
-      providers.map((id) =>
-        this.listFromServer<FBWaypoint>('waypoints', areaQuery(id, area))
+      requests.map((r) =>
+        this.listFromServer<FBWaypoint>('waypoints', areaQuery(r.id, r.area))
       )
     );
     const loaded: FBWaypoints = [];
-    let failed = false;
-    results.forEach((r, i) => {
-      if (r.status === 'fulfilled') {
-        r.value.forEach((w) => this.waypointProviderOf.set(w[0], providers[i]));
-        loaded.push(...this.freshSince(r.value, since));
-      } else {
-        failed = true;
-        this.app.debug(`** loadWaypointArea(${providers[i]}):`, r.reason);
+    results.forEach((result, i) => {
+      const { id, before, area } = requests[i];
+      if (result.status === 'fulfilled') {
+        this.waypointAreaRetry.delete(id);
+        const fresh = this.freshSince(result.value, since);
+        fresh.forEach((w) => this.waypointProviderOf.set(w[0], id));
+        loaded.push(...fresh);
+        return;
+      }
+      this.app.debug(`** loadWaypointArea(${id}):`, result.reason);
+      this.waypointAreaRetry.set(id, Date.now() + AREA_RETRY_MS);
+      if (this.waypointAreas.get(id) === area) {
+        if (before) {
+          this.waypointAreas.set(id, before);
+        } else {
+          this.waypointAreas.delete(id);
+        }
       }
     });
-    // Not loaded everywhere: the next view change asks again.
-    if (failed && this.waypointArea === area) {
-      this.waypointArea = previous;
-    }
     if (loaded.length) {
       this.mergeWaypoints(loaded, true);
     }
@@ -3377,21 +3416,28 @@ export class SKResourceService {
    */
   public async loadWaypointsById(ids: Iterable<string>, reload = false) {
     const cached = untracked(() => this.waypointFlags());
-    const wanted = [...new Set(ids)].filter(
+    const unique = [...new Set(ids)];
+    if (reload) {
+      // Already loading: its answer may predate the change, so ask again.
+      unique
+        .filter((id) => this.waypointsLoading.has(id))
+        .forEach((id) => this.waypointsReloadAfter.add(id));
+    }
+    const wanted = unique.filter(
       (id) => (reload || !cached.has(id)) && !this.waypointsLoading.has(id)
     );
     if (!wanted.length) {
       return;
     }
     wanted.forEach((id) => this.waypointsLoading.add(id));
-    const since = this.waypointSeq;
-    const loaded: FBWaypoints = [];
     try {
       for (let i = 0; i < wanted.length; i += BY_ID_BATCH) {
         const batch = wanted.slice(i, i + BY_ID_BATCH);
+        const since = this.waypointSeq;
         const results = await Promise.allSettled(
           batch.map((id) => this.fromServer('waypoints', id))
         );
+        const loaded: FBWaypoints = [];
         results.forEach((r, j) => {
           if (r.status === 'fulfilled') {
             loaded.push([batch[j], r.value, false]);
@@ -3399,13 +3445,17 @@ export class SKResourceService {
             this.app.debug(`** loadWaypointsById(${batch[j]}):`, r.reason);
           }
         });
+        const fresh = this.freshSince(loaded, since);
+        if (fresh.length) {
+          this.mergeWaypoints(fresh, true);
+        }
       }
     } finally {
       wanted.forEach((id) => this.waypointsLoading.delete(id));
     }
-    const fresh = this.freshSince(loaded, since);
-    if (fresh.length) {
-      this.mergeWaypoints(fresh, true);
+    const again = wanted.filter((id) => this.waypointsReloadAfter.delete(id));
+    if (again.length) {
+      await this.loadWaypointsById(again, true);
     }
   }
 

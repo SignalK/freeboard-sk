@@ -104,6 +104,9 @@ export class WaypointListComponent extends ResourceListBase {
 
   ngOnInit() {
     this.initItems();
+    if (this.skres.waypointsComplete()) {
+      this.cleanShows();
+    }
   }
 
   ngOnChanges() {
@@ -150,9 +153,7 @@ export class WaypointListComponent extends ResourceListBase {
   }
 
   /**
-   * Load the waypoints again from the server: the Reload button. When every
-   * provider was read in full, explicit shows of waypoints that no longer
-   * exist are dropped.
+   * Load the waypoints again from the server: the Reload button.
    */
   protected async reload() {
     if (this.app.sIsFetching()) {
@@ -165,17 +166,25 @@ export class WaypointListComponent extends ResourceListBase {
       if (!ok) {
         this.app.showAlert(
           'Waypoints',
-          'Unable to load waypoints from the server.'
+          'Some waypoints could not be loaded from the server.'
         );
       } else if (complete) {
-        this.skres.selectionClean(
-          'waypoints',
-          this.skres.waypoints().map((w) => w[0])
-        );
+        this.cleanShows();
       }
     } finally {
       this.app.sIsFetching.set(false);
     }
+  }
+
+  /**
+   * Drop the explicit shows of waypoints that no longer exist. Only once the
+   * cache holds every stored waypoint: a waypoint not loaded is not gone.
+   */
+  private cleanShows() {
+    this.skres.selectionClean(
+      'waypoints',
+      this.skres.waypoints().map((w) => w[0])
+    );
   }
 
   /**
