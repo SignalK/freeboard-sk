@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LARGE_PROVIDER_COUNT,
+  MAX_AREA_RADIUS,
   MIN_AREA_RADIUS,
   alwaysLoadedWaypointIds,
   areaQuery,
@@ -103,6 +104,17 @@ describe('waypoint area loading', () => {
         center: [-80, 25],
         radius: 80000
       });
+    });
+
+    it('asks for at most the maximum radius on a wide view', () => {
+      const wide = view([-80, 25], 10, 150000);
+      expect(areaToLoad(wide, null, 10)?.radius).toBe(MAX_AREA_RADIUS);
+      // Already loaded at the maximum: zooming out further loads nothing.
+      const loaded = {
+        center: [-80, 25] as [number, number],
+        radius: MAX_AREA_RADIUS
+      };
+      expect(areaToLoad(view([-80, 25], 10, 300000), loaded, 10)).toBeNull();
     });
 
     it('does not load on a zoom back up through the gate over a loaded area', () => {

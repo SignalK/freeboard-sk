@@ -19,6 +19,13 @@ export const LARGE_PROVIDER_COUNT = 1000;
  */
 export const MIN_AREA_RADIUS = 10000;
 
+/**
+ * The most distance (m) asked for around the centre. A view zoomed out near
+ * the minimum zoom is wider than this, and covering it would read a dense
+ * provider's whole region in one request; the centre is covered instead.
+ */
+export const MAX_AREA_RADIUS = 100000;
+
 /** How a provider's waypoints are loaded. */
 export type WaypointLoadMode = 'full' | 'area';
 
@@ -96,10 +103,10 @@ export interface WaypointView {
  *
  * - Below `minZoom` nothing is loaded, so a world view never asks a large
  *   provider for everything. What is loaded already stays.
- * - The radius is twice the view's half-diagonal (at least MIN_AREA_RADIUS),
- *   so the loaded area still covers the view until the centre has moved half
- *   the radius. That move, or a zoom out past what the area covers, loads
- *   again around the new centre.
+ * - The radius is twice the view's half-diagonal, within MIN_AREA_RADIUS
+ *   and MAX_AREA_RADIUS, so the loaded area still covers the view until the
+ *   centre has moved half the radius. That move, or a zoom out that needs a
+ *   larger area than the one loaded, loads again around the new centre.
  */
 export function areaToLoad(
   view: WaypointView,
@@ -109,12 +116,14 @@ export function areaToLoad(
   if (view.zoom < minZoom) {
     return null;
   }
-  const needed = 2 * view.halfDiagonal;
   const area = {
     center: view.center,
-    radius: Math.max(MIN_AREA_RADIUS, needed)
+    radius: Math.min(
+      MAX_AREA_RADIUS,
+      Math.max(MIN_AREA_RADIUS, 2 * view.halfDiagonal)
+    )
   };
-  if (!loaded || needed > loaded.radius) {
+  if (!loaded || area.radius > loaded.radius) {
     return area;
   }
   const moved = GeoUtils.distanceTo(loaded.center, view.center);

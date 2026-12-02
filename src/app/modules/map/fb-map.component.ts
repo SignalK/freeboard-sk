@@ -4123,7 +4123,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
       const center = this.app.config.map.center as Position;
       this.skres.setWaypointView({
         center: GeoUtils.normaliseCoords(center),
-        zoom: this.mapZoomLevel(),
+        zoom: this.app.config.map.zoomLevel,
         halfDiagonal: GeoUtils.distanceTo(center, [extent[2], extent[3]])
       });
     }
