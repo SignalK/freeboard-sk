@@ -167,7 +167,7 @@ export class GPXExportDialog implements OnInit {
     this.facade.clear();
   }
 
-  private loadResources() {
+  private async loadResources() {
     if (this.data.tracksOnly) {
       this.data.waypoints = [];
       this.parseResourceData();
@@ -176,6 +176,8 @@ export class GPXExportDialog implements OnInit {
     this.data.routes.sort((a: FBRoute, b: FBRoute) =>
       a[1].name.localeCompare(b[1].name)
     );
+    // A refresh under way (at startup) may not have loaded them all yet.
+    await this.skres.waypointsSettled();
     this.data.waypoints = [...this.skres.waypoints()].sort(
       (a: FBWaypoint, b: FBWaypoint) => a[1].name.localeCompare(b[1].name)
     );

@@ -47,6 +47,8 @@ export interface WaypointProviderInfo {
   mode: WaypointLoadMode;
   /** How many waypoints it holds, when loaded in full. */
   count?: number;
+  /** Its last load failed. */
+  failed?: boolean;
 }
 
 /** The outcome of a waypoint refresh. */
@@ -144,11 +146,17 @@ export function areaToLoad(
   return moved >= loaded.radius / 2 ? area : null;
 }
 
-/** Whether a delta value is a whole waypoint, rather than part of one. */
+/**
+ * Whether a delta value is a whole waypoint, rather than part of one (a
+ * position alone, say): a Point geometry with its coordinates.
+ */
 export function isWaypointValue(value: unknown): value is WaypointResource {
-  const feature = (value as { feature?: { geometry?: unknown } } | null)
-    ?.feature;
-  return typeof value === 'object' && !!feature?.geometry;
+  const geometry = (
+    value as {
+      feature?: { geometry?: { type?: unknown; coordinates?: unknown } };
+    } | null
+  )?.feature?.geometry;
+  return geometry?.type === 'Point' && Array.isArray(geometry.coordinates);
 }
 
 /** The waypoint id an href such as `/resources/waypoints/<id>` points at. */

@@ -8,7 +8,7 @@ import { SKResourceService } from './resources.service';
 import { AppFacade } from '../../app.facade';
 import { FBMapInteractService } from '../map/fbmap-interact.service';
 import { SKWorkerService } from '../skstream/skstream.service';
-import type { FBRoute, FBWaypoint } from '../../types/resources/freeboard';
+import type { FBWaypoint } from '../../types/resources/freeboard';
 import type { PathValue } from '../../types';
 import type { DisplayChoices } from './waypoint-display';
 import {
@@ -99,7 +99,12 @@ describe('SKResourceService waypoint loading by area', () => {
   let clock: number;
   let queries: string[];
   let byId: string[];
-  let routes: FBRoute[];
+  /** Routes as the server stores them: [id, resource, shown]. */
+  let routes: Array<[string, unknown, boolean]>;
+  /** Providers whose probe waits for its gate. */
+  let probeGates: Map<string, Promise<void>>;
+  /** When set, a list of every waypoint (no provider) waits for it. */
+  let fullGate: Promise<void> | null;
 
   beforeEach(() => {
     appData = { activeWaypoint: null, activeRoute: null };
@@ -115,6 +120,8 @@ describe('SKResourceService waypoint loading by area', () => {
     areaFails = new Set();
     areaGate = null;
     probeGate = null;
+    probeGates = new Map();
+    fullGate = null;
     byIdGate = null;
     clock = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => clock);
@@ -162,11 +169,20 @@ describe('SKResourceService waypoint loading by area', () => {
       query?: string
     ) => {
       if (collection === 'routes') {
-        return routes;
+        // Through the same transform as a server answer.
+        return routes.map(([id, raw, shown]) => [
+          id,
+          s.transform('routes', structuredClone(raw) as never, id),
+          shown
+        ]);
       }
       queries.push(query ?? '');
-      if (probeGate && (query ?? '').includes('limit=')) {
-        await probeGate;
+      const params = new URLSearchParams(query ?? '');
+      if ((query ?? '').includes('limit=')) {
+        await (probeGates.get(params.get('provider') ?? '') ?? probeGate);
+      }
+      if (fullGate && !params.get('provider')) {
+        await fullGate;
       }
       if ((query ?? '').includes('position=')) {
         const provider = new URLSearchParams(query).get('provider') ?? '';
@@ -215,11 +231,34 @@ describe('SKResourceService waypoint loading by area', () => {
         (w) => Math.abs(w[1] - lon) <= half && Math.abs(w[2] - lat) <= half
       );
     } else if (provider === 'posonly') {
-      throw new Error('Error retrieving resources!');
+      // What the server answers when a provider refuses the list.
+      throw { status: 404, message: 'Error retrieving resources!' };
     }
     const limit = q.get('limit');
     return list.slice(0, limit ? Number(limit) : undefined).map(toEntry);
   }
+
+  /** A displayed route whose points link to the waypoints `ids`. */
+  const routeLinking = (...ids: string[]): [string, unknown, boolean] => [
+    'r1',
+    {
+      name: 'r1',
+      distance: 0,
+      feature: {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: ids.map((_id, i) => [-80 + i, 25])
+        },
+        properties: {
+          coordinatesMeta: ids.map((id) => ({
+            href: `/resources/waypoints/${id}`
+          }))
+        }
+      }
+    },
+    true
+  ];
 
   const cached = () => s.waypoints().map((w) => w[0]);
   const has = (id: string) => cached().includes(id);
@@ -312,11 +351,47 @@ describe('SKResourceService waypoint loading by area', () => {
 
     it('reads every waypoint in one request from a server that cannot list its providers', async () => {
       providersAnswer = 'missing';
+      // Such a server has no area-only providers to leave out of the list.
+      delete stores['posonly'];
       const result = await s.refreshWaypoints();
 
       expect(queries).toEqual(['']);
       expect(s.waypointsLoadedByArea()).toBe(false);
       expect(result).toEqual({ ok: true, complete: true });
+      expect(cached().sort()).toEqual([...OWN, ...BIG].map((w) => w[0]).sort());
+    });
+
+    it('reports a probe that fails, rather than taking the provider for area-only', async () => {
+      probeGates.set('own', Promise.reject({ status: 503 }));
+      probeGates.get('own')?.catch(() => undefined);
+      const result = await s.refreshWaypoints();
+
+      expect(result.ok).toBe(false);
+      expect(s.waypointProviders()).toContainEqual({
+        id: 'own',
+        detected: undefined,
+        mode: 'full',
+        failed: true
+      });
+    });
+
+    it('lets a later refresh decide when an earlier one answers last', async () => {
+      let open!: () => void;
+      probeGates.set('big', new Promise((r) => (open = r)));
+      const first = s.refreshWaypoints();
+      await flush();
+
+      config.resources.waypoints.providers['big'] = 'full';
+      await s.refreshWaypoints();
+      open();
+      await first;
+
+      expect(s.waypointProviders()).toContainEqual({
+        id: 'big',
+        detected: undefined,
+        mode: 'full',
+        count: BIG.length
+      });
     });
 
     it('keeps what is loaded when the provider list fails, rather than read every provider', async () => {
@@ -499,24 +574,7 @@ describe('SKResourceService waypoint loading by area', () => {
 
     it('loads the waypoints a displayed route links to by href', async () => {
       await s.refreshWaypoints();
-      routes = [
-        [
-          'r1',
-          {
-            name: 'r1',
-            feature: {
-              geometry: { coordinates: [] },
-              properties: {
-                coordinatesMeta: [
-                  { href: '/resources/waypoints/posB' },
-                  { href: '/resources/waypoints/own1' }
-                ]
-              }
-            }
-          },
-          true
-        ] as unknown as FBRoute
-      ];
+      routes = [routeLinking('posB', 'own1')];
 
       await s.refreshRoutes();
       await flush();
@@ -580,6 +638,96 @@ describe('SKResourceService waypoint loading by area', () => {
       expect(posB?.[1].feature.geometry.coordinates).toEqual([-77, 26]);
     });
 
+    it('keeps a waypoint a delta recreated while its provider was read without it', async () => {
+      await s.refreshWaypoints();
+      stores['own'] = [OWN[0]];
+      let open!: () => void;
+      probeGates.set('own', new Promise((r) => (open = r)));
+      const refresh = s.refreshWaypoints();
+      await flush();
+
+      delta('own2', toEntry(['own2', -70, 40])[1]);
+      open();
+      await refresh;
+
+      expect(has('own2')).toBe(true);
+    });
+
+    it('drops a waypoint no provider lists once every provider was read in full', async () => {
+      delete stores['big'];
+      delete stores['posonly'];
+      // Known only from a delta, its delete missed.
+      delta('ghost', toEntry(['ghost', -80, 25])[1]);
+      expect(has('ghost')).toBe(true);
+
+      await s.refreshWaypoints();
+
+      expect(has('ghost')).toBe(false);
+    });
+
+    it('keeps a delta that lands while a server without providers is read in full', async () => {
+      providersAnswer = 'missing';
+      await s.refreshWaypoints();
+      let open!: () => void;
+      fullGate = new Promise((r) => (open = r));
+      const refresh = s.refreshWaypoints();
+      await flush();
+
+      delta('own1', null);
+      delta('new1', toEntry(['new1', -80, 25])[1]);
+      open();
+      await refresh;
+
+      expect(has('own1')).toBe(false);
+      expect(has('new1')).toBe(true);
+    });
+
+    it('drops an area answer from a provider that is gone by the time it arrives', async () => {
+      await s.refreshWaypoints();
+      let open!: () => void;
+      areaGate = new Promise((r) => (open = r));
+      s.setWaypointView(VIEW_A);
+      await flush();
+
+      delete stores['posonly'];
+      const refresh = s.refreshWaypoints();
+      await flush();
+      open();
+      await refresh;
+      await flush();
+
+      expect(has('posA')).toBe(false);
+      expect(has('bigA0')).toBe(true);
+    });
+
+    it('waits for a load by id already under way', async () => {
+      await s.refreshWaypoints();
+      let open!: () => void;
+      byIdGate = new Promise((r) => (open = r));
+      void s.loadWaypointsById(['posB']);
+      await flush();
+
+      let done = false;
+      const second = s.loadWaypointsById(['posB']).then(() => (done = true));
+      await flush();
+      expect(done).toBe(false);
+
+      open();
+      await second;
+      expect(byId).toEqual(['posB']);
+      expect(has('posB')).toBe(true);
+    });
+
+    it('reports an area read that failed during a refresh', async () => {
+      s.setWaypointView(VIEW_A);
+      areaFails.add('posonly');
+
+      expect(await s.refreshWaypoints()).toEqual({
+        ok: false,
+        complete: false
+      });
+    });
+
     it('loads by id a few at a time', async () => {
       await s.refreshWaypoints();
       let open!: () => void;
@@ -596,21 +744,7 @@ describe('SKResourceService waypoint loading by area', () => {
     });
 
     it('waits for a refresh under way before loading route waypoints by id', async () => {
-      routes = [
-        [
-          'r1',
-          {
-            name: 'r1',
-            feature: {
-              geometry: { coordinates: [] },
-              properties: {
-                coordinatesMeta: [{ href: '/resources/waypoints/own1' }]
-              }
-            }
-          },
-          true
-        ] as unknown as FBRoute
-      ];
+      routes = [routeLinking('own1', 'posB')];
       let open!: () => void;
       probeGate = new Promise((r) => (open = r));
       const refresh = s.refreshWaypoints();
@@ -622,9 +756,9 @@ describe('SKResourceService waypoint loading by area', () => {
       await refresh;
       await flush();
 
-      // The refresh loaded it: nothing is asked by id.
-      expect(byId).toEqual([]);
-      expect(has('own1')).toBe(true);
+      // own1 came with the refresh; only posB, which it can't load, is asked.
+      expect(byId).toEqual(['posB']);
+      expect(has('own1') && has('posB')).toBe(true);
     });
   });
 

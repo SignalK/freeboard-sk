@@ -309,16 +309,17 @@ export class ResourceGroupDialog implements OnInit {
       }
     });
     this.mask.waypoints = this.data.group.waypoints ? true : false;
-    // A group's waypoints may lie outside the area loaded so far.
+    // A group's waypoints may lie outside the area loaded so far. One that
+    // can't be loaded keeps its place, named by id, so a save keeps it.
     const wptIds = this.data.group.waypoints;
     if (wptIds) {
       this.skres.loadWaypointsById(wptIds).then(() => {
-        const listed = new Set(wptIds);
-        this.skres.waypoints().forEach((wpt) => {
-          if (listed.has(wpt[0])) {
-            this.gItem.waypoints.push({ id: wpt[0], name: wpt[1].name });
-          }
-        });
+        const names = new Map(
+          this.skres.waypoints().map((w) => [w[0], w[1].name])
+        );
+        wptIds.forEach((id) =>
+          this.gItem.waypoints.push({ id, name: names.get(id) ?? id })
+        );
         this.sortIt(this.gItem.waypoints);
       });
     }
@@ -505,13 +506,16 @@ export class ResourceGroupDialog implements OnInit {
    * Background load resource lists
    */
   bgLoadResources() {
-    ['routes', 'waypoints', 'regions', 'charts'].forEach((g) => {
+    // The waypoints loaded so far: a large source is never listed in full.
+    this.wpts = this.skres
+      .waypoints()
+      .map((w) => ({ id: w[0], name: w[1].name }));
+    ['routes', 'regions', 'charts'].forEach((g) => {
       this.skres.listFromServer(g as SKResourceType).then((entries) => {
         const l = entries.map((i) => {
           return { id: i[0], name: i[1].name };
         });
         if (g === 'routes') this.rtes = l;
-        else if (g === 'waypoints') this.wpts = l;
         else if (g === 'regions') this.regions = l;
         else if (g === 'charts') this.charts = l;
       });

@@ -8,6 +8,7 @@ import {
   areaQuery,
   areaToLoad,
   classifyProbe,
+  isWaypointValue,
   loadModeOf,
   probeQuery,
   waypointIdOf
@@ -129,6 +130,25 @@ describe('waypoint area loading', () => {
       expect(areaToLoad(view([-81, 25], 12), loaded, 10)?.center).toEqual([
         -81, 25
       ]);
+    });
+  });
+
+  describe('delta values', () => {
+    it('takes a value with a point geometry for a whole waypoint', () => {
+      expect(
+        isWaypointValue({
+          name: 'w',
+          feature: { geometry: { type: 'Point', coordinates: [1, 2] } }
+        })
+      ).toBe(true);
+    });
+
+    it('does not take part of a waypoint for a whole one', () => {
+      expect(
+        isWaypointValue({ feature: { geometry: { coordinates: [1, 2] } } })
+      ).toBe(false);
+      expect(isWaypointValue({ name: 'renamed' })).toBe(false);
+      expect(isWaypointValue(null)).toBe(false);
     });
   });
 

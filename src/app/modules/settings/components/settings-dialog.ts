@@ -158,6 +158,9 @@ export class SettingsDialog implements OnInit {
 
   /** How a waypoint provider is loaded now. */
   protected waypointProviderStatus(p: WaypointProviderInfo): string {
+    if (p.failed) {
+      return 'Could not be loaded';
+    }
     if (p.mode === 'area') {
       return 'Loaded by area as the map moves';
     }

@@ -61,7 +61,7 @@ interface RouteWaypointItem {
             <button
               mat-icon-button
               matTooltip="Refresh Waypoint list"
-              (click)="getWaypoints()"
+              (click)="reload()"
             >
               <mat-icon>refresh</mat-icon>
             </button>
@@ -215,6 +215,12 @@ export class BuildRouteComponent {
       })
       .sort((a, b) => a.name.localeCompare(b.name));
     this.wpts.set(wmap);
+  }
+
+  /** Load the waypoints again from the server, then list them. */
+  protected async reload() {
+    await this.skres.refreshWaypoints();
+    this.getWaypoints();
   }
 
   deleteFromRoute(index: number) {

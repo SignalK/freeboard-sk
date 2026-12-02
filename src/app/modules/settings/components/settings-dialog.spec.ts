@@ -204,12 +204,14 @@ describe('settings dialog — note details option placement', () => {
     it('shows each provider and how it is loaded', async () => {
       waypointProviders.set([
         { id: 'resources-provider', detected: 'full', mode: 'full', count: 6 },
-        { id: 'big-source', detected: 'area', mode: 'area' }
+        { id: 'big-source', detected: 'area', mode: 'area' },
+        { id: 'down', mode: 'full', failed: true }
       ]);
       await selectTab('Resources');
 
       const rows = providerRows().map((r) => r.textContent ?? '');
-      expect(rows).toHaveLength(2);
+      expect(rows).toHaveLength(3);
+      expect(rows[2]).toContain('Could not be loaded');
       expect(rows[0]).toContain('resources-provider');
       expect(rows[0]).toContain('Loaded in full: 6 waypoints');
       expect(rows[1]).toContain('big-source');
