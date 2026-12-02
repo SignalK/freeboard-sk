@@ -359,19 +359,21 @@ interface DialogData {
                 }
               </mat-form-field>
             </div>
-            <div>
-              <mat-form-field floatLabel="always" style="width:100%;">
-                <mat-label>Description</mat-label>
-                <textarea
-                  matInput
-                  rows="3"
-                  #inpcmt="ngModel"
-                  [readonly]="wptReadOnly"
-                  [(ngModel)]="wptDescription"
-                >
-                </textarea>
-              </mat-form-field>
-            </div>
+            @if (showDescription()) {
+              <div>
+                <mat-form-field floatLabel="always" style="width:100%;">
+                  <mat-label>Description</mat-label>
+                  <textarea
+                    matInput
+                    rows="3"
+                    #inpcmt="ngModel"
+                    [readonly]="wptReadOnly"
+                    [(ngModel)]="wptDescription"
+                  >
+                  </textarea>
+                </mat-form-field>
+              </div>
+            }
 
             <div class="_ap-wpt-template-row">
               <mat-form-field
@@ -691,6 +693,16 @@ export class WaypointDialog {
       BUILTIN_WAYPOINT_TEMPLATES[0]
   );
   protected fields = computed(() => templateFields(this.template()));
+  /**
+   * The template decides whether data entry asks for a description
+   * (`includeDescription`, #3407 §1.5), but a description the waypoint
+   * already has is never hidden. Hidden or not, it is saved back unchanged.
+   */
+  protected showDescription = computed(
+    () =>
+      this.template().includeDescription === true ||
+      !!this.data.waypoint.description?.trim()
+  );
   protected details: TemplateDetails;
 
   // ---- Icon ----

@@ -40,6 +40,9 @@ export interface ResourceTemplate {
     [keyword: string]: unknown;
   };
   summary?: string[];
+  /** Whether data entry offers the resource's root `description`
+   *  (#3407 §1.5). Only `true` offers it. */
+  includeDescription?: boolean;
   icon?: string;
   icons?: string[];
   $source?: string;
@@ -59,6 +62,9 @@ const builtin = (
   id,
   name,
   schema: { type: 'object', properties: {} },
+  // The built-ins stand for Freeboard's waypoints as they always were, and
+  // those always had a description.
+  includeDescription: true,
   icon: id,
   ...(icons ? { icons } : {}),
   builtin: true

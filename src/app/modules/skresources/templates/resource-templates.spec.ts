@@ -35,6 +35,8 @@ describe('template registry', () => {
       ['waypoint', 'Waypoint (legacy)']
     ]);
     expect(merged.every((t) => t.builtin)).toBe(true);
+    // Freeboard's waypoints always had a description.
+    expect(merged.every((t) => t.includeDescription === true)).toBe(true);
   });
 
   it('lists provider templates after the built-ins, by name', () => {

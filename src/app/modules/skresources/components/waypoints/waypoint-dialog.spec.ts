@@ -31,6 +31,7 @@ type Closed = {
   save: boolean;
   waypoint: {
     name: string;
+    description: string;
     type: string;
     feature: {
       geometry: { coordinates: number[] };
@@ -55,6 +56,7 @@ function templatesStub(provided: ResourceTemplate[] = []) {
 interface OpenOptions {
   templates?: ReturnType<typeof templatesStub>;
   properties?: Record<string, unknown>;
+  description?: string;
 }
 
 async function open(
@@ -95,7 +97,7 @@ async function open(
           addMode: true,
           waypoint: {
             name: 'a waypoint',
-            description: '',
+            description: options.description ?? '',
             type,
             feature: {
               geometry: { type: 'Point', coordinates },
@@ -830,6 +832,69 @@ describe('waypoint dialog templates', () => {
     expect((await icons(fixture)).length).toBeGreaterThan(20);
     expect(selectedIcon(fixture)).toBe('anchorage');
     expect(el(fixture).textContent).toContain('Show all symbols');
+  });
+
+  describe('description', () => {
+    const descriptionField = (f: ComponentFixture<WaypointDialog>) =>
+      Array.from(el(f).querySelectorAll('mat-form-field'))
+        .find(
+          (m) =>
+            m.querySelector('mat-label')?.textContent?.trim() === 'Description'
+        )
+        ?.querySelector('textarea') as HTMLTextAreaElement | undefined;
+
+    const withDescription = { ...marina, includeDescription: true };
+
+    it('is offered for the legacy templates, as before', async () => {
+      const { fixture } = await open([10, 20]);
+      expect(descriptionField(fixture)).toBeTruthy();
+    });
+
+    it('is offered for a plain waypoint of an unknown type', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'myapp:dive', {
+        templates: templatesStub([marina])
+      });
+      expect(descriptionField(fixture)).toBeTruthy();
+    });
+
+    it("is not offered when the template doesn't include it", async () => {
+      const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([marina]),
+        properties: { fuel: 'diesel' }
+      });
+      expect(descriptionField(fixture)).toBeUndefined();
+    });
+
+    it('is offered when the template includes it', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([withDescription]),
+        properties: { fuel: 'diesel' }
+      });
+      expect(descriptionField(fixture)).toBeTruthy();
+    });
+
+    it('follows the template the user picks', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+        templates: templatesStub([marina])
+      });
+      expect(descriptionField(fixture)).toBeTruthy();
+      await pickTemplate(fixture, 'Marina');
+      expect(descriptionField(fixture)).toBeUndefined();
+    });
+
+    it('stays shown, and is kept, when the waypoint already has one', async () => {
+      const { fixture, close } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([marina]),
+        properties: { fuel: 'diesel' },
+        description: 'Fuel dock on the east side'
+      });
+      expect(descriptionField(fixture)?.value).toBe(
+        'Fuel dock on the east side'
+      );
+      expect(saved(fixture, close).description).toBe(
+        'Fuel dock on the east side'
+      );
+    });
   });
 
   it('keeps a read-only waypoint read-only', async () => {
