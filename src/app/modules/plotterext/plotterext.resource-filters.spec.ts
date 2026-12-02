@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { effect, signal, type Provider } from '@angular/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 import { SignalKClient } from 'signalk-client-angular';
@@ -72,12 +72,7 @@ describe('PlotterExtensionService resource display filters', () => {
   let appData: { activeWaypoint: string | null };
   let courseData: ReturnType<typeof signal<object>>;
 
-  beforeEach(() => {
-    waypoints = signal<FBWaypoints>(WAYPOINTS);
-    notes = signal<FBNotes>([note('n1', 'anchorage'), note('n2', 'fuel')]);
-    appData = { activeWaypoint: null };
-    courseData = signal<object>({});
-
+  const configure = (course: Provider) => {
     TestBed.configureTestingModule({
       providers: [
         PlotterExtensionService,
@@ -112,7 +107,7 @@ describe('PlotterExtensionService resource display filters', () => {
             charts: signal([]).asReadonly()
           }
         },
-        { provide: CourseService, useValue: { courseData } },
+        course,
         { provide: MapService, useValue: {} },
         {
           provide: SKStreamFacade,
@@ -124,6 +119,14 @@ describe('PlotterExtensionService resource display filters', () => {
       ]
     });
     service = TestBed.inject(PlotterExtensionService);
+  };
+
+  beforeEach(() => {
+    waypoints = signal<FBWaypoints>(WAYPOINTS);
+    notes = signal<FBNotes>([note('n1', 'anchorage'), note('n2', 'fuel')]);
+    appData = { activeWaypoint: null };
+    courseData = signal<object>({});
+    configure({ provide: CourseService, useValue: { courseData } });
   });
 
   const methodsFor = (extension: string) =>
@@ -239,6 +242,42 @@ describe('PlotterExtensionService resource display filters', () => {
     expect(service.filterChips()).toEqual([
       { type: 'waypoints', extension: 'ext-a', label: 'Diesel marinas' }
     ]);
+  });
+
+  it('names the resource type in the chip of an unlabelled filter', async () => {
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { mode: 'exclude', ids: ['wpt-a'] }
+    });
+    await call('ext-a', 'resources.setFilter', {
+      type: 'notes',
+      filter: { mode: 'exclude', ids: ['n1'] }
+    });
+    expect(service.filterChips().map((c) => c.label)).toEqual([
+      'ext-a waypoints filter',
+      'ext-a notes filter'
+    ]);
+  });
+
+  it('can create CourseService on first use, inside the computed', async () => {
+    // As in the app, CourseService's constructor creates an effect, which
+    // Angular refuses inside a reactive context. The lazy lookup runs while
+    // visibleWaypoints is computing, so this pins down that constructing the
+    // service there (outside the reactive context, in the injector) works.
+    class EffectfulCourseService {
+      courseData = courseData.asReadonly();
+      constructor() {
+        effect(() => undefined);
+      }
+    }
+    TestBed.resetTestingModule();
+    configure({ provide: CourseService, useClass: EffectfulCourseService });
+    appData.activeWaypoint = 'wpt-d';
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: MARINAS_WITH_DIESEL
+    });
+    expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-d']);
   });
 
   it.each(['routes', 'regions', 'charts', 'tracks'])(

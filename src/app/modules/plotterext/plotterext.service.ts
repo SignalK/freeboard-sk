@@ -1439,7 +1439,7 @@ export class PlotterExtensionService {
           extension,
           label:
             spec.label ??
-            `${this.manifests()[extension]?.name ?? extension} filter`
+            `${this.manifests()[extension]?.name ?? extension} ${type} filter`
         });
       }
     }
@@ -1482,7 +1482,9 @@ export class PlotterExtensionService {
   // Looked up on first use (once a waypoint filter is active) rather than
   // injected: CourseService's constructor runs an effect over the resource
   // service, which the specs that build this service with a stubbed
-  // SKResourceService cannot satisfy.
+  // SKResourceService cannot satisfy. The first use can be inside a
+  // computed; Angular's injector builds services outside the reactive
+  // context, so CourseService's constructor effect is still allowed.
   private get course(): CourseService {
     return this.injector.get(CourseService);
   }
