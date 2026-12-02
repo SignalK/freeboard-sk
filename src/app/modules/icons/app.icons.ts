@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { AlertData } from '../alarms';
 import {
   SKNote,
@@ -25,14 +26,26 @@ interface SymbolRegistryHook {
   getExternalWaypointIcons(showAll: boolean): AppIconDef[];
   hasExternalVersion(id: string): boolean;
   getGpxMapping(ref: string): { gpxType?: string; gpxSym?: string } | null;
+  getExternalRefs(): string[];
+  /** Bumped each time the registry reloads its symbols. */
+  revision?: () => number;
 }
 
 let _symbolRegistry: SymbolRegistryHook | null = null;
+const _registryChanged = signal<SymbolRegistryHook | null>(null);
+
+/**
+ * @description Read inside a computed() whose result depends on the
+ * provider symbols, so it is worked out again when they load or reload.
+ */
+export const symbolRegistryRevision = (): number =>
+  _registryChanged()?.revision?.() ?? 0;
 
 export const setSymbolRegistry = (
   registry: SymbolRegistryHook | null
 ): void => {
   _symbolRegistry = registry;
+  _registryChanged.set(registry);
 };
 
 /**
@@ -48,6 +61,13 @@ export const getSymbolGpxMapping = (
   }
   return _symbolRegistry.getGpxMapping(ref);
 };
+
+/**
+ * @description Every provider symbol reference Freeboard can draw, in any
+ * namespace. Empty before the symbols load or with no symbol provider.
+ */
+export const getExternalSymbolRefs = (): string[] =>
+  _symbolRegistry?.getExternalRefs() ?? [];
 
 /** The waypoint categories Freeboard offers, as written to a waypoint's `type`. */
 export const WAYPOINT_CATEGORIES = [

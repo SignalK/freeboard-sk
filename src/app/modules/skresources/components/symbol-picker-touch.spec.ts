@@ -21,8 +21,8 @@ import { WaypointDialog } from './waypoints/waypoint-dialog';
  * (`_disableNativeGesturesIfNecessary`). `touch-action` is read from wherever a
  * touch *starts*, so a trigger filling every row of a scrolling list leaves the
  * finger nowhere to land that pans it. Both pickers are built that way — every
- * option of the note dialog's dropdown and every tile of the waypoint dialog's
- * grid carries a tooltip — so each turns the tooltip's touch gestures off. The
+ * option of the note and waypoint dialogs' symbol dropdowns carries a
+ * tooltip — so each turns the tooltip's touch gestures off. The
  * desktop path takes the `mouseenter` branch and never writes the style, so
  * only a tablet or a chartplotter depends on this — for many Freeboard users,
  * their only input device.
@@ -107,8 +107,9 @@ describe('note dialog symbol dropdown', () => {
   });
 });
 
-describe('waypoint dialog symbol grid', () => {
+describe('waypoint dialog symbol dropdown', () => {
   let fixture: ComponentFixture<WaypointDialog>;
+  let overlay: OverlayContainer;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
@@ -135,16 +136,25 @@ describe('waypoint dialog symbol grid', () => {
     });
 
     fixture = TestBed.createComponent(WaypointDialog);
+    overlay = TestBed.inject(OverlayContainer);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // The options only exist once the panel is open.
+    fixture.debugElement
+      .query(By.css('mat-select[aria-label="Icon"]'))
+      .componentInstance.open();
     fixture.detectChanges();
     await fixture.whenStable();
   });
 
-  it('leaves the symbol tiles able to scroll the grid under a finger', () => {
-    const tiles = Array.from(
-      fixture.nativeElement.querySelectorAll('.unselected-icon mat-icon')
+  it('leaves the option rows able to scroll the panel under a finger', () => {
+    const options = Array.from(
+      overlay.getContainerElement().querySelectorAll('mat-option')
     ) as HTMLElement[];
 
-    expect(tiles.length).toBeGreaterThan(1);
-    expect(tiles.filter(blocksTouchScroll)).toEqual([]);
+    // Guard the guard: an empty list would pass the assertion vacuously.
+    expect(options.length).toBeGreaterThan(1);
+    expect(options.filter(blocksTouchScroll)).toEqual([]);
   });
 });

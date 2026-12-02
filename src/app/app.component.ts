@@ -153,6 +153,7 @@ import {
   WaypointPanel
 } from './modules/skresources';
 import { SymbolService, setSymbolRegistry } from './modules/icons';
+import { ResourceTemplatesService } from './modules/skresources/templates/resource-templates.service';
 import { unlinkedTargets } from './modules/skstream/sensor-targets';
 import {
   trackApiNoticeMessage,
@@ -347,6 +348,7 @@ export class AppComponent {
   protected autopilot = inject(AutopilotService);
   protected radarApi = inject(RadarAPIService);
   private symbols = inject(SymbolService);
+  private resourceTemplates = inject(ResourceTemplatesService);
   protected routeBuffers = inject(RouteBufferRegistry);
   protected plotterExt = inject(PlotterExtensionService);
   protected layouts = inject(LayoutService);
@@ -2565,6 +2567,7 @@ export class AppComponent {
 
   /** Load external symbols then fetch all resource types. */
   private async loadSymbolsThenFetchResources(): Promise<void> {
+    this.resourceTemplates.refresh();
     await this.symbols.load();
     // Register SymbolService with the module-level hook so pure functions
     // in app.icons.ts can resolve external symbols without DI injection.

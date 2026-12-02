@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { MatSelect } from '@angular/material/select';
@@ -6,11 +7,20 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { describe, expect, it, vi, type Mock } from 'vitest';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { AppFacade } from 'src/app/app.facade';
 import { WaypointDialog } from './waypoint-dialog';
 import { fromUtm } from 'src/app/lib/coord-entry';
+import { ResourceTemplatesService } from '../../templates/resource-templates.service';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  ResourceTemplate,
+  findTemplate,
+  mergeTemplates
+} from '../../templates/resource-templates';
+import { FALLBACK_BASE_UNITS } from '../../templates/template-units';
+import { setSymbolRegistry } from 'src/app/modules/icons';
 
 /**
  * The waypoint dialog takes a position in DD, DDM, DMS or UTM, and always
@@ -21,17 +31,42 @@ type Closed = {
   save: boolean;
   waypoint: {
     name: string;
+    description: string;
     type: string;
-    feature: { geometry: { coordinates: number[] } };
+    feature: {
+      geometry: { coordinates: number[] };
+      properties: Record<string, unknown>;
+    };
   };
 };
+
+/** The registry as a provider-less server, or one publishing `provided`. */
+function templatesStub(provided: ResourceTemplate[] = []) {
+  const waypointTemplates = signal(
+    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, provided)
+  );
+  return {
+    waypointTemplates,
+    baseUnits: signal(FALLBACK_BASE_UNITS),
+    refresh: vi.fn(async () => undefined),
+    waypointTemplate: (type?: string) => findTemplate(waypointTemplates(), type)
+  };
+}
+
+interface OpenOptions {
+  templates?: ReturnType<typeof templatesStub>;
+  properties?: Record<string, unknown>;
+  description?: string;
+}
 
 async function open(
   coordinates: [number, number],
   positionFormat = 'XY',
-  type = 'waypoint'
+  type = 'waypoint',
+  options: OpenOptions = {}
 ) {
   const close = vi.fn<(r: Closed) => void>();
+  const templates = options.templates ?? templatesStub();
   TestBed.configureTestingModule({
     imports: [WaypointDialog],
     providers: [
@@ -40,8 +75,20 @@ async function open(
       provideHttpClientTesting(),
       {
         provide: AppFacade,
-        useValue: { config: { units: { positionFormat } } }
+        useValue: {
+          config: {
+            units: {
+              positionFormat,
+              speed: 'kn',
+              temperature: 'C',
+              distance: 'naut-mile',
+              depth: 'foot',
+              length: 'm'
+            }
+          }
+        }
       },
+      { provide: ResourceTemplatesService, useValue: templates },
       { provide: MatDialogRef, useValue: { close } },
       {
         provide: MAT_DIALOG_DATA,
@@ -50,11 +97,11 @@ async function open(
           addMode: true,
           waypoint: {
             name: 'a waypoint',
-            description: '',
+            description: options.description ?? '',
             type,
             feature: {
               geometry: { type: 'Point', coordinates },
-              properties: {}
+              properties: options.properties ?? {}
             }
           }
         }
@@ -64,7 +111,7 @@ async function open(
   const fixture = TestBed.createComponent(WaypointDialog);
   fixture.detectChanges();
   await fixture.whenStable();
-  return { fixture, close };
+  return { fixture, close, templates };
 }
 
 const el = (f: ComponentFixture<WaypointDialog>) =>
@@ -169,6 +216,55 @@ const saveButton = (f: ComponentFixture<WaypointDialog>) =>
   Array.from(el(f).querySelectorAll('button')).find(
     (b) => b.textContent?.trim() === 'SAVE'
   ) as HTMLButtonElement;
+
+const templateSelect = (f: ComponentFixture<WaypointDialog>) =>
+  f.debugElement.query(By.css('mat-select[aria-label="Template"]'));
+
+/** The template the dropdown shows. A list shows its value once its
+ *  options exist, one change detection after the first. */
+const selectedTemplate = (f: ComponentFixture<WaypointDialog>) => {
+  f.detectChanges();
+  return (templateSelect(f).nativeElement as HTMLElement)
+    .querySelector('.mat-mdc-select-value-text')
+    ?.textContent?.trim();
+};
+
+const overlayOptions = () =>
+  Array.from(
+    TestBed.inject(OverlayContainer)
+      .getContainerElement()
+      .querySelectorAll('mat-option')
+  ) as HTMLElement[];
+
+/** The templates the dropdown offers, in order. */
+async function templateNames(f: ComponentFixture<WaypointDialog>) {
+  const select = templateSelect(f).componentInstance as MatSelect;
+  select.open();
+  f.detectChanges();
+  await f.whenStable();
+  const names = overlayOptions().map((o) => o.textContent?.trim());
+  select.close();
+  f.detectChanges();
+  await f.whenStable();
+  return names;
+}
+
+async function pickTemplate(f: ComponentFixture<WaypointDialog>, name: string) {
+  (templateSelect(f).componentInstance as MatSelect).open();
+  f.detectChanges();
+  await f.whenStable();
+  overlayOptions()
+    .find((o) => o.textContent?.trim() === name)
+    ?.click();
+  f.detectChanges();
+  await f.whenStable();
+}
+
+/** The waypoint name field (the position group comes first in the form). */
+const nameInput = (f: ComponentFixture<WaypointDialog>) =>
+  Array.from(el(f).querySelectorAll('mat-form-field'))
+    .find((m) => m.querySelector('mat-label')?.textContent?.trim() === 'Name')
+    ?.querySelector('input') as HTMLInputElement;
 
 function save(
   f: ComponentFixture<WaypointDialog>,
@@ -432,17 +528,6 @@ describe('waypoint dialog position entry', () => {
  * picks a different category.
  */
 describe('waypoint dialog type', () => {
-  const chip = (f: ComponentFixture<WaypointDialog>, group: string) =>
-    Array.from(el(f).querySelectorAll('mat-chip-option')).find(
-      (c) => c.textContent?.trim() === group
-    ) as HTMLElement;
-
-  // The position-format chips sit beside the category chips.
-  const selectedChips = (f: ComponentFixture<WaypointDialog>) =>
-    Array.from(
-      el(f).querySelectorAll('mat-chip-option.mat-mdc-chip-selected')
-    ).map((c) => c.textContent?.trim());
-
   function saved(
     f: ComponentFixture<WaypointDialog>,
     close: Mock<(r: Closed) => void>
@@ -454,7 +539,7 @@ describe('waypoint dialog type', () => {
   }
 
   async function rename(f: ComponentFixture<WaypointDialog>, name: string) {
-    const input = el(f).querySelector('input[type="text"]') as HTMLInputElement;
+    const input = nameInput(f);
     input.value = name;
     input.dispatchEvent(new Event('input'));
     f.detectChanges();
@@ -465,7 +550,7 @@ describe('waypoint dialog type', () => {
     'keeps an unrecognised type %s when only the name is edited',
     async (type) => {
       const { fixture, close } = await open([10, 20], 'XY', type);
-      expect(selectedChips(fixture)).toContain('Waypoints');
+      expect(selectedTemplate(fixture)).toBe('Waypoint (legacy)');
       await rename(fixture, 'Renamed');
       const w = saved(fixture, close);
       expect(w.name).toBe('Renamed');
@@ -475,24 +560,546 @@ describe('waypoint dialog type', () => {
 
   it('shows a legacy pseudoAtoN as Pseudo AtoN and saves it unchanged', async () => {
     const { fixture, close } = await open([10, 20], 'XY', 'pseudoAtoN');
-    expect(selectedChips(fixture)).toContain('Pseudo AtoN');
+    expect(selectedTemplate(fixture)).toBe('Pseudo AtoN (legacy)');
     expect(saved(fixture, close).type).toBe('pseudoAtoN');
   });
 
   it('sets the type to the category the user picks', async () => {
     const { fixture, close } = await open([10, 20], 'XY', 'custom:marina');
-    (
-      chip(fixture, 'Sightings').querySelector(
-        '.mat-mdc-chip-action'
-      ) as HTMLElement
-    ).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
+    await pickTemplate(fixture, 'Sightings (legacy)');
     expect(saved(fixture, close).type).toBe('whale');
   });
 
   it('gives a waypoint with no type the category shown', async () => {
     const { fixture, close } = await open([10, 20], 'XY', '');
     expect(saved(fixture, close).type).toBe('waypoint');
+  });
+});
+
+/**
+ * Resource templates (SignalK/signalk-server#3407, waypoint profile #3077):
+ * the template picker, its icon rules, and the Details section generated
+ * from the template's schema.
+ */
+describe('waypoint dialog templates', () => {
+  const marina: ResourceTemplate = {
+    resourceType: 'waypoints',
+    id: 'custom:marina',
+    name: 'Marina',
+    schema: {
+      type: 'object',
+      properties: {
+        fuel: { type: 'string', title: 'Fuel', enum: ['none', 'diesel'] },
+        minDepth: {
+          type: 'number',
+          title: 'Minimum depth',
+          'x-sk-category': 'depth',
+          minimum: 0
+        },
+        pumpOut: { type: 'boolean', title: 'Pump out' },
+        score: { type: 'number', title: 'Score', readOnly: true },
+        address: { type: 'object' }
+      },
+      required: ['fuel']
+    },
+    icon: 'marina',
+    icons: ['marina', 'fuel']
+  };
+
+  const withIcons = (
+    id: string,
+    icon: string,
+    icons?: string[]
+  ): ResourceTemplate => ({
+    resourceType: 'waypoints',
+    id,
+    name: id,
+    schema: { type: 'object', properties: {} },
+    icon,
+    ...(icons ? { icons } : {})
+  });
+
+  const detailLabels = (f: ComponentFixture<WaypointDialog>) =>
+    Array.from(el(f).querySelectorAll('._ap-wpt-details mat-label')).map((l) =>
+      l.textContent?.trim()
+    );
+
+  const field = (f: ComponentFixture<WaypointDialog>, key: string) =>
+    el(f).querySelector(`input[data-field="${key}"]`) as HTMLInputElement;
+
+  const iconSelect = (f: ComponentFixture<WaypointDialog>) =>
+    f.debugElement.query(By.css('mat-select[aria-label="Icon"]'));
+
+  /** The icons the Icon dropdown offers, in order. */
+  async function icons(f: ComponentFixture<WaypointDialog>) {
+    const select = iconSelect(f).componentInstance as MatSelect;
+    select.open();
+    f.detectChanges();
+    await f.whenStable();
+    const refs = overlayOptions().map((o) => o.getAttribute('data-icon'));
+    select.close();
+    f.detectChanges();
+    await f.whenStable();
+    return refs;
+  }
+
+  /** The icon the closed Icon dropdown shows. */
+  const selectedIcon = (f: ComponentFixture<WaypointDialog>) => {
+    f.detectChanges();
+    return (iconSelect(f).nativeElement as HTMLElement)
+      .querySelector('[data-icon]')
+      ?.getAttribute('data-icon');
+  };
+
+  async function clickIcon(f: ComponentFixture<WaypointDialog>, ref: string) {
+    (iconSelect(f).componentInstance as MatSelect).open();
+    f.detectChanges();
+    await f.whenStable();
+    overlayOptions()
+      .find((o) => o.getAttribute('data-icon') === ref)
+      ?.click();
+    f.detectChanges();
+    await f.whenStable();
+  }
+
+  function saved(
+    f: ComponentFixture<WaypointDialog>,
+    close: Mock<(r: Closed) => void>
+  ) {
+    saveButton(f).click();
+    const result = close.mock.calls.at(-1)?.[0] as Closed;
+    expect(result.save).toBe(true);
+    return result.waypoint;
+  }
+
+  afterEach(() => setSymbolRegistry(null));
+
+  it('offers only the built-ins, with no Details, when no provider is installed', async () => {
+    const { fixture, templates } = await open([10, 20]);
+    expect(templates.refresh).toHaveBeenCalled();
+    expect(await templateNames(fixture)).toEqual([
+      'Alarms (legacy)',
+      'Pseudo AtoN (legacy)',
+      'Sightings (legacy)',
+      'Start Boat (legacy)',
+      'Start Pin (legacy)',
+      'Waypoint (legacy)'
+    ]);
+    expect(el(fixture).querySelector('._ap-wpt-details')).toBeNull();
+  });
+
+  it("offers a provider's template, and shows its fields once picked", async () => {
+    const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([marina])
+    });
+    // The legacy built-ins first, then the provider's, right after the
+    // default "Waypoint (legacy)".
+    expect((await templateNames(fixture)).slice(-2)).toEqual([
+      'Waypoint (legacy)',
+      'Marina'
+    ]);
+    await pickTemplate(fixture, 'Marina');
+    expect(selectedTemplate(fixture)).toBe('Marina');
+    expect(detailLabels(fixture)).toEqual(['Fuel', 'Minimum depth', 'Score']);
+    expect(
+      el(fixture).querySelector('._ap-wpt-details')?.textContent
+    ).toContain('Pump out');
+  });
+
+  it('saves the template id, the fields flat, and the template icon', async () => {
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([marina])
+    });
+    await pickTemplate(fixture, 'Marina');
+    // Fuel is required.
+    expect(saveButton(fixture).disabled).toBe(true);
+    await pick(fixture, 4, 'diesel'); // after hemispheres, template and icon
+    type(fixture, field(fixture, 'minDepth'), '10');
+    expect(saveButton(fixture).disabled).toBe(false);
+
+    const w = saved(fixture, close);
+    expect(w.type).toBe('custom:marina');
+    expect(w.feature.properties.fuel).toBe('diesel');
+    expect(w.feature.properties.minDepth).toBeCloseTo(3.048, 9); // 10 ft
+    expect(w.feature.properties.skIcon).toBe('marina');
+  });
+
+  it('shows a stored depth in the user unit and keeps every other key', async () => {
+    const properties = {
+      fuel: 'diesel',
+      minDepth: 2.1,
+      score: 4,
+      skIcon: 'fuel',
+      'ac:reviewScore': 4.5,
+      address: { city: 'Marathon' }
+    };
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:marina', {
+      templates: templatesStub([marina]),
+      properties: structuredClone(properties)
+    });
+    expect(selectedTemplate(fixture)).toBe('Marina');
+    expect(field(fixture, 'minDepth').value).toBe('6.89');
+    expect(
+      field(fixture, 'minDepth').closest('mat-form-field')?.textContent
+    ).toContain('ft');
+    expect(field(fixture, 'score').readOnly).toBe(true);
+
+    const w = saved(fixture, close);
+    expect(w.type).toBe('custom:marina');
+    expect(w.feature.properties).toEqual(properties);
+  });
+
+  it('picks up a template that arrives after the dialog opened', async () => {
+    const templates = templatesStub();
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:marina', {
+      templates,
+      properties: { fuel: 'diesel' }
+    });
+    expect(selectedTemplate(fixture)).toBe('Waypoint (legacy)');
+    templates.waypointTemplates.set(
+      mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina])
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(selectedTemplate(fixture)).toBe('Marina');
+    expect(detailLabels(fixture)).toContain('Fuel');
+    expect(saved(fixture, close).type).toBe('custom:marina');
+  });
+
+  it('keeps the old template values when the template changes', async () => {
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:marina', {
+      templates: templatesStub([marina]),
+      properties: { fuel: 'diesel', skIcon: 'marina' }
+    });
+    await pickTemplate(fixture, 'Sightings (legacy)');
+    const w = saved(fixture, close);
+    expect(w.type).toBe('whale');
+    expect(w.feature.properties.fuel).toBe('diesel');
+    expect(w.feature.properties.skIcon).toBe('whale');
+  });
+
+  it('fixes the icon of a single-icon template', async () => {
+    const dive = withIcons('custom:dive', 'dive-site', ['dive-site']);
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:dive', {
+      templates: templatesStub([dive]),
+      properties: { skIcon: 'anchorage' }
+    });
+    // Shown, but there is nothing to pick.
+    expect((iconSelect(fixture).componentInstance as MatSelect).disabled).toBe(
+      true
+    );
+    expect(selectedIcon(fixture)).toBe('dive-site');
+    expect(el(fixture).textContent).not.toContain('Show all symbols');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('dive-site');
+  });
+
+  it('offers only the icons a constrained template allows, globs included', async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:poi_a', 'custom:other', 'acme:poi_b']
+    });
+    const poi = withIcons('custom:poi', 'marina', ['marina', 'poi_*']);
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([poi])
+    });
+    await pickTemplate(fixture, 'custom:poi');
+    expect(await icons(fixture)).toEqual([
+      'marina',
+      'custom:poi_a',
+      'acme:poi_b'
+    ]);
+    expect(selectedIcon(fixture)).toBe('marina');
+    // A namespace Freeboard never offers is offered once a template lists it.
+    await clickIcon(fixture, 'acme:poi_b');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('acme:poi_b');
+  });
+
+  it("offers the full picker when a template doesn't limit icons, its icon preselected", async () => {
+    const free = withIcons('custom:free', 'anchorage');
+    const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([free])
+    });
+    await pickTemplate(fixture, 'custom:free');
+    const row = el(fixture).querySelector('._ap-wpt-template-row');
+    expect(
+      row?.querySelector('mat-select[aria-label="Template"]')
+    ).toBeTruthy();
+    expect(row?.querySelector('mat-select[aria-label="Icon"]')).toBeTruthy();
+    expect((await icons(fixture)).length).toBeGreaterThan(20);
+    expect(selectedIcon(fixture)).toBe('anchorage');
+    expect(el(fixture).textContent).toContain('Show all symbols');
+  });
+
+  describe('description', () => {
+    const descriptionField = (f: ComponentFixture<WaypointDialog>) =>
+      Array.from(el(f).querySelectorAll('mat-form-field'))
+        .find(
+          (m) =>
+            m.querySelector('mat-label')?.textContent?.trim() === 'Description'
+        )
+        ?.querySelector('textarea') as HTMLTextAreaElement | undefined;
+
+    const withDescription = { ...marina, includeDescription: true };
+
+    it('is offered for the legacy templates, as before', async () => {
+      const { fixture } = await open([10, 20]);
+      expect(descriptionField(fixture)).toBeTruthy();
+    });
+
+    it('is offered for a plain waypoint of an unknown type', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'myapp:dive', {
+        templates: templatesStub([marina])
+      });
+      expect(descriptionField(fixture)).toBeTruthy();
+    });
+
+    it("is not offered when the template doesn't include it", async () => {
+      const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([marina]),
+        properties: { fuel: 'diesel' }
+      });
+      expect(descriptionField(fixture)).toBeUndefined();
+    });
+
+    it('is offered when the template includes it', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([withDescription]),
+        properties: { fuel: 'diesel' }
+      });
+      expect(descriptionField(fixture)).toBeTruthy();
+    });
+
+    it('follows the template the user picks', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+        templates: templatesStub([marina])
+      });
+      expect(descriptionField(fixture)).toBeTruthy();
+      await pickTemplate(fixture, 'Marina');
+      expect(descriptionField(fixture)).toBeUndefined();
+    });
+
+    it('stays shown, and is kept, when the waypoint already has one', async () => {
+      const { fixture, close } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([marina]),
+        properties: { fuel: 'diesel' },
+        description: 'Fuel dock on the east side'
+      });
+      expect(descriptionField(fixture)?.value).toBe(
+        'Fuel dock on the east side'
+      );
+      expect(saved(fixture, close).description).toBe(
+        'Fuel dock on the east side'
+      );
+    });
+  });
+
+  it("preselects a free template's icon for a waypoint that has none", async () => {
+    const free = withIcons('custom:free', 'anchorage');
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:free', {
+      templates: templatesStub([free])
+    });
+    expect(selectedIcon(fixture)).toBe('anchorage');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('anchorage');
+  });
+
+  it("keeps a free template's icon that can't be drawn, never the placeholder", async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({
+        svgIcon: ref === 'custom:orca' ? 'no-such-symbol' : ref
+      }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+    const orca = withIcons('custom:orcas', 'custom:orca');
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([orca])
+    });
+    await pickTemplate(fixture, 'custom:orcas');
+    expect(selectedIcon(fixture)).toBe('custom:orca');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it('fixes a bare icon entry to the symbol of that id', async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:orca']
+    });
+    const orca = withIcons('custom:orcas', 'orca', ['orca']);
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([orca])
+    });
+    await pickTemplate(fixture, 'custom:orcas');
+    expect((iconSelect(fixture).componentInstance as MatSelect).disabled).toBe(
+      true
+    );
+    expect(selectedIcon(fixture)).toBe('custom:orca');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it('shows the selected icon even when the picker list lacks it', async () => {
+    // `whale` is not among the full picker's waypoint icons.
+    const sightings = withIcons('custom:sightings', 'whale');
+    const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([sightings])
+    });
+    await pickTemplate(fixture, 'custom:sightings');
+    expect(selectedIcon(fixture)).toBe('whale');
+    expect(await icons(fixture)).toContain('whale');
+  });
+
+  it("keeps a stored icon that can't be drawn just now", async () => {
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({
+        svgIcon: ref === 'custom:orca' ? 'no-such-symbol' : ref
+      }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+    const free = withIcons('custom:free', 'anchorage');
+    const { fixture, close } = await open([10, 20], 'XY', 'custom:free', {
+      templates: templatesStub([free]),
+      properties: { skIcon: 'custom:orca' }
+    });
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it("saves a provider template's icon as the template names it", async () => {
+    // `marina` is drawn through an override, and still stored as `marina`.
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({
+        svgIcon: ref === 'marina' ? 'fsk:marina' : ref
+      }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: (id: string) => id === 'marina',
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+    const free = withIcons('custom:free', 'marina');
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates: templatesStub([free])
+    });
+    await pickTemplate(fixture, 'custom:free');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('marina');
+  });
+
+  it('drops a pick the refreshed template no longer allows', async () => {
+    const poi = withIcons('custom:poi', 'marina', ['marina', 'fuel']);
+    const templates = templatesStub([poi]);
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates
+    });
+    await pickTemplate(fixture, 'custom:poi');
+    await clickIcon(fixture, 'fuel');
+    expect(selectedIcon(fixture)).toBe('fuel');
+    templates.waypointTemplates.set(
+      mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+        withIcons('custom:poi', 'marina', ['marina'])
+      ])
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(selectedIcon(fixture)).toBe('marina');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('marina');
+  });
+
+  it('offers symbols that load after the dialog opened', async () => {
+    const poi = withIcons('custom:poi', 'marina', ['marina', 'poi_*']);
+    const { fixture } = await open([10, 20], 'XY', 'custom:poi', {
+      templates: templatesStub([poi])
+    });
+    expect(await icons(fixture)).toEqual(['marina']);
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:poi_a'],
+      revision: signal(1)
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(await icons(fixture)).toEqual(['marina', 'custom:poi_a']);
+  });
+
+  it("draws a provider template waypoint's stored symbol", async () => {
+    // A provider template replacing the built-in `whale`, with any icon.
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:orca']
+    });
+    const whale = withIcons('whale', 'whale');
+    const { fixture, close } = await open([10, 20], 'XY', 'whale', {
+      templates: templatesStub([whale]),
+      properties: { skIcon: 'custom:orca' }
+    });
+    const shown = (
+      fixture.componentInstance as unknown as {
+        wptIcon: () => { svgIcon: string };
+      }
+    ).wptIcon();
+    expect(shown.svgIcon).toBe('custom:orca');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
+  it('keeps a read-only waypoint read-only', async () => {
+    const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+      templates: templatesStub([marina]),
+      properties: { readOnly: true, fuel: 'diesel', minDepth: 2 }
+    });
+    expect(saveButton(fixture)).toBeUndefined();
+    expect(field(fixture, 'minDepth').readOnly).toBe(true);
+  });
+});
+
+/**
+ * Position entry sits in a group at the top that starts collapsed, so the
+ * name, description and template details read as one form. The group's
+ * header still says where the waypoint is, or that the entry is invalid.
+ */
+describe('waypoint dialog position group', () => {
+  const group = (f: ComponentFixture<WaypointDialog>) =>
+    el(f).querySelector('mat-expansion-panel._ap-wpt-position-group');
+
+  it('comes first, closed, and shows the position in its header', async () => {
+    const { fixture } = await open([-81.09, 24.7]);
+    const panel = group(fixture);
+    expect(
+      el(fixture).querySelector('mat-dialog-content mat-expansion-panel')
+    ).toBe(panel);
+    expect(panel?.classList).not.toContain('mat-expanded');
+    const header =
+      panel?.querySelector('mat-panel-description')?.textContent ?? '';
+    expect(header).toMatch(/24\.7/);
+    expect(header).toMatch(/-?81\.09/);
+  });
+
+  it('says so in its header when the entry is not a valid position', async () => {
+    const { fixture } = await open([10, 20]);
+    const [lat] = positionInputs(fixture);
+    type(fixture, lat, '95');
+    expect(
+      group(fixture)?.querySelector('mat-panel-description')?.textContent
+    ).toContain('Not a valid position');
+    expect(saveButton(fixture).disabled).toBe(true);
   });
 });

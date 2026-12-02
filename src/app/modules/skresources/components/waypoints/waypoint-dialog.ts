@@ -21,6 +21,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatExpansionModule } from '@angular/material/expansion';
 import {
   MatDialogModule,
   MatDialogRef,
@@ -29,14 +30,29 @@ import {
 import { AppFacade } from 'src/app/app.facade';
 import { CoordsPipe } from 'src/app/lib/pipes';
 import { SKWaypoint } from '../../resource-classes';
+import { ResourceTemplatesService } from '../../templates/resource-templates.service';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  IconMode,
+  PLAIN_WAYPOINT_TEMPLATE,
+  allowedIcons,
+  builtinWaypointIconIds,
+  iconGlobMatch,
+  iconMode as templateIconMode,
+  templateFields
+} from '../../templates/resource-templates';
+import { TemplateDetails } from '../../templates/template-details';
+import { fieldUnit } from '../../templates/template-units';
 import { merge } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  AppIconDef,
+  FALLBACK_ICON,
+  getExternalSymbolRefs,
+  symbolRegistryRevision,
   getResourceIcon,
   persistSkIcon,
-  selListWaypointIcons,
-  waypointCategory
+  resolveSkIcon,
+  selListWaypointIcons
 } from 'src/app/modules/icons';
 import {
   COORD_ENTRY_FORMATS,
@@ -96,6 +112,13 @@ const utmOf = (g: FormGroup<UtmForm>) => {
 const utmValidator: ValidatorFn = (c: AbstractControl) =>
   utmOf(c as FormGroup<UtmForm>) === null ? { utm: true } : null;
 
+/** A tile in the icon picker. `ref` is what is saved when the icon comes
+ *  from a template's list; the full picker saves from `svgIcon`. */
+interface IconOption {
+  svgIcon: string;
+  ref?: string;
+}
+
 interface DialogData {
   title: string; // title text,
   addMode: boolean; // Add vs update waypoint,
@@ -119,7 +142,8 @@ interface DialogData {
     ReactiveFormsModule,
     MatTooltip,
     MatChipsModule,
-    MatSlideToggleModule
+    MatSlideToggleModule,
+    MatExpansionModule
   ],
   template: `
     <div class="_ap-waypoint">
@@ -139,6 +163,189 @@ interface DialogData {
       <mat-dialog-content>
         <div style="display: flex">
           <div style="flex: 1 1 auto">
+            <mat-expansion-panel
+              class="_ap-wpt-position-group"
+              [expanded]="positionOpen()"
+              (opened)="positionOpen.set(true)"
+              (closed)="positionOpen.set(false)"
+            >
+              <mat-expansion-panel-header>
+                <mat-panel-title>Position</mat-panel-title>
+                <mat-panel-description>
+                  @if (positionInvalid()) {
+                    <span class="_ap-wpt-error">Not a valid position</span>
+                  } @else {
+                    <span>{{
+                      wptLat | coords: app.config.units.positionFormat : true
+                    }}</span>
+                    <span
+                      >&nbsp;&nbsp;{{
+                        wptLon | coords: app.config.units.positionFormat
+                      }}</span
+                    >
+                  }
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+              @if (wptReadOnly) {
+                <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
+                  <div style="display:flex;">
+                    <div style="width:45px;font-weight:bold;">Lat:</div>
+                    <div
+                      style="flex: 1 1 auto;"
+                      [innerText]="
+                        wptLat | coords: app.config.units.positionFormat : true
+                      "
+                    ></div>
+                  </div>
+                  <div style="display:flex;padding-left: 5px;">
+                    <div style="width:45px;font-weight:bold;">Lon:</div>
+                    <div
+                      style="flex: 1 1 auto;"
+                      [innerText]="
+                        wptLon | coords: app.config.units.positionFormat
+                      "
+                    ></div>
+                  </div>
+                </div>
+              } @else {
+                <div class="_ap-wpt-position">
+                  <mat-chip-listbox
+                    aria-label="Position format"
+                    (change)="setEntryFormat($event.value)"
+                  >
+                    @for (f of entryFormats; track f.id) {
+                      <!-- The active chip is not selectable, so clicking it
+                        again cannot leave the dialog with no format. -->
+                      <mat-chip-option
+                        [value]="f.id"
+                        [selected]="entryFormat() === f.id"
+                        [selectable]="entryFormat() !== f.id"
+                        [matTooltip]="f.description"
+                        >{{ f.label }}</mat-chip-option
+                      >
+                    }
+                  </mat-chip-listbox>
+
+                  @if (entryFormat() === 'UTM') {
+                    <div class="_ap-wpt-coords" [formGroup]="inpUtm">
+                      <mat-form-field floatLabel="always" style="width:80px;">
+                        <mat-label>Zone</mat-label>
+                        <input
+                          matInput
+                          type="number"
+                          min="1"
+                          max="60"
+                          step="1"
+                          required
+                          formControlName="zone"
+                        />
+                      </mat-form-field>
+                      <mat-form-field floatLabel="always" style="width:80px;">
+                        <mat-label>N/S</mat-label>
+                        <mat-select formControlName="hemisphere">
+                          <mat-option value="N">N</mat-option>
+                          <mat-option value="S">S</mat-option>
+                        </mat-select>
+                      </mat-form-field>
+                      <mat-form-field floatLabel="always">
+                        <mat-label>Easting (m)</mat-label>
+                        <input
+                          matInput
+                          type="number"
+                          required
+                          formControlName="easting"
+                        />
+                      </mat-form-field>
+                      <mat-form-field floatLabel="always">
+                        <mat-label>Northing (m)</mat-label>
+                        <input
+                          matInput
+                          type="number"
+                          required
+                          formControlName="northing"
+                        />
+                      </mat-form-field>
+                    </div>
+                    @if (utmUnavailable()) {
+                      <div class="_ap-wpt-error" role="alert">
+                        UTM covers 80°S to 84°N only. Use another format for
+                        this position.
+                      </div>
+                    }
+                    @if (inpUtm.invalid && (inpUtm.dirty || inpUtm.touched)) {
+                      <div class="_ap-wpt-error" role="alert">
+                        Not a valid UTM position (zone 1-60, between 80°S and
+                        84°N).
+                      </div>
+                    }
+                  } @else {
+                    <div class="_ap-wpt-coords">
+                      <div class="_ap-wpt-axis">
+                        <mat-form-field floatLabel="always">
+                          <mat-label>Latitude</mat-label>
+                          <input
+                            matInput
+                            type="text"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            required
+                            [placeholder]="example().lat"
+                            [formControl]="inpLat"
+                            (input)="onAngleInput($event, 'lat')"
+                            (blur)="tidyAngle('lat')"
+                          />
+                          <mat-hint>e.g. {{ example().lat }}</mat-hint>
+                          @if (inpLat.invalid) {
+                            <mat-error>Not a valid latitude.</mat-error>
+                          }
+                        </mat-form-field>
+                        <mat-form-field floatLabel="always" class="_ap-wpt-hem">
+                          <mat-label>N/S</mat-label>
+                          <mat-select
+                            aria-label="Latitude hemisphere"
+                            [formControl]="inpLatHem"
+                          >
+                            <mat-option value="N">N</mat-option>
+                            <mat-option value="S">S</mat-option>
+                          </mat-select>
+                        </mat-form-field>
+                      </div>
+                      <div class="_ap-wpt-axis">
+                        <mat-form-field floatLabel="always">
+                          <mat-label>Longitude</mat-label>
+                          <input
+                            matInput
+                            type="text"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            required
+                            [placeholder]="example().lon"
+                            [formControl]="inpLon"
+                            (input)="onAngleInput($event, 'lon')"
+                            (blur)="tidyAngle('lon')"
+                          />
+                          <mat-hint>e.g. {{ example().lon }}</mat-hint>
+                          @if (inpLon.invalid) {
+                            <mat-error>Not a valid longitude.</mat-error>
+                          }
+                        </mat-form-field>
+                        <mat-form-field floatLabel="always" class="_ap-wpt-hem">
+                          <mat-label>E/W</mat-label>
+                          <mat-select
+                            aria-label="Longitude hemisphere"
+                            [formControl]="inpLonHem"
+                          >
+                            <mat-option value="E">E</mat-option>
+                            <mat-option value="W">W</mat-option>
+                          </mat-select>
+                        </mat-form-field>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </mat-expansion-panel>
+
             <div>
               <mat-form-field floatLabel="always" style="width:100%;">
                 <mat-label>Name</mat-label>
@@ -155,239 +362,162 @@ interface DialogData {
                 }
               </mat-form-field>
             </div>
-            <div>
-              <mat-form-field floatLabel="always" style="width:100%;">
-                <mat-label>Description</mat-label>
-                <textarea
-                  matInput
-                  rows="3"
-                  #inpcmt="ngModel"
-                  [readonly]="wptReadOnly"
-                  [(ngModel)]="wptDescription"
-                >
-                </textarea>
-              </mat-form-field>
-            </div>
-
-            @if (wptReadOnly) {
-              <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
-                <div style="display:flex;">
-                  <div style="width:45px;font-weight:bold;">Lat:</div>
-                  <div
-                    style="flex: 1 1 auto;"
-                    [innerText]="
-                      wptLat | coords: app.config.units.positionFormat : true
-                    "
-                  ></div>
-                </div>
-                <div style="display:flex;padding-left: 5px;">
-                  <div style="width:45px;font-weight:bold;">Lon:</div>
-                  <div
-                    style="flex: 1 1 auto;"
-                    [innerText]="
-                      wptLon | coords: app.config.units.positionFormat
-                    "
-                  ></div>
-                </div>
-              </div>
-            } @else {
-              <div class="_ap-wpt-position">
-                <mat-chip-listbox
-                  aria-label="Position format"
-                  (change)="setEntryFormat($event.value)"
-                >
-                  @for (f of entryFormats; track f.id) {
-                    <!-- The active chip is not selectable, so clicking it
-                    again cannot leave the dialog with no format. -->
-                    <mat-chip-option
-                      [value]="f.id"
-                      [selected]="entryFormat() === f.id"
-                      [selectable]="entryFormat() !== f.id"
-                      [matTooltip]="f.description"
-                      >{{ f.label }}</mat-chip-option
-                    >
-                  }
-                </mat-chip-listbox>
-
-                @if (entryFormat() === 'UTM') {
-                  <div class="_ap-wpt-coords" [formGroup]="inpUtm">
-                    <mat-form-field floatLabel="always" style="width:80px;">
-                      <mat-label>Zone</mat-label>
-                      <input
-                        matInput
-                        type="number"
-                        min="1"
-                        max="60"
-                        step="1"
-                        required
-                        formControlName="zone"
-                      />
-                    </mat-form-field>
-                    <mat-form-field floatLabel="always" style="width:80px;">
-                      <mat-label>N/S</mat-label>
-                      <mat-select formControlName="hemisphere">
-                        <mat-option value="N">N</mat-option>
-                        <mat-option value="S">S</mat-option>
-                      </mat-select>
-                    </mat-form-field>
-                    <mat-form-field floatLabel="always">
-                      <mat-label>Easting (m)</mat-label>
-                      <input
-                        matInput
-                        type="number"
-                        required
-                        formControlName="easting"
-                      />
-                    </mat-form-field>
-                    <mat-form-field floatLabel="always">
-                      <mat-label>Northing (m)</mat-label>
-                      <input
-                        matInput
-                        type="number"
-                        required
-                        formControlName="northing"
-                      />
-                    </mat-form-field>
-                  </div>
-                  @if (utmUnavailable()) {
-                    <div class="_ap-wpt-error" role="alert">
-                      UTM covers 80°S to 84°N only. Use another format for this
-                      position.
-                    </div>
-                  }
-                  @if (inpUtm.invalid && (inpUtm.dirty || inpUtm.touched)) {
-                    <div class="_ap-wpt-error" role="alert">
-                      Not a valid UTM position (zone 1-60, between 80°S and
-                      84°N).
-                    </div>
-                  }
-                } @else {
-                  <div class="_ap-wpt-coords">
-                    <div class="_ap-wpt-axis">
-                      <mat-form-field floatLabel="always">
-                        <mat-label>Latitude</mat-label>
-                        <input
-                          matInput
-                          type="text"
-                          inputmode="decimal"
-                          autocomplete="off"
-                          required
-                          [placeholder]="example().lat"
-                          [formControl]="inpLat"
-                          (input)="onAngleInput($event, 'lat')"
-                          (blur)="tidyAngle('lat')"
-                        />
-                        <mat-hint>e.g. {{ example().lat }}</mat-hint>
-                        @if (inpLat.invalid) {
-                          <mat-error>Not a valid latitude.</mat-error>
-                        }
-                      </mat-form-field>
-                      <mat-form-field floatLabel="always" class="_ap-wpt-hem">
-                        <mat-label>N/S</mat-label>
-                        <mat-select
-                          aria-label="Latitude hemisphere"
-                          [formControl]="inpLatHem"
-                        >
-                          <mat-option value="N">N</mat-option>
-                          <mat-option value="S">S</mat-option>
-                        </mat-select>
-                      </mat-form-field>
-                    </div>
-                    <div class="_ap-wpt-axis">
-                      <mat-form-field floatLabel="always">
-                        <mat-label>Longitude</mat-label>
-                        <input
-                          matInput
-                          type="text"
-                          inputmode="decimal"
-                          autocomplete="off"
-                          required
-                          [placeholder]="example().lon"
-                          [formControl]="inpLon"
-                          (input)="onAngleInput($event, 'lon')"
-                          (blur)="tidyAngle('lon')"
-                        />
-                        <mat-hint>e.g. {{ example().lon }}</mat-hint>
-                        @if (inpLon.invalid) {
-                          <mat-error>Not a valid longitude.</mat-error>
-                        }
-                      </mat-form-field>
-                      <mat-form-field floatLabel="always" class="_ap-wpt-hem">
-                        <mat-label>E/W</mat-label>
-                        <mat-select
-                          aria-label="Longitude hemisphere"
-                          [formControl]="inpLonHem"
-                        >
-                          <mat-option value="E">E</mat-option>
-                          <mat-option value="W">W</mat-option>
-                        </mat-select>
-                      </mat-form-field>
-                    </div>
-                  </div>
-                }
+            @if (showDescription()) {
+              <div>
+                <mat-form-field floatLabel="always" style="width:100%;">
+                  <mat-label>Description</mat-label>
+                  <textarea
+                    matInput
+                    rows="3"
+                    #inpcmt="ngModel"
+                    [readonly]="wptReadOnly"
+                    [(ngModel)]="wptDescription"
+                  >
+                  </textarea>
+                </mat-form-field>
               </div>
             }
 
-            <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
-              <div>
-                <div>
-                  <div
-                    style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;"
-                  >
-                    <mat-chip-listbox
-                      selectable
-                      (change)="handleWptTypeChange($event.value)"
-                    >
-                      @for (i of iconTypeSelection; track i) {
-                        <mat-chip-option
-                          [value]="i.id"
-                          [selected]="wptType === i.id"
+            <div class="_ap-wpt-template-row">
+              <mat-form-field
+                floatLabel="always"
+                class="_ap-wpt-template-field"
+              >
+                <mat-label>Template</mat-label>
+                <mat-select
+                  aria-label="Template"
+                  [value]="templateId()"
+                  [disabled]="wptReadOnly"
+                  (selectionChange)="handleTemplateChange($event.value)"
+                >
+                  @for (t of templateList(); track t.id) {
+                    <mat-option [value]="t.id">{{ t.name }}</mat-option>
+                  }
+                </mat-select>
+                @if (template().description; as d) {
+                  <mat-hint>{{ d }}</mat-hint>
+                }
+              </mat-form-field>
+              <!-- The same picker as the note dialog's icon. A fixed icon is
+              shown in it, disabled, rather than hidden. -->
+              <mat-form-field floatLabel="always" class="_ap-wpt-icon-field">
+                <mat-label>Icon</mat-label>
+                <mat-select
+                  aria-label="Icon"
+                  [value]="iconKey(wptIcon())"
+                  [disabled]="wptReadOnly || iconMode() === 'fixed'"
+                  (selectionChange)="handleIconSelected($event.value)"
+                >
+                  <mat-select-trigger>
+                    <mat-icon
+                      [svgIcon]="wptIcon().svgIcon"
+                      [attr.data-icon]="wptIcon().ref ?? wptIcon().svgIcon"
+                    ></mat-icon>
+                  </mat-select-trigger>
+                  @for (i of pickerOptions(); track iconKey(i)) {
+                    <!-- Touch gestures off: on a touch platform MatTooltip sets
+                    inline touch-action:none on its trigger to reserve the long
+                    press, and every row of this panel is a trigger — so a
+                    finger has nowhere to land that scrolls the list (#651). -->
+                    <mat-option
+                      [value]="iconKey(i)"
+                      [attr.data-icon]="i.ref ?? i.svgIcon"
+                      [matTooltip]="i.ref ?? i.svgIcon"
+                      matTooltipTouchGestures="off"
+                      ><mat-icon [svgIcon]="i.svgIcon"></mat-icon>
+                    </mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              @if (iconMode() === 'free' && !wptReadOnly) {
+                <mat-slide-toggle
+                  labelPosition="before"
+                  [hideIcon]="true"
+                  [checked]="showAllIcons()"
+                  (change)="showAllIcons.set($event.checked)"
+                  style="font-size:10pt;"
+                >
+                  Show all symbols
+                </mat-slide-toggle>
+              }
+            </div>
+
+            @if (fields().length) {
+              <div class="_ap-wpt-details">
+                <div class="_ap-wpt-details-title">Details</div>
+                @for (f of fields(); track f.kind + f.key) {
+                  @switch (f.kind) {
+                    @case ('boolean') {
+                      <div class="_ap-wpt-flag">
+                        <mat-checkbox
+                          [checked]="details.checked(f)"
+                          [disabled]="wptReadOnly || f.readOnly"
+                          (change)="details.setChecked(f, $event.checked)"
+                          >{{ f.title }}</mat-checkbox
                         >
-                          {{ i.group }}
-                        </mat-chip-option>
-                      }
-                    </mat-chip-listbox>
-                    @if (wptType === 'waypoint') {
-                      <mat-slide-toggle
-                        labelPosition="before"
-                        [hideIcon]="true"
-                        [checked]="showAllIcons()"
-                        (change)="onShowAllToggle($event.checked)"
-                        style="font-size:10pt;margin-left:4px;"
-                      >
-                        Show all symbols
-                      </mat-slide-toggle>
-                    }
-                  </div>
-                  <div
-                    style="display:flex;flex-wrap:wrap;padding-bottom:10px;height:64px;overflow-y:auto;"
-                  >
-                    @for (i of iconsForSelection(); track i) {
-                      <div
-                        style="background-color:silver;padding:2px;"
-                        [ngClass]="{
-                          'selected-icon': i.svgIcon === this.wptIcon().svgIcon,
-                          'unselected-icon':
-                            i.svgIcon !== this.wptIcon().svgIcon
-                        }"
-                        (click)="handleIconSelected($index)"
-                      >
-                        <!-- Touch gestures off: on a touch platform MatTooltip
-                        sets inline touch-action:none on its trigger to reserve
-                        the long press, and every tile of this scrolling grid is
-                        a trigger — so a finger has nowhere to land that scrolls
-                        it (#651). -->
-                        <mat-icon
-                          [svgIcon]="i.svgIcon ?? ''"
-                          [matTooltip]="i.svgIcon"
-                          matTooltipTouchGestures="off"
-                        ></mat-icon>
+                        @if (f.description) {
+                          <div class="_ap-wpt-hint">{{ f.description }}</div>
+                        }
                       </div>
                     }
-                  </div>
-                </div>
+                    @case ('choice') {
+                      <mat-form-field floatLabel="always" style="width:100%;">
+                        <mat-label>{{ f.title }}</mat-label>
+                        <mat-select
+                          [required]="f.required"
+                          [disabled]="wptReadOnly || f.readOnly"
+                          [ngModel]="details.text(f)"
+                          (ngModelChange)="details.setText(f, $event)"
+                        >
+                          @if (!f.required) {
+                            <mat-option value="">—</mat-option>
+                          }
+                          @for (c of f.choices; track c) {
+                            <mat-option [value]="c">{{ c }}</mat-option>
+                          }
+                        </mat-select>
+                        @if (details.error(f); as err) {
+                          <mat-hint class="_ap-wpt-field-error">{{
+                            err
+                          }}</mat-hint>
+                        } @else if (f.description) {
+                          <mat-hint>{{ f.description }}</mat-hint>
+                        }
+                      </mat-form-field>
+                    }
+                    @default {
+                      <mat-form-field floatLabel="always" style="width:100%;">
+                        <mat-label>{{ f.title }}</mat-label>
+                        <input
+                          matInput
+                          type="text"
+                          autocomplete="off"
+                          [attr.inputmode]="
+                            f.kind === 'text' ? null : 'decimal'
+                          "
+                          [attr.maxlength]="f.maxLength ?? null"
+                          [attr.data-field]="f.key"
+                          [required]="f.required"
+                          [readonly]="wptReadOnly || f.readOnly"
+                          [ngModel]="details.text(f)"
+                          (ngModelChange)="details.setText(f, $event)"
+                        />
+                        @if (details.symbol(f); as sym) {
+                          <span matTextSuffix>{{ sym }}</span>
+                        }
+                        @if (details.error(f); as err) {
+                          <mat-hint class="_ap-wpt-field-error">{{
+                            err
+                          }}</mat-hint>
+                        } @else if (f.description) {
+                          <mat-hint>{{ f.description }}</mat-hint>
+                        }
+                      </mat-form-field>
+                    }
+                  }
+                }
               </div>
-            </div>
+            }
           </div>
         </div>
       </mat-dialog-content>
@@ -395,7 +525,12 @@ interface DialogData {
         <mat-dialog-actions align="end">
           <button
             mat-flat-button
-            [disabled]="positionInvalid() || inpName.invalid || wptReadOnly"
+            [disabled]="
+              positionInvalid() ||
+              inpName.invalid ||
+              wptReadOnly ||
+              !details.valid(fields())
+            "
             (click)="handleClose(true)"
           >
             SAVE
@@ -412,6 +547,25 @@ interface DialogData {
 
       ._ap-wpt-position {
         padding-bottom: 10px;
+      }
+
+      ._ap-wpt-position-group {
+        margin-bottom: 16px;
+      }
+
+      ._ap-wpt-template-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0 8px;
+      }
+
+      ._ap-wpt-template-field {
+        flex: 1 1 180px;
+      }
+
+      ._ap-wpt-icon-field {
+        width: 80px;
       }
 
       ._ap-wpt-coords {
@@ -437,12 +591,27 @@ interface DialogData {
         font-size: 9pt;
       }
 
-      ._ap-waypoint .selected-icon {
-        border: red 2px solid;
+      ._ap-wpt-details {
+        padding-top: 4px;
       }
 
-      ._ap-waypoint .unselected-icon {
-        border: black 1px solid;
+      ._ap-wpt-details-title {
+        font-weight: bold;
+        padding-bottom: 8px;
+      }
+
+      ._ap-wpt-flag {
+        padding-bottom: 12px;
+      }
+
+      ._ap-wpt-hint {
+        font-size: 9pt;
+        opacity: 0.7;
+        padding-left: 40px;
+      }
+
+      ._ap-wpt-field-error {
+        color: var(--mat-sys-error);
       }
     `
   ]
@@ -451,11 +620,6 @@ export class WaypointDialog {
   protected dialogIcon: string; // dialog add / edit icon
 
   // waypoint properties
-  protected wptType: string; // the category shown and picked in the dialog
-  // The category the waypoint opened with. Its `type` is rewritten only when
-  // the user picks a different one: a value Freeboard doesn't know (another
-  // app's, or a legacy spelling) is shown as a category but saved unchanged.
-  private openedCategory: string;
   protected wptDescription: string;
   protected wptReadOnly = false;
   // Last valid position entered, in any format. The text controls show it
@@ -463,7 +627,10 @@ export class WaypointDialog {
   // without editing never moves the waypoint.
   protected wptLat: number;
   protected wptLon: number;
-  protected wptIcon = signal<AppIconDef>({}); // selected icon, set in ngOnInit
+
+  /** The position group starts closed: a waypoint is usually placed on the
+   *  map, so its position rarely needs typing. */
+  protected positionOpen = signal(false);
 
   protected readonly entryFormats = COORD_ENTRY_FORMATS;
   protected entryFormat = signal<CoordEntryFormat>('DD');
@@ -504,44 +671,122 @@ export class WaypointDialog {
   protected dialogRef = inject(MatDialogRef<WaypointDialog>);
   protected data = inject<DialogData>(MAT_DIALOG_DATA);
 
-  protected wptOptions!: Record<
-    string,
-    {
-      group: string;
-      icons: Array<AppIconDef>;
-    }
-  >;
-  protected iconTypeSelection: Array<{ id: string; group: string }> = [];
-  protected iconsForSelection = signal<AppIconDef[]>([]);
+  private templates = inject(ResourceTemplatesService);
+
+  // ---- Template ----
+  protected templateList = this.templates.waypointTemplates;
+  /**
+   * The template the waypoint opened with. A `type` no template matches is
+   * shown as a plain waypoint but saved unchanged; it is rewritten only when
+   * the user picks a template. Recomputed when the registry refreshes, so a
+   * template that arrives after the dialog opened is picked up.
+   */
+  private openedTemplate = computed(
+    () =>
+      this.templates.waypointTemplate(this.data.waypoint.type)?.id ??
+      PLAIN_WAYPOINT_TEMPLATE
+  );
+  private pickedTemplate = signal<string | null>(null);
+  protected templateId = computed(
+    () => this.pickedTemplate() ?? this.openedTemplate()
+  );
+  protected template = computed(
+    () =>
+      this.templateList().find((t) => t.id === this.templateId()) ??
+      BUILTIN_WAYPOINT_TEMPLATES[0]
+  );
+  protected fields = computed(() => templateFields(this.template()));
+  /**
+   * The template decides whether data entry asks for a description
+   * (`includeDescription`, #3407 §1.5), but a description the waypoint
+   * already has is never hidden. Hidden or not, it is saved back unchanged.
+   */
+  protected showDescription = computed(
+    () =>
+      this.template().includeDescription === true ||
+      !!this.data.waypoint.description?.trim()
+  );
+  protected details: TemplateDetails;
+
+  // ---- Icon ----
   protected showAllIcons = signal(false);
+  /** The icons the template allows, when it limits them. */
+  private allowedRefs = computed(() => {
+    symbolRegistryRevision();
+    return templateIconMode(this.template()) === 'free'
+      ? []
+      : allowedIcons(this.template(), [
+          ...builtinWaypointIconIds(),
+          ...getExternalSymbolRefs()
+        ]);
+  });
+  /** One allowed icon is fixed only when the template names one; a glob or
+   * a bare id matching a single symbol today may match more tomorrow. */
+  protected iconMode = computed<IconMode>(() => {
+    const allowed = this.allowedRefs().length;
+    if (!allowed) {
+      return 'free';
+    }
+    return allowed === 1 && templateIconMode(this.template()) === 'fixed'
+      ? 'fixed'
+      : 'constrained';
+  });
+  protected iconOptions = computed<IconOption[]>(() => {
+    symbolRegistryRevision();
+    if (this.iconMode() === 'free') {
+      return selListWaypointIcons(this.showAllIcons()).waypoint.icons.map(
+        (i) => ({ svgIcon: i.svgIcon ?? '' })
+      );
+    }
+    return this.allowedRefs().map((ref) => this.refOption(ref));
+  });
+  /** The options, plus the selected icon when the list lacks it, so the
+   * Icon field never shows blank for an icon the save will write. */
+  protected pickerOptions = computed<IconOption[]>(() => {
+    const options = this.iconOptions();
+    const selected = this.wptIcon();
+    const key = this.iconKey(selected);
+    return options.some((o) => this.iconKey(o) === key)
+      ? options
+      : [selected, ...options];
+  });
+  private pickedIcon = signal<IconOption | null>(null);
+  /** The selected icon: the user's pick while the template allows it,
+   * else the waypoint's own while it keeps its template, else the
+   * template's default. A registry refresh can narrow what is allowed. */
+  protected wptIcon = computed<IconOption>(() => {
+    const pick = this.pickedIcon();
+    if (
+      pick &&
+      (this.iconMode() === 'free' ||
+        (!!pick.ref && this.allowedRefs().includes(pick.ref)))
+    ) {
+      return pick;
+    }
+    return this.templateId() === this.openedTemplate()
+      ? this.openedIcon()
+      : this.templateIcon();
+  });
 
   constructor() {
     this.dialogIcon = this.data.addMode ? 'add_location' : 'edit_location';
+    this.templates.refresh();
 
-    // initialise waypoint icons and selections
-    this.rebuildIconOptions(false);
-    this.wptType = waypointCategory(this.data.waypoint.type);
-    this.openedCategory = this.wptType;
+    const properties = this.data.waypoint.feature.properties ?? {};
+    this.details = new TemplateDetails(properties, (f) =>
+      fieldUnit(f, this.templates.baseUnits(), this.app.config.units)
+    );
 
-    this.wptIcon.update(() => this.getIconDef(this.data.waypoint));
-
-    // If the current icon isn't visible in the merged Waypoints list (e.g. a
+    // If the current icon isn't visible in the Waypoints list (e.g. a
     // 'default:' pin or a non-waypoint-role symbol, both shown only under
     // "Show all symbols"), start with the slider on so the selection is shown.
-    if (this.wptType === 'waypoint') {
+    if (this.iconMode() === 'free') {
       const sel = this.wptIcon().svgIcon;
-      const visible = this.wptOptions['waypoint'].icons.some(
-        (i) => i.svgIcon === sel
-      );
-      if (sel && !visible) {
+      if (sel && !this.iconOptions().some((i) => i.svgIcon === sel)) {
         this.showAllIcons.set(true);
-        this.rebuildIconOptions(true);
       }
     }
 
-    this.iconsForSelection.set(
-      this.wptOptions[this.wptType]?.icons ?? this.wptOptions['waypoint'].icons
-    );
     this.wptDescription = this.data.waypoint.description ?? '';
     this.wptReadOnly = this.data.waypoint.feature.properties?.readOnly ?? false;
     const coords = this.data.waypoint.feature.geometry.coordinates ?? [0, 0];
@@ -751,58 +996,106 @@ export class WaypointDialog {
     if (save) {
       this.data.waypoint.name = this.inpName.value;
       this.data.waypoint.description = this.wptDescription;
-      if (!this.data.waypoint.type || this.wptType !== this.openedCategory) {
-        this.data.waypoint.type = this.wptType;
+      if (
+        !this.data.waypoint.type ||
+        this.templateId() !== this.openedTemplate()
+      ) {
+        this.data.waypoint.type = this.templateId();
       }
       this.data.waypoint.feature.geometry.coordinates = [
         this.wptLon,
         this.wptLat
       ];
-      // Only the 'waypoint' category participates in symbol overrides, so only
-      // it gets the bare-vs-default: persistence treatment. Other categories
-      // (start-pin, …) save their icon id verbatim.
-      (this.data.waypoint.feature.properties ??= {}).skIcon =
-        this.wptType === 'waypoint'
-          ? persistSkIcon(this.wptIcon().svgIcon)
-          : this.wptIcon().svgIcon;
+      const properties = (this.data.waypoint.feature.properties ??= {});
+      this.details.apply(this.fields(), properties);
+      // An icon the template names is saved as the template names it. One
+      // picked from the full picker gets the bare-vs-default: treatment that
+      // keeps a later symbol override from replacing the user's choice.
+      const icon = this.wptIcon();
+      properties.skIcon = icon.ref ?? persistSkIcon(icon.svgIcon);
     }
     this.dialogRef.close({ save: save, waypoint: this.data.waypoint });
   }
 
-  /** return the waypoint icon definition */
-  private getIconDef(wpt?: SKWaypoint): AppIconDef {
-    return getResourceIcon('waypoints', wpt ?? this.data.waypoint);
+  /** An icon a template names, as stored and as drawn. */
+  private refOption(ref: string): IconOption {
+    // A built-in template's icons are Freeboard's own and always draw the
+    // built-in artwork, as its former categories did.
+    const svgIcon = this.template().builtin
+      ? (getResourceIcon('waypoints', ref).svgIcon ?? ref)
+      : resolveSkIcon(ref);
+    return { ref, svgIcon };
   }
 
-  protected onShowAllToggle(checked: boolean) {
-    this.showAllIcons.set(checked);
-    this.rebuildIconOptions(checked);
-    // Stay on the current category (only the Waypoints chip shows the toggle).
-    const currentGroup = this.wptOptions[this.wptType]
-      ? this.wptType
-      : 'waypoint';
-    this.iconsForSelection.set(this.wptOptions[currentGroup].icons);
-  }
-
-  private rebuildIconOptions(showAll: boolean) {
-    this.wptOptions = selListWaypointIcons(showAll);
-    this.iconTypeSelection = Object.entries(this.wptOptions).map((i) => ({
-      id: i[0],
-      group: i[1].group
-    }));
-  }
-
-  protected handleWptTypeChange(value: string) {
-    this.iconsForSelection.set(this.wptOptions[value].icons);
-    if (value === this.openedCategory) {
-      this.wptIcon.update(() => this.getIconDef(this.data.waypoint));
-    } else {
-      this.wptIcon.set(this.wptOptions[value].icons[0]);
+  /** The waypoint's own icon, if its template allows it; else the
+   * template's default. The stored reference is kept as it is, so an edit
+   * never rewrites the icon, even one that can't be drawn just now. */
+  private openedIcon(): IconOption {
+    const skIcon = this.data.waypoint.feature.properties?.skIcon;
+    if (this.iconMode() === 'free') {
+      if (!skIcon) {
+        return this.templateIcon();
+      }
+      // A provider template's icon is drawn through the symbols; a
+      // built-in's as Freeboard has always drawn it (getResourceIcon keeps
+      // the AtoN, whale … artwork).
+      const generic =
+        getResourceIcon('waypoints', this.data.waypoint).svgIcon ?? 'waypoint';
+      const resolved = resolveSkIcon(skIcon);
+      return {
+        svgIcon:
+          this.template().builtin || resolved === FALLBACK_ICON
+            ? generic
+            : resolved,
+        ref: skIcon
+      };
     }
-    this.wptType = value;
+    return skIcon && this.allowedRefs().includes(skIcon)
+      ? this.refOption(skIcon)
+      : this.templateIcon();
   }
 
-  protected handleIconSelected(index: number) {
-    this.wptIcon.set(this.wptOptions[this.wptType].icons[index]);
+  /** The template's default icon. A provider template's is saved as the
+   * template names it, so a symbol override follows it. */
+  private templateIcon(): IconOption {
+    const t = this.template();
+    if (this.iconMode() === 'free') {
+      const icon = t.icon || PLAIN_WAYPOINT_TEMPLATE;
+      const svgIcon = resolveSkIcon(icon);
+      return t.builtin && svgIcon !== FALLBACK_ICON
+        ? { svgIcon }
+        : { svgIcon, ref: icon };
+    }
+    const allowed = this.allowedRefs();
+    const icon = t.icon;
+    return this.refOption(
+      (icon &&
+        (allowed.includes(icon)
+          ? icon
+          : allowed.find((r) => iconGlobMatch(icon, r)))) ||
+        allowed[0]
+    );
+  }
+
+  /** What tells two icons apart. In the full picker that is the drawing,
+   * since a selection may carry a stored reference the list writes another
+   * way (`marina` drawn as an `fsk:marina` override). */
+  protected iconKey(i: IconOption): string {
+    return this.iconMode() === 'free' ? i.svgIcon : (i.ref ?? i.svgIcon);
+  }
+
+  protected handleTemplateChange(id: string | undefined) {
+    if (!id) {
+      return;
+    }
+    this.pickedIcon.set(null);
+    this.pickedTemplate.set(id);
+  }
+
+  protected handleIconSelected(key: string) {
+    const icon = this.pickerOptions().find((i) => this.iconKey(i) === key);
+    if (icon && this.iconMode() !== 'fixed') {
+      this.pickedIcon.set(icon);
+    }
   }
 }

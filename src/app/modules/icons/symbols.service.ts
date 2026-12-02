@@ -47,6 +47,7 @@ export interface SymbolRegistryLike {
   getExternalWaypointIcons(showAll: boolean): Array<AppIconDef>;
   hasExternalVersion(id: string): boolean;
   getGpxMapping(ref: string): { gpxType?: string; gpxSym?: string } | null;
+  getExternalRefs(): string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -278,6 +279,18 @@ export class SymbolService implements SymbolRegistryLike {
   getGpxMapping(ref: string): { gpxType?: string; gpxSym?: string } | null {
     const idx = this.resolveSymbol(ref);
     return idx ? { gpxType: idx.gpxType, gpxSym: idx.gpxSym } : null;
+  }
+
+  /**
+   * Every provider symbol reference, in any namespace, except an `fsk:`
+   * override of a built-in (the bare built-in id already stands for it).
+   * The candidates a resource template's `icons` patterns match against.
+   */
+  getExternalRefs(): string[] {
+    return [...this.byRef.keys()].filter(
+      (ref) =>
+        !(ref.startsWith(`${FSK_NS}:`) && this.builtinIds.has(parseRef(ref).id))
+    );
   }
 
   /** True when a built-in id has an fsk override. */

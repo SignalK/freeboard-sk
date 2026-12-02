@@ -1,0 +1,104 @@
+import { inject, Injectable, signal } from '@angular/core';
+import { firstValueFrom, Observable } from 'rxjs';
+import { SignalKClient } from 'signalk-client-angular';
+import { AppFacade } from 'src/app/app.facade';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  ResourceTemplate,
+  findTemplate,
+  mergeTemplates,
+  parseTemplateListing
+} from './resource-templates';
+import { FALLBACK_BASE_UNITS } from './template-units';
+
+const isNotFound = (err: unknown) =>
+  (err as { status?: number })?.status === 404;
+
+/**
+ * The waypoint templates Freeboard offers: its built-ins merged with any a
+ * template provider publishes at `/resources/templates`. With no provider,
+ * only the built-ins, and Freeboard behaves as it did before templates.
+ */
+@Injectable({ providedIn: 'root' })
+export class ResourceTemplatesService {
+  private app = inject(AppFacade);
+  private signalk = inject(SignalKClient);
+
+  /** The built-ins by name, then the provider's templates by name. */
+  readonly waypointTemplates = signal<ResourceTemplate[]>(
+    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [])
+  );
+
+  /** Unit Preferences category → base unit, the server's custom ones too. */
+  readonly baseUnits =
+    signal<Readonly<Record<string, string>>>(FALLBACK_BASE_UNITS);
+
+  private inFlight: Promise<void> | null = null;
+
+  /** The template a waypoint's `type` names, or undefined for a plain one. */
+  waypointTemplate(type: string | undefined): ResourceTemplate | undefined {
+    return findTemplate(this.waypointTemplates(), type);
+  }
+
+  /**
+   * Fetch the templates and unit categories again. Cheap enough to run each
+   * time the waypoint dialog opens, which is how a template made in a
+   * template manager shows up without reloading Freeboard.
+   */
+  refresh(): Promise<void> {
+    this.inFlight ??= Promise.allSettled([
+      this.fetchTemplates(),
+      this.fetchBaseUnits()
+    ]).then(() => {
+      this.inFlight = null;
+    });
+    return this.inFlight;
+  }
+
+  private async fetchTemplates() {
+    try {
+      const listing = await firstValueFrom(
+        this.signalk.api.get(
+          this.app.skApiVersion,
+          '/resources/templates?resourceType=waypoints'
+        ) as Observable<unknown>
+      );
+      this.waypointTemplates.set(
+        mergeTemplates(
+          BUILTIN_WAYPOINT_TEMPLATES,
+          parseTemplateListing(listing, 'waypoints')
+        )
+      );
+    } catch (err) {
+      if (isNotFound(err)) {
+        // No template provider installed.
+        this.waypointTemplates.set(
+          mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [])
+        );
+      } else {
+        // A transient failure keeps the last good set.
+        this.app.debug('[ResourceTemplates] Could not load templates:', err);
+      }
+    }
+  }
+
+  private async fetchBaseUnits() {
+    try {
+      const res = (await firstValueFrom(
+        this.signalk.get(
+          '/signalk/v1/unitpreferences/categories'
+        ) as Observable<{ categoryToBaseUnit?: unknown }>
+      )) ?? { categoryToBaseUnit: undefined };
+      const map = res.categoryToBaseUnit;
+      if (map && typeof map === 'object' && !Array.isArray(map)) {
+        const units: Record<string, string> = { ...FALLBACK_BASE_UNITS };
+        for (const [k, v] of Object.entries(map)) {
+          if (typeof v === 'string') units[k] = v;
+        }
+        this.baseUnits.set(units);
+      }
+    } catch {
+      // A server without Unit Preferences: the fallback list stands.
+    }
+  }
+}
