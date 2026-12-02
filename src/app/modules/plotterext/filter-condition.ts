@@ -1,7 +1,7 @@
 // The condition grammar of `resources.setFilter`, shared by display filters
 // and by the `match` of an action's target entry (capability `actions`).
 
-import type { ResourceFilterCondition } from './types';
+import type { ResourceFilterCondition, ResourceFilterSpec } from './types';
 
 // Recognised condition operators (see ResourceFilterCondition).
 const FILTER_OPS = new Set([
@@ -28,6 +28,26 @@ export const isValidFilterCondition = (c: unknown): boolean =>
   typeof (c as { path?: unknown }).path === 'string' &&
   (c as { path: string }).path.length > 0 &&
   FILTER_OPS.has((c as { op?: unknown }).op as string);
+
+/**
+ * Whether the resource `id` / `resource` is displayed under one filter: it
+ * matches when it is in `ids` (if given) and satisfies every `match`
+ * condition (if given); `exclude` inverts that.
+ */
+export function passesFilter(
+  spec: ResourceFilterSpec,
+  id: string,
+  resource: unknown
+): boolean {
+  let matches = true;
+  if (spec.ids) {
+    matches = spec.ids.includes(id);
+  }
+  if (matches && spec.match) {
+    matches = spec.match.every((cond) => evalCondition(cond, resource));
+  }
+  return spec.mode === 'exclude' ? !matches : matches;
+}
 
 /** Whether `subject` satisfies one condition. */
 export function evalCondition(

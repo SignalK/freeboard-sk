@@ -271,12 +271,12 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: 'fsk_set_filter',
     description:
-      'Set a display-only filter for a resource type so Freeboard shows only (or hides) matching resources. Never modifies stored resources. `filter` follows the host API shape: { mode: "include"|"exclude", ids?, match?, label? }.',
+      'Set a display-only filter for a resource type so the Freeboard map shows only (or hides) matching resources. Never modifies stored resources. Freeboard filters "notes" and "waypoints" only (the map, not the resource lists, and never the active waypoint); other types fail with resources.typeNotSupported. `filter` follows the host API shape: { mode: "include"|"exclude", ids?, match?, label? }.',
     inputSchema: withSession(
       {
         type: {
           type: 'string',
-          description: 'Resource type to filter, e.g. "notes".'
+          description: 'Resource type to filter: "notes" or "waypoints".'
         },
         filter: {
           type: 'object',

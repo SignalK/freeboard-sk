@@ -20,6 +20,7 @@
 
 import {
   Injectable,
+  Injector,
   computed,
   effect,
   inject,
@@ -36,10 +37,12 @@ import * as uuid from 'uuid';
 import { AppFacade } from 'src/app/app.facade';
 import { SKResourceService } from 'src/app/modules/skresources/resources.service';
 import { MapService } from 'src/app/modules/map/ol/lib/map.service';
+import { CourseService } from 'src/app/modules/course/course.service';
 import { FIT_MAX_ZOOM, fitBbox, type LonLatBox } from 'src/app/lib/map-fit';
 import {
   FBCharts,
   FBNotes,
+  FBWaypoints,
   IAppConfig,
   LineString,
   Position
@@ -151,7 +154,7 @@ import {
   createResourceDisplayMethods,
   type PerItemDisplayType
 } from './resource-display-methods';
-import { evalCondition, isValidFilterCondition } from './filter-condition';
+import { isValidFilterCondition, passesFilter } from './filter-condition';
 import { parseParams } from './method-params';
 import {
   actionApplies,
@@ -190,6 +193,12 @@ const DEVICE_STATE_STORAGE_KEY = 'fb-plotterext-device-state';
 // The caller's asserted id is adopted into the handshake context.id, but state
 // stays under this single scope — one embedder per server in practice.
 const EMBEDDING_HOST_ID = 'embedding-host';
+
+// The resource types Freeboard applies display filters to.
+const FILTERABLE_TYPES = ['notes', 'waypoints'] as const;
+type FilterableResourceType = (typeof FILTERABLE_TYPES)[number];
+const isFilterable = (type: string): type is FilterableResourceType =>
+  (FILTERABLE_TYPES as readonly string[]).includes(type);
 
 /** `setVisibility` choices: extension id → item id → shown. */
 type VisibilityChoices = Record<string, Record<string, boolean>>;
@@ -1364,15 +1373,57 @@ export class PlotterExtensionService {
   >({});
 
   /** Notes to display: the resource cache with active filters applied. */
-  readonly visibleNotes = computed<FBNotes>(() => {
-    const notes = this.skres.notes();
-    const filters = this.resourceFilters()['notes'];
-    if (!filters || !Object.keys(filters).length) return notes;
+  readonly visibleNotes = computed<FBNotes>(() =>
+    this.applyFilters('notes', this.skres.notes())
+  );
+
+  /**
+   * Waypoints to display on the map: the resource cache with active filters
+   * applied, except for the waypoints in `alwaysShownWaypoints`. The
+   * Waypoints list does not use this; it lists every stored waypoint.
+   */
+  readonly visibleWaypoints = computed<FBWaypoints>(() =>
+    this.applyFilters('waypoints', this.skres.waypoints(), () =>
+      this.alwaysShownWaypoints()
+    )
+  );
+
+  /**
+   * Waypoints a display filter never hides. With a waypoint as the
+   * destination, the waypoint layer draws the destination marker (the bearing
+   * line's own marker is off), so hiding the active waypoint would leave the
+   * bearing line pointing at nothing.
+   */
+  readonly alwaysShownWaypoints = computed<ReadonlySet<string>>(
+    () => {
+      // The course service sets app.data.activeWaypoint before it publishes
+      // courseData, so reading courseData tracks changes to it.
+      this.course.courseData();
+      const active = this.app.data.activeWaypoint;
+      return new Set(active ? [active] : []);
+    },
+    { equal: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)) }
+  );
+
+  /**
+   * The resources of a filterable type that every active filter passes.
+   * Returns `items` itself when the type has no filter, so an unfiltered
+   * layer is not redrawn. `keep` is only read when a filter is active.
+   */
+  private applyFilters<T extends [string, unknown, boolean?]>(
+    type: FilterableResourceType,
+    items: T[],
+    keep?: () => ReadonlySet<string>
+  ): T[] {
+    const filters = this.resourceFilters()[type];
+    if (!filters || !Object.keys(filters).length) return items;
     const specs = Object.values(filters);
-    return notes.filter(([id, note]) =>
-      specs.every((spec) => this.passesFilter(spec, id, note))
+    const kept = keep?.();
+    return items.filter(
+      ([id, resource]) =>
+        kept?.has(id) || specs.every((spec) => passesFilter(spec, id, resource))
     );
-  });
+  }
 
   /** Active-filter chips for the host UI. */
   readonly filterChips = computed(() => {
@@ -1388,7 +1439,7 @@ export class PlotterExtensionService {
           extension,
           label:
             spec.label ??
-            `${this.manifests()[extension]?.name ?? extension} filter`
+            `${this.manifests()[extension]?.name ?? extension} ${type} filter`
         });
       }
     }
@@ -1428,20 +1479,16 @@ export class PlotterExtensionService {
     });
   }
 
-  private passesFilter(
-    spec: ResourceFilterSpec,
-    id: string,
-    resource: unknown
-  ): boolean {
-    let matches = true;
-    if (spec.ids) {
-      matches = spec.ids.includes(id);
-    }
-    if (matches && spec.match) {
-      matches = spec.match.every((cond) => evalCondition(cond, resource));
-    }
-    return spec.mode === 'exclude' ? !matches : matches;
+  // Looked up on first use (once a waypoint filter is active) rather than
+  // injected: CourseService's constructor runs an effect over the resource
+  // service, which the specs that build this service with a stubbed
+  // SKResourceService cannot satisfy. The first use can be inside a
+  // computed; Angular's injector builds services outside the reactive
+  // context, so CourseService's constructor effect is still allowed.
+  private get course(): CourseService {
+    return this.injector.get(CourseService);
   }
+  private injector = inject(Injector);
 
   private contexts = new Set<LiveContext>();
   private windows = inject(ExtWindowService);
@@ -3622,6 +3669,14 @@ export class PlotterExtensionService {
             'resources.setFilter requires a type and a filter with mode plus ids and/or match',
             { code: RPC_ERRORS.INVALID_PARAMS, reason: 'INVALID_FILTER' }
           );
+        }
+        // Refused rather than stored: a filter Freeboard does not apply
+        // would show a chip and change nothing.
+        if (!isFilterable(type)) {
+          throw new RpcError(`Cannot filter ${type}`, {
+            reason: 'resources.typeNotSupported',
+            data: { type }
+          });
         }
         this.setResourceFilter(extension, type, filter);
         return {};

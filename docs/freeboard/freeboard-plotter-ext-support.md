@@ -464,6 +464,52 @@ parseable instant is `charts.badRequest`.
 | `src/app/modules/skresources/resources.service.ts` | `chartsForHostApi` / `setChartsVisibility` / `setChartsOpacity` / `setChartsOrder` / `setChartsTime` / `chartIsTemporal` |
 | `src/app/lib/chart-time.ts`, `src/app/modules/map/ol/lib/charts/chart-utils.ts` | the time model (timeline, instants) and how an instant is applied to each OpenLayers source |
 
+## The `resources.filter` capability
+
+`resources.setFilter` / `resources.clearFilter` narrow what the map draws for a
+resource type. They never touch stored resources or the user's own display
+choices (`resources.display` below): a filter sits on top of them, and clearing
+it puts back exactly what was drawn before.
+
+### Where filters apply
+
+Freeboard filters **notes** and **waypoints**. `visibleNotes` and
+`visibleWaypoints` in `PlotterExtensionService` are the resource caches with
+every active filter for that type applied, composed by intersection, and they
+feed the map's notes and waypoints layers. With no filter on a type they return
+the cache itself, so the layer is not redrawn.
+
+- **Map only.** The Waypoints and Notes lists ignore extension filters. They are
+  the user's catalogue of everything stored, and the place to tick a resource on
+  or off, so a resource an extension hides from the map can still be found,
+  edited and deleted there. The filter chip on the map says why something is
+  missing.
+- **The active waypoint is never filtered out.** With a waypoint as the
+  destination, the bearing line draws no marker of its own and relies on the
+  waypoint layer, so hiding that waypoint would leave the line pointing at
+  nothing. `alwaysShownWaypoints` holds the ids a filter never hides.
+
+The predicate (`passesFilter`: `ids`, then every `match` condition, inverted for
+`exclude`) and the condition evaluator live in `filter-condition.ts`, shared
+with action targets.
+
+### Error reasons
+
+`INVALID_FILTER` (missing `type`, or a filter without a valid `mode` and
+`ids`/`match`), checked first. Then `resources.typeNotSupported` for any type
+other than notes and waypoints, with `data.type` naming it. Freeboard refuses
+the filter rather than storing it, because a stored filter would show a chip and
+change nothing. `resources.clearFilter` accepts any type: clearing a filter that
+does not exist is a no-op.
+
+### Key files
+
+| File | Role |
+|------|------|
+| `src/app/modules/plotterext/plotterext.service.ts` | `resourceFilters`, `visibleNotes` / `visibleWaypoints`, `alwaysShownWaypoints`, `filterChips`, the `resources.setFilter` / `clearFilter` handlers |
+| `src/app/modules/plotterext/filter-condition.ts` | `passesFilter`, `evalCondition`, condition validation |
+| `src/app/modules/map/fb-map.component.html` | binds the notes and waypoints layers to the filtered lists |
+
 ## The `resources.display` capability
 
 `resources.show` / `resources.hide` change, one resource at a time, the same
