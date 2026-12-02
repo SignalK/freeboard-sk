@@ -271,4 +271,32 @@ describe('SKResourceService waypoint display choices', () => {
     await s.refreshWaypoints();
     expect(shown()).toEqual(['m2']);
   });
+
+  it('shows an unticked waypoint edited in place into a rule, at the next choice', async () => {
+    s.resetWaypointDisplay('all');
+    s.addWaypointShowRule({ match: MARINA });
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['a1'], false);
+    // A local edit moves it into the marina rule before the server has it.
+    const cached = s.waypoints().find((w) => w[0] === 'a1') as FBWaypoint;
+    (cached[1] as unknown as { type: string }).type = 'custom:marina';
+
+    s.addWaypointShowRule({
+      match: [{ path: 'type', op: 'eq', value: 'custom:fuel' }]
+    });
+    expect(shown()).toContain('a1');
+  });
+
+  it('treats a filtered refresh as a partial load, keeping what it leaves out', async () => {
+    s.addWaypointShowRule({ match: MARINA });
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['m1'], false);
+
+    listFromServer.mockResolvedValueOnce(SOUTH.map(copy) as never);
+    await s.refreshWaypoints('position=[0,0]&distance=1000');
+    expect(s.waypoints().map((w) => w[0])).toContain('m1');
+
+    await s.refreshWaypoints();
+    expect(shown()).toEqual(['m2']);
+  });
 });

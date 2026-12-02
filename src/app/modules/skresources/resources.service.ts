@@ -3038,6 +3038,36 @@ export class SKResourceService {
   }
 
   /**
+   * After a choice changes, decide each cached waypoint (all, or just `ids`)
+   * again from what selected it before and what selects it now (see
+   * nextShown), and record the new reasons. A cached waypoint edited in place
+   * into a rule's match is shown here, not left for a refetch that would no
+   * longer see the change.
+   */
+  private reconcileWaypoints(ids?: ReadonlySet<string>) {
+    const reasonsOf = this.waypointReasoner();
+    const cache = untracked(() => this.waypointCacheSignal());
+    let changed = false;
+    const next = cache.map((w): FBWaypoint => {
+      if (ids && !ids.has(w[0])) {
+        return w;
+      }
+      const now = reasonsOf(w[0], w[1]);
+      const before = this.waypointReasons.get(w[0]) ?? now;
+      this.waypointReasons.set(w[0], now);
+      const shown = nextShown(!!w[2], before, now);
+      if (shown === !!w[2]) {
+        return w;
+      }
+      changed = true;
+      return [w[0], w[1], shown];
+    });
+    if (changed) {
+      this.waypointCacheSignal.set(next);
+    }
+  }
+
+  /**
    * @description Refresh Waypoint cache with entries fetched from sk server
    * @param query Filter criteria for wapoints in placed in the cache
    */
@@ -3051,7 +3081,8 @@ export class SKResourceService {
         this.setWaypointsShown([this.app.data.activeWaypoint], true);
       }
       const wpts = await this.listFromServer<FBWaypoint>('waypoints', query);
-      this.mergeWaypoints(wpts);
+      // A filtered listing is part of the store: keep what it leaves out.
+      this.mergeWaypoints(wpts, !!query);
     } catch (err) {
       this.app.debug('** refreshWaypoints:', err);
       // Keep the session's hides through the empty cache, so a transient
@@ -3174,7 +3205,7 @@ export class SKResourceService {
         !w[2] && selects(selection, w[0], w[1]) ? [w[0], w[1], true] : w
       )
     );
-    this.recordWaypointReasons();
+    this.reconcileWaypoints();
   }
 
   /**

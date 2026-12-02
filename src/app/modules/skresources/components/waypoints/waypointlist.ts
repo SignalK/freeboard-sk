@@ -213,6 +213,11 @@ export class WaypointListComponent extends ResourceListBase {
   protected itemSelect(checked: boolean, id: string) {
     this.markItem(checked, id);
     this.skres.setWaypointsShown([id], checked);
+    // A waypoint not loaded yet: load the list's copy, so the map shows it now.
+    const entry = this.fullList.find((w) => w[0] === id);
+    if (checked && entry && !this.skres.fromCache('waypoints', id)) {
+      this.skres.mergeWaypoints([[id, entry[1], true]], true);
+    }
   }
 
   /**
