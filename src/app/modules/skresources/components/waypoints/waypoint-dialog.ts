@@ -21,6 +21,7 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { MatExpansionModule } from '@angular/material/expansion';
 import {
   MatDialogModule,
   MatDialogRef,
@@ -138,7 +139,8 @@ interface DialogData {
     ReactiveFormsModule,
     MatTooltip,
     MatChipsModule,
-    MatSlideToggleModule
+    MatSlideToggleModule,
+    MatExpansionModule
   ],
   template: `
     <div class="_ap-waypoint">
@@ -158,6 +160,189 @@ interface DialogData {
       <mat-dialog-content>
         <div style="display: flex">
           <div style="flex: 1 1 auto">
+            <mat-expansion-panel
+              class="_ap-wpt-position-group"
+              [expanded]="positionOpen()"
+              (opened)="positionOpen.set(true)"
+              (closed)="positionOpen.set(false)"
+            >
+              <mat-expansion-panel-header>
+                <mat-panel-title>Position</mat-panel-title>
+                <mat-panel-description>
+                  @if (positionInvalid()) {
+                    <span class="_ap-wpt-error">Not a valid position</span>
+                  } @else {
+                    <span>{{
+                      wptLat | coords: app.config.units.positionFormat : true
+                    }}</span>
+                    <span
+                      >&nbsp;&nbsp;{{
+                        wptLon | coords: app.config.units.positionFormat
+                      }}</span
+                    >
+                  }
+                </mat-panel-description>
+              </mat-expansion-panel-header>
+              @if (wptReadOnly) {
+                <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
+                  <div style="display:flex;">
+                    <div style="width:45px;font-weight:bold;">Lat:</div>
+                    <div
+                      style="flex: 1 1 auto;"
+                      [innerText]="
+                        wptLat | coords: app.config.units.positionFormat : true
+                      "
+                    ></div>
+                  </div>
+                  <div style="display:flex;padding-left: 5px;">
+                    <div style="width:45px;font-weight:bold;">Lon:</div>
+                    <div
+                      style="flex: 1 1 auto;"
+                      [innerText]="
+                        wptLon | coords: app.config.units.positionFormat
+                      "
+                    ></div>
+                  </div>
+                </div>
+              } @else {
+                <div class="_ap-wpt-position">
+                  <mat-chip-listbox
+                    aria-label="Position format"
+                    (change)="setEntryFormat($event.value)"
+                  >
+                    @for (f of entryFormats; track f.id) {
+                      <!-- The active chip is not selectable, so clicking it
+                        again cannot leave the dialog with no format. -->
+                      <mat-chip-option
+                        [value]="f.id"
+                        [selected]="entryFormat() === f.id"
+                        [selectable]="entryFormat() !== f.id"
+                        [matTooltip]="f.description"
+                        >{{ f.label }}</mat-chip-option
+                      >
+                    }
+                  </mat-chip-listbox>
+
+                  @if (entryFormat() === 'UTM') {
+                    <div class="_ap-wpt-coords" [formGroup]="inpUtm">
+                      <mat-form-field floatLabel="always" style="width:80px;">
+                        <mat-label>Zone</mat-label>
+                        <input
+                          matInput
+                          type="number"
+                          min="1"
+                          max="60"
+                          step="1"
+                          required
+                          formControlName="zone"
+                        />
+                      </mat-form-field>
+                      <mat-form-field floatLabel="always" style="width:80px;">
+                        <mat-label>N/S</mat-label>
+                        <mat-select formControlName="hemisphere">
+                          <mat-option value="N">N</mat-option>
+                          <mat-option value="S">S</mat-option>
+                        </mat-select>
+                      </mat-form-field>
+                      <mat-form-field floatLabel="always">
+                        <mat-label>Easting (m)</mat-label>
+                        <input
+                          matInput
+                          type="number"
+                          required
+                          formControlName="easting"
+                        />
+                      </mat-form-field>
+                      <mat-form-field floatLabel="always">
+                        <mat-label>Northing (m)</mat-label>
+                        <input
+                          matInput
+                          type="number"
+                          required
+                          formControlName="northing"
+                        />
+                      </mat-form-field>
+                    </div>
+                    @if (utmUnavailable()) {
+                      <div class="_ap-wpt-error" role="alert">
+                        UTM covers 80°S to 84°N only. Use another format for
+                        this position.
+                      </div>
+                    }
+                    @if (inpUtm.invalid && (inpUtm.dirty || inpUtm.touched)) {
+                      <div class="_ap-wpt-error" role="alert">
+                        Not a valid UTM position (zone 1-60, between 80°S and
+                        84°N).
+                      </div>
+                    }
+                  } @else {
+                    <div class="_ap-wpt-coords">
+                      <div class="_ap-wpt-axis">
+                        <mat-form-field floatLabel="always">
+                          <mat-label>Latitude</mat-label>
+                          <input
+                            matInput
+                            type="text"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            required
+                            [placeholder]="example().lat"
+                            [formControl]="inpLat"
+                            (input)="onAngleInput($event, 'lat')"
+                            (blur)="tidyAngle('lat')"
+                          />
+                          <mat-hint>e.g. {{ example().lat }}</mat-hint>
+                          @if (inpLat.invalid) {
+                            <mat-error>Not a valid latitude.</mat-error>
+                          }
+                        </mat-form-field>
+                        <mat-form-field floatLabel="always" class="_ap-wpt-hem">
+                          <mat-label>N/S</mat-label>
+                          <mat-select
+                            aria-label="Latitude hemisphere"
+                            [formControl]="inpLatHem"
+                          >
+                            <mat-option value="N">N</mat-option>
+                            <mat-option value="S">S</mat-option>
+                          </mat-select>
+                        </mat-form-field>
+                      </div>
+                      <div class="_ap-wpt-axis">
+                        <mat-form-field floatLabel="always">
+                          <mat-label>Longitude</mat-label>
+                          <input
+                            matInput
+                            type="text"
+                            inputmode="decimal"
+                            autocomplete="off"
+                            required
+                            [placeholder]="example().lon"
+                            [formControl]="inpLon"
+                            (input)="onAngleInput($event, 'lon')"
+                            (blur)="tidyAngle('lon')"
+                          />
+                          <mat-hint>e.g. {{ example().lon }}</mat-hint>
+                          @if (inpLon.invalid) {
+                            <mat-error>Not a valid longitude.</mat-error>
+                          }
+                        </mat-form-field>
+                        <mat-form-field floatLabel="always" class="_ap-wpt-hem">
+                          <mat-label>E/W</mat-label>
+                          <mat-select
+                            aria-label="Longitude hemisphere"
+                            [formControl]="inpLonHem"
+                          >
+                            <mat-option value="E">E</mat-option>
+                            <mat-option value="W">W</mat-option>
+                          </mat-select>
+                        </mat-form-field>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
+            </mat-expansion-panel>
+
             <div>
               <mat-form-field floatLabel="always" style="width:100%;">
                 <mat-label>Name</mat-label>
@@ -188,190 +373,31 @@ interface DialogData {
               </mat-form-field>
             </div>
 
-            @if (wptReadOnly) {
-              <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
-                <div style="display:flex;">
-                  <div style="width:45px;font-weight:bold;">Lat:</div>
-                  <div
-                    style="flex: 1 1 auto;"
-                    [innerText]="
-                      wptLat | coords: app.config.units.positionFormat : true
-                    "
-                  ></div>
-                </div>
-                <div style="display:flex;padding-left: 5px;">
-                  <div style="width:45px;font-weight:bold;">Lon:</div>
-                  <div
-                    style="flex: 1 1 auto;"
-                    [innerText]="
-                      wptLon | coords: app.config.units.positionFormat
-                    "
-                  ></div>
-                </div>
-              </div>
-            } @else {
-              <div class="_ap-wpt-position">
-                <mat-chip-listbox
-                  aria-label="Position format"
-                  (change)="setEntryFormat($event.value)"
-                >
-                  @for (f of entryFormats; track f.id) {
-                    <!-- The active chip is not selectable, so clicking it
-                    again cannot leave the dialog with no format. -->
-                    <mat-chip-option
-                      [value]="f.id"
-                      [selected]="entryFormat() === f.id"
-                      [selectable]="entryFormat() !== f.id"
-                      [matTooltip]="f.description"
-                      >{{ f.label }}</mat-chip-option
-                    >
-                  }
-                </mat-chip-listbox>
-
-                @if (entryFormat() === 'UTM') {
-                  <div class="_ap-wpt-coords" [formGroup]="inpUtm">
-                    <mat-form-field floatLabel="always" style="width:80px;">
-                      <mat-label>Zone</mat-label>
-                      <input
-                        matInput
-                        type="number"
-                        min="1"
-                        max="60"
-                        step="1"
-                        required
-                        formControlName="zone"
-                      />
-                    </mat-form-field>
-                    <mat-form-field floatLabel="always" style="width:80px;">
-                      <mat-label>N/S</mat-label>
-                      <mat-select formControlName="hemisphere">
-                        <mat-option value="N">N</mat-option>
-                        <mat-option value="S">S</mat-option>
-                      </mat-select>
-                    </mat-form-field>
-                    <mat-form-field floatLabel="always">
-                      <mat-label>Easting (m)</mat-label>
-                      <input
-                        matInput
-                        type="number"
-                        required
-                        formControlName="easting"
-                      />
-                    </mat-form-field>
-                    <mat-form-field floatLabel="always">
-                      <mat-label>Northing (m)</mat-label>
-                      <input
-                        matInput
-                        type="number"
-                        required
-                        formControlName="northing"
-                      />
-                    </mat-form-field>
-                  </div>
-                  @if (utmUnavailable()) {
-                    <div class="_ap-wpt-error" role="alert">
-                      UTM covers 80°S to 84°N only. Use another format for this
-                      position.
-                    </div>
-                  }
-                  @if (inpUtm.invalid && (inpUtm.dirty || inpUtm.touched)) {
-                    <div class="_ap-wpt-error" role="alert">
-                      Not a valid UTM position (zone 1-60, between 80°S and
-                      84°N).
-                    </div>
-                  }
-                } @else {
-                  <div class="_ap-wpt-coords">
-                    <div class="_ap-wpt-axis">
-                      <mat-form-field floatLabel="always">
-                        <mat-label>Latitude</mat-label>
-                        <input
-                          matInput
-                          type="text"
-                          inputmode="decimal"
-                          autocomplete="off"
-                          required
-                          [placeholder]="example().lat"
-                          [formControl]="inpLat"
-                          (input)="onAngleInput($event, 'lat')"
-                          (blur)="tidyAngle('lat')"
-                        />
-                        <mat-hint>e.g. {{ example().lat }}</mat-hint>
-                        @if (inpLat.invalid) {
-                          <mat-error>Not a valid latitude.</mat-error>
-                        }
-                      </mat-form-field>
-                      <mat-form-field floatLabel="always" class="_ap-wpt-hem">
-                        <mat-label>N/S</mat-label>
-                        <mat-select
-                          aria-label="Latitude hemisphere"
-                          [formControl]="inpLatHem"
-                        >
-                          <mat-option value="N">N</mat-option>
-                          <mat-option value="S">S</mat-option>
-                        </mat-select>
-                      </mat-form-field>
-                    </div>
-                    <div class="_ap-wpt-axis">
-                      <mat-form-field floatLabel="always">
-                        <mat-label>Longitude</mat-label>
-                        <input
-                          matInput
-                          type="text"
-                          inputmode="decimal"
-                          autocomplete="off"
-                          required
-                          [placeholder]="example().lon"
-                          [formControl]="inpLon"
-                          (input)="onAngleInput($event, 'lon')"
-                          (blur)="tidyAngle('lon')"
-                        />
-                        <mat-hint>e.g. {{ example().lon }}</mat-hint>
-                        @if (inpLon.invalid) {
-                          <mat-error>Not a valid longitude.</mat-error>
-                        }
-                      </mat-form-field>
-                      <mat-form-field floatLabel="always" class="_ap-wpt-hem">
-                        <mat-label>E/W</mat-label>
-                        <mat-select
-                          aria-label="Longitude hemisphere"
-                          [formControl]="inpLonHem"
-                        >
-                          <mat-option value="E">E</mat-option>
-                          <mat-option value="W">W</mat-option>
-                        </mat-select>
-                      </mat-form-field>
-                    </div>
-                  </div>
-                }
-              </div>
-            }
-
             <div style="font-size: 10pt;display:flex;flex-wrap:wrap">
               <div>
                 <div>
                   <div
                     style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;"
                   >
-                    <mat-chip-listbox
-                      selectable
-                      aria-label="Template"
-                      [disabled]="wptReadOnly"
-                      (change)="handleTemplateChange($event.value)"
+                    <mat-form-field
+                      floatLabel="always"
+                      class="_ap-wpt-template-field"
                     >
-                      @for (t of templateList(); track t.id) {
-                        <!-- The active chip is not selectable, so clicking it
-                        again cannot leave the waypoint with no template. -->
-                        <mat-chip-option
-                          [value]="t.id"
-                          [selected]="templateId() === t.id"
-                          [selectable]="templateId() !== t.id"
-                          [matTooltip]="t.description ?? ''"
-                        >
-                          {{ t.name }}
-                        </mat-chip-option>
+                      <mat-label>Template</mat-label>
+                      <mat-select
+                        aria-label="Template"
+                        [value]="templateId()"
+                        [disabled]="wptReadOnly"
+                        (selectionChange)="handleTemplateChange($event.value)"
+                      >
+                        @for (t of templateList(); track t.id) {
+                          <mat-option [value]="t.id">{{ t.name }}</mat-option>
+                        }
+                      </mat-select>
+                      @if (template().description; as d) {
+                        <mat-hint>{{ d }}</mat-hint>
                       }
-                    </mat-chip-listbox>
+                    </mat-form-field>
                     @if (iconMode() === 'free' && !wptReadOnly) {
                       <mat-slide-toggle
                         labelPosition="before"
@@ -522,6 +548,14 @@ interface DialogData {
         padding-bottom: 10px;
       }
 
+      ._ap-wpt-position-group {
+        margin-bottom: 16px;
+      }
+
+      ._ap-wpt-template-field {
+        flex: 1 1 200px;
+      }
+
       ._ap-wpt-coords {
         display: flex;
         flex-wrap: wrap;
@@ -602,6 +636,10 @@ export class WaypointDialog {
   // without editing never moves the waypoint.
   protected wptLat: number;
   protected wptLon: number;
+
+  /** The position group starts closed: a waypoint is usually placed on the
+   *  map, so its position rarely needs typing. */
+  protected positionOpen = signal(false);
 
   protected readonly entryFormats = COORD_ENTRY_FORMATS;
   protected entryFormat = signal<CoordEntryFormat>('DD');

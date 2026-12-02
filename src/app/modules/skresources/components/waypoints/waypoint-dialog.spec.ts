@@ -215,6 +215,55 @@ const saveButton = (f: ComponentFixture<WaypointDialog>) =>
     (b) => b.textContent?.trim() === 'SAVE'
   ) as HTMLButtonElement;
 
+const templateSelect = (f: ComponentFixture<WaypointDialog>) =>
+  f.debugElement.query(By.css('mat-select[aria-label="Template"]'));
+
+/** The template the dropdown shows. A list shows its value once its
+ *  options exist, one change detection after the first. */
+const selectedTemplate = (f: ComponentFixture<WaypointDialog>) => {
+  f.detectChanges();
+  return (templateSelect(f).nativeElement as HTMLElement)
+    .querySelector('.mat-mdc-select-value-text')
+    ?.textContent?.trim();
+};
+
+const overlayOptions = () =>
+  Array.from(
+    TestBed.inject(OverlayContainer)
+      .getContainerElement()
+      .querySelectorAll('mat-option')
+  ) as HTMLElement[];
+
+/** The templates the dropdown offers, in order. */
+async function templateNames(f: ComponentFixture<WaypointDialog>) {
+  const select = templateSelect(f).componentInstance as MatSelect;
+  select.open();
+  f.detectChanges();
+  await f.whenStable();
+  const names = overlayOptions().map((o) => o.textContent?.trim());
+  select.close();
+  f.detectChanges();
+  await f.whenStable();
+  return names;
+}
+
+async function pickTemplate(f: ComponentFixture<WaypointDialog>, name: string) {
+  (templateSelect(f).componentInstance as MatSelect).open();
+  f.detectChanges();
+  await f.whenStable();
+  overlayOptions()
+    .find((o) => o.textContent?.trim() === name)
+    ?.click();
+  f.detectChanges();
+  await f.whenStable();
+}
+
+/** The waypoint name field (the position group comes first in the form). */
+const nameInput = (f: ComponentFixture<WaypointDialog>) =>
+  Array.from(el(f).querySelectorAll('mat-form-field'))
+    .find((m) => m.querySelector('mat-label')?.textContent?.trim() === 'Name')
+    ?.querySelector('input') as HTMLInputElement;
+
 function save(
   f: ComponentFixture<WaypointDialog>,
   close: Mock<(r: Closed) => void>
@@ -477,17 +526,6 @@ describe('waypoint dialog position entry', () => {
  * picks a different category.
  */
 describe('waypoint dialog type', () => {
-  const chip = (f: ComponentFixture<WaypointDialog>, group: string) =>
-    Array.from(el(f).querySelectorAll('mat-chip-option')).find(
-      (c) => c.textContent?.trim() === group
-    ) as HTMLElement;
-
-  // The position-format chips sit beside the category chips.
-  const selectedChips = (f: ComponentFixture<WaypointDialog>) =>
-    Array.from(
-      el(f).querySelectorAll('mat-chip-option.mat-mdc-chip-selected')
-    ).map((c) => c.textContent?.trim());
-
   function saved(
     f: ComponentFixture<WaypointDialog>,
     close: Mock<(r: Closed) => void>
@@ -499,7 +537,7 @@ describe('waypoint dialog type', () => {
   }
 
   async function rename(f: ComponentFixture<WaypointDialog>, name: string) {
-    const input = el(f).querySelector('input[type="text"]') as HTMLInputElement;
+    const input = nameInput(f);
     input.value = name;
     input.dispatchEvent(new Event('input'));
     f.detectChanges();
@@ -510,7 +548,7 @@ describe('waypoint dialog type', () => {
     'keeps an unrecognised type %s when only the name is edited',
     async (type) => {
       const { fixture, close } = await open([10, 20], 'XY', type);
-      expect(selectedChips(fixture)).toContain('Waypoints');
+      expect(selectedTemplate(fixture)).toBe('Waypoints');
       await rename(fixture, 'Renamed');
       const w = saved(fixture, close);
       expect(w.name).toBe('Renamed');
@@ -520,19 +558,13 @@ describe('waypoint dialog type', () => {
 
   it('shows a legacy pseudoAtoN as Pseudo AtoN and saves it unchanged', async () => {
     const { fixture, close } = await open([10, 20], 'XY', 'pseudoAtoN');
-    expect(selectedChips(fixture)).toContain('Pseudo AtoN');
+    expect(selectedTemplate(fixture)).toBe('Pseudo AtoN');
     expect(saved(fixture, close).type).toBe('pseudoAtoN');
   });
 
   it('sets the type to the category the user picks', async () => {
     const { fixture, close } = await open([10, 20], 'XY', 'custom:marina');
-    (
-      chip(fixture, 'Sightings').querySelector(
-        '.mat-mdc-chip-action'
-      ) as HTMLElement
-    ).click();
-    fixture.detectChanges();
-    await fixture.whenStable();
+    await pickTemplate(fixture, 'Sightings');
     expect(saved(fixture, close).type).toBe('whale');
   });
 
@@ -585,34 +617,6 @@ describe('waypoint dialog templates', () => {
     ...(icons ? { icons } : {})
   });
 
-  const chipNames = (f: ComponentFixture<WaypointDialog>) =>
-    Array.from(
-      el(f).querySelectorAll(
-        'mat-chip-listbox[aria-label="Template"] mat-chip-option'
-      )
-    ).map((c) => c.textContent?.trim());
-
-  const selectedTemplate = (f: ComponentFixture<WaypointDialog>) =>
-    el(f)
-      .querySelector(
-        'mat-chip-listbox[aria-label="Template"] mat-chip-option.mat-mdc-chip-selected'
-      )
-      ?.textContent?.trim();
-
-  async function pickTemplate(
-    f: ComponentFixture<WaypointDialog>,
-    name: string
-  ) {
-    const chip = Array.from(
-      el(f).querySelectorAll(
-        'mat-chip-listbox[aria-label="Template"] mat-chip-option'
-      )
-    ).find((c) => c.textContent?.trim() === name) as HTMLElement;
-    (chip.querySelector('.mat-mdc-chip-action') as HTMLElement).click();
-    f.detectChanges();
-    await f.whenStable();
-  }
-
   const detailLabels = (f: ComponentFixture<WaypointDialog>) =>
     Array.from(el(f).querySelectorAll('._ap-wpt-details mat-label')).map((l) =>
       l.textContent?.trim()
@@ -654,7 +658,7 @@ describe('waypoint dialog templates', () => {
   it('offers only the built-ins, with no Details, when no provider is installed', async () => {
     const { fixture, templates } = await open([10, 20]);
     expect(templates.refresh).toHaveBeenCalled();
-    expect(chipNames(fixture)).toEqual([
+    expect(await templateNames(fixture)).toEqual([
       'Waypoints',
       'Pseudo AtoN',
       'Sightings',
@@ -669,7 +673,7 @@ describe('waypoint dialog templates', () => {
     const { fixture } = await open([10, 20], 'XY', 'waypoint', {
       templates: templatesStub([marina])
     });
-    expect(chipNames(fixture)).toContain('Marina');
+    expect(await templateNames(fixture)).toContain('Marina');
     await pickTemplate(fixture, 'Marina');
     expect(selectedTemplate(fixture)).toBe('Marina');
     expect(detailLabels(fixture)).toEqual(['Fuel', 'Minimum depth', 'Score']);
@@ -685,7 +689,7 @@ describe('waypoint dialog templates', () => {
     await pickTemplate(fixture, 'Marina');
     // Fuel is required.
     expect(saveButton(fixture).disabled).toBe(true);
-    await pick(fixture, 2, 'diesel');
+    await pick(fixture, 3, 'diesel'); // after the hemispheres and template
     type(fixture, field(fixture, 'minDepth'), '10');
     expect(saveButton(fixture).disabled).toBe(false);
 
@@ -801,5 +805,38 @@ describe('waypoint dialog templates', () => {
     });
     expect(saveButton(fixture)).toBeUndefined();
     expect(field(fixture, 'minDepth').readOnly).toBe(true);
+  });
+});
+
+/**
+ * Position entry sits in a group at the top that starts collapsed, so the
+ * name, description and template details read as one form. The group's
+ * header still says where the waypoint is, or that the entry is invalid.
+ */
+describe('waypoint dialog position group', () => {
+  const group = (f: ComponentFixture<WaypointDialog>) =>
+    el(f).querySelector('mat-expansion-panel._ap-wpt-position-group');
+
+  it('comes first, closed, and shows the position in its header', async () => {
+    const { fixture } = await open([-81.09, 24.7]);
+    const panel = group(fixture);
+    expect(
+      el(fixture).querySelector('mat-dialog-content mat-expansion-panel')
+    ).toBe(panel);
+    expect(panel?.classList).not.toContain('mat-expanded');
+    const header =
+      panel?.querySelector('mat-panel-description')?.textContent ?? '';
+    expect(header).toMatch(/24\.7/);
+    expect(header).toMatch(/-?81\.09/);
+  });
+
+  it('says so in its header when the entry is not a valid position', async () => {
+    const { fixture } = await open([10, 20]);
+    const [lat] = positionInputs(fixture);
+    type(fixture, lat, '95');
+    expect(
+      group(fixture)?.querySelector('mat-panel-description')?.textContent
+    ).toContain('Not a valid position');
+    expect(saveButton(fixture).disabled).toBe(true);
   });
 });
