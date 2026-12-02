@@ -278,7 +278,7 @@ required and optional capabilities and lists your contributions. A real one
 | `resources`         | Run resource queries (`resources.list`)                       |
 | `resources.filter`  | Push display filters (`resources.setFilter`)                  |
 | `resources.display` | Show and hide individual stored resources — one waypoint, note, region, route or chart (`resources.show` / `resources.hide`) |
-| `resources.displayMatch` | Show and hide every stored resource matching a property `match`, or make the display exactly the matches (`exclusive`) |
+| `resources.displayMatch` | Display every resource matching a property `match`, all or none of a type (`all`), or exactly a selection (`exclusive`) |
 | `map`               | Read/drive/follow the map view (`map.*`, `map.view` event)    |
 | `map.pick`          | Ask the user to pick a point or feature (`map.pick`, `map.picked` event) |
 | `routes`            | Read & edit the routes on the chart (`route.*`)               |
@@ -570,11 +570,12 @@ Points that generalise:
   lasts only until the user clears it. To change what the user has chosen to
   display — bring one waypoint into view, hide one note — use `resources.show`
   / `resources.hide` (capability `resources.display`) instead. With
-  `resources.displayMatch` the same calls take a `match` in the filter grammar,
-  and `exclusive: true` on `show` makes the display exactly the matches:
-  "show every marina with diesel, and nothing else" is one call, whose
-  `matched` result tells you how many there were. Check for the capability
-  first — an older host may ignore `match` and `exclusive`.
+  `resources.displayMatch`, `show` also takes a `match` in the filter grammar,
+  and `exclusive: true` makes the display exactly the matches: "show every
+  marina with diesel, and nothing else" is one call. A `match` is a standing
+  choice — marinas the host loads later, as the user pans, follow it too — and
+  `all: true` on `show` or `hide` resets the type to everything or nothing.
+  Check for the capability first — an older host may ignore these fields.
 - **Create, edit and delete through the server.** The host API has no resource
   CRUD: write with the server's resources API (`POST`/`PUT`/`DELETE` on
   `/signalk/v2/api/resources/<type>`), and the host follows the change. Call
