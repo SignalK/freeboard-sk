@@ -1830,20 +1830,17 @@ export class PlotterExtensionService {
     visible: boolean
   ): Promise<void> {
     if (type === 'charts') {
-      const charts = await this.skres.chartsForHostApi();
-      await this.skres.setChartsVisibility(
-        charts.map((c) => c[0]),
-        visible
-      );
+      await this.skres.setAllChartsVisible(visible);
       return;
     }
-    const routeIds =
-      type === 'routes' && !visible ? this.skres.routes().map((r) => r[0]) : [];
     await this.skres.setAllStoredVisible(type, visible);
-    for (const id of routeIds) {
-      const buf = this.routeRegistry.getByHref(id);
-      if (buf) {
-        this.routeRegistry.delete(buf.routeId, true);
+    if (type === 'routes' && !visible) {
+      // Every saved route's mirror, including one with pending edits that the
+      // route cache no longer lists. Drafts have no href and are untouched.
+      for (const buf of this.routeRegistry.all()) {
+        if (buf.href) {
+          this.routeRegistry.delete(buf.routeId, true);
+        }
       }
     }
   }

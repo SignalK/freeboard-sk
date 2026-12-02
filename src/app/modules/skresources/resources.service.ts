@@ -2211,6 +2211,32 @@ export class SKResourceService {
   }
 
   /**
+   * @description Display every chart, or none: a reset. Each change goes
+   * through setChartsVisibility; the selection is then set to "all" or
+   * "none" even where no chart changed, so a chart added later follows the
+   * choice.
+   * @param visible Display all when true, none when false
+   */
+  public async setAllChartsVisible(visible: boolean) {
+    const charts = await this.chartsForHostApi();
+    await this.setChartsVisibility(
+      charts.map((c: FBChart) => c[0]),
+      visible
+    );
+    const done = visible
+      ? !this.selectionIsFiltered('charts')
+      : this.selectionLists.charts?.length === 0;
+    if (!done) {
+      if (visible) {
+        this.selectionUnfilter('charts');
+      } else {
+        this.selectionClear('charts');
+      }
+      await this.refreshCharts();
+    }
+  }
+
+  /**
    * @description Set display opacity (0-1) on a set of charts. Persists to
    * config so the value survives a refresh and applies to a chart once it
    * becomes visible; also updates the rendered cache for currently-visible ones.

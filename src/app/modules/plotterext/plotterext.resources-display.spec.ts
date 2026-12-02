@@ -64,6 +64,7 @@ describe('PlotterExtensionService resources.display', () => {
         );
       },
       setChartsVisibility,
+      refreshCharts: async () => undefined,
       chartsForHostApi: async () => [
         ['c1', {}, true],
         ['c2', {}, false]
@@ -193,6 +194,21 @@ describe('PlotterExtensionService resources.display', () => {
     expect(selection()).toEqual([]);
     expect(registry.getByHref(HREF)).toBeUndefined();
     expect(events.at(-1)).toMatchObject({ type: 'hidden', routeId: HREF });
+  });
+
+  it('hides a saved route with pending edits that the route cache no longer lists', async () => {
+    registry.show({ routeId: HREF, name: 'Route 2', points: [], href: HREF });
+    registry.replace(HREF, [{ position: [0, 0] }, { position: [1, 1] }]);
+    // A resource group excluded it: gone from the cache, kept as a dirty buffer.
+    (
+      skres as unknown as { routeCacheSignal: { set: (v: FBRoutes) => void } }
+    ).routeCacheSignal.set([route('rte-1')]);
+    const draft = registry.create({ name: 'Draft' });
+
+    await call('resources.hide', { type: 'routes', all: true });
+
+    expect(registry.getByHref(HREF)).toBeUndefined();
+    expect(registry.get(draft.routeId)).toBeDefined();
   });
 
   it('shows every route for show all', async () => {

@@ -142,3 +142,42 @@ describe('SKResourceService.setChartsVisibility with an unlisted id', () => {
     expect(t.selection()).toBeNull();
   });
 });
+
+describe('SKResourceService.setAllChartsVisible', () => {
+  const chart = (id: string, shown: boolean) =>
+    [id, {}, shown] as unknown as FBChart;
+
+  function charts(selection: string[] | null, shown: boolean[]) {
+    const s = Object.create(SKResourceService.prototype) as SKResourceService;
+    const list = ['osm', 'A', 'B'].map((id, i) => chart(id, shown[i]));
+    const app = {
+      config: { selections: { charts: selection } },
+      saveConfig: (): void => undefined,
+      debug: (): void => undefined
+    };
+    const refreshCharts = vi.fn(async () => undefined);
+    Object.assign(s as unknown as Record<string, unknown>, {
+      app,
+      chartsForHostApi: async () => list,
+      listChartsFromServer: async () => list,
+      appendOSM: (l: unknown) => l,
+      refreshCharts
+    });
+    return { s, refreshCharts, selection: () => app.config.selections.charts };
+  }
+
+  it('makes show all a standing choice when every chart is already shown', async () => {
+    // A resource group listed every chart: nothing changes, but a chart
+    // added later must still be shown.
+    const t = charts(['osm', 'A', 'B'], [true, true, true]);
+    await t.s.setAllChartsVisible(true);
+    expect(t.selection()).toBeNull();
+    expect(t.refreshCharts).toHaveBeenCalled();
+  });
+
+  it('hides every chart', async () => {
+    const t = charts(null, [true, true, false]);
+    await t.s.setAllChartsVisible(false);
+    expect(t.selection()).toEqual([]);
+  });
+});
