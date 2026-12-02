@@ -24,7 +24,7 @@ export class ResourceTemplatesService {
   private app = inject(AppFacade);
   private signalk = inject(SignalKClient);
 
-  /** The provider's templates by name, then the built-ins by name. */
+  /** The built-ins by name, then the provider's templates by name. */
   readonly waypointTemplates = signal<ResourceTemplate[]>(
     mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [])
   );

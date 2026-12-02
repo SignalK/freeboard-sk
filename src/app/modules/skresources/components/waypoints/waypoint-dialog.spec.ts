@@ -673,10 +673,11 @@ describe('waypoint dialog templates', () => {
     const { fixture } = await open([10, 20], 'XY', 'waypoint', {
       templates: templatesStub([marina])
     });
-    // Templates with fields first, then the legacy built-ins.
-    expect((await templateNames(fixture)).slice(0, 2)).toEqual([
-      'Marina',
-      'Alarms (legacy)'
+    // The legacy built-ins first, then the provider's, right after the
+    // default "Waypoint (legacy)".
+    expect((await templateNames(fixture)).slice(-2)).toEqual([
+      'Waypoint (legacy)',
+      'Marina'
     ]);
     await pickTemplate(fixture, 'Marina');
     expect(selectedTemplate(fixture)).toBe('Marina');

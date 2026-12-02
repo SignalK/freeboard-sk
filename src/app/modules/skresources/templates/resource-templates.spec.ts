@@ -37,20 +37,20 @@ describe('template registry', () => {
     expect(merged.every((t) => t.builtin)).toBe(true);
   });
 
-  it('lists provider templates before the built-ins, by name', () => {
+  it('lists provider templates after the built-ins, by name', () => {
     const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
       template('custom:marina', { name: 'Marina' }),
       template('struct:dive', { name: 'Dive site' })
     ]);
     expect(merged.map((t) => t.name)).toEqual([
-      'Dive site',
-      'Marina',
       'Alarms (legacy)',
       'Pseudo AtoN (legacy)',
       'Sightings (legacy)',
       'Start Boat (legacy)',
       'Start Pin (legacy)',
-      'Waypoint (legacy)'
+      'Waypoint (legacy)',
+      'Dive site',
+      'Marina'
     ]);
   });
 
@@ -66,8 +66,8 @@ describe('template registry', () => {
     expect(merged).toHaveLength(6);
     expect(merged.filter((t) => t.id === 'pob')).toEqual([pob]);
     // It is the provider's now, so it is listed with the provider's.
-    expect(merged[0]).toBe(pob);
-    expect(merged[0].builtin).toBeUndefined();
+    expect(merged[5]).toBe(pob);
+    expect(merged[5].builtin).toBeUndefined();
   });
 
   it('reads a listing, skipping entries that cannot be templates', () => {

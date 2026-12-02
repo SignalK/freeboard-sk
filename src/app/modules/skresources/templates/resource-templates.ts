@@ -127,10 +127,11 @@ const byName = (a: ResourceTemplate, b: ResourceTemplate) =>
   a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
 /**
- * The provider's templates by name, then the remaining built-ins by name:
- * the templates with fields come before the legacy ones. A provider template
- * with a built-in's id replaces that built-in (#3407 §1.5) and is listed
- * with the provider's templates.
+ * The remaining built-ins by name, then the provider's templates by name.
+ * The default, "Waypoint (legacy)", is the last built-in, so a dropdown
+ * opened on it shows the provider's templates right below. A provider
+ * template with a built-in's id replaces that built-in (#3407 §1.5) and is
+ * listed with the provider's templates.
  */
 export const mergeTemplates = (
   builtins: readonly ResourceTemplate[],
@@ -138,8 +139,8 @@ export const mergeTemplates = (
 ): ResourceTemplate[] => {
   const providedIds = new Set(provided.map((t) => t.id));
   return [
-    ...[...provided].sort(byName),
-    ...builtins.filter((b) => !providedIds.has(b.id)).sort(byName)
+    ...builtins.filter((b) => !providedIds.has(b.id)).sort(byName),
+    ...[...provided].sort(byName)
   ];
 };
 
