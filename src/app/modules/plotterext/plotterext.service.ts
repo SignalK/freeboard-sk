@@ -42,6 +42,7 @@ import { FIT_MAX_ZOOM, fitBbox, type LonLatBox } from 'src/app/lib/map-fit';
 import {
   FBCharts,
   FBNotes,
+  FBWaypoint,
   FBWaypoints,
   IAppConfig,
   LineString,
@@ -1378,18 +1379,36 @@ export class PlotterExtensionService {
   );
 
   /**
-   * Waypoints to display on the map: the resource cache with active filters
+   * Waypoints to display on the map: the cached waypoints that are shown (see
+   * `SKResourceService.waypointShown`) or always shown, with active filters
    * applied, except for the waypoints in `alwaysShownWaypoints`. The
    * Waypoints list does not use this; it lists every stored waypoint.
    */
   readonly visibleWaypoints = computed<FBWaypoints>(() =>
-    this.applyFilters('waypoints', this.skres.waypoints(), () =>
+    this.applyFilters('waypoints', this.shownWaypoints(), () =>
       this.alwaysShownWaypoints()
     )
   );
 
   /**
-   * Waypoints a display filter never hides. With a waypoint as the
+   * The cached waypoints that are shown or always shown. The cache itself
+   * when every cached waypoint is shown, and in its own computed so a change
+   * to another type's filter does not hand the layer a new list.
+   */
+  private readonly shownWaypoints = computed<FBWaypoints>(() => {
+    const cache = this.skres.waypoints();
+    if (cache.every((w) => w[2])) {
+      return cache;
+    }
+    const always = this.alwaysShownWaypoints();
+    return cache
+      .filter((w) => w[2] || always.has(w[0]))
+      .map((w): FBWaypoint => (w[2] ? w : [w[0], w[1], true]));
+  });
+
+  /**
+   * Waypoints that are always displayed, whatever the display choices, and
+   * that a display filter never hides. With a waypoint as the
    * destination, the waypoint layer draws the destination marker (the bearing
    * line's own marker is off), so hiding the active waypoint would leave the
    * bearing line pointing at nothing.
@@ -1788,11 +1807,45 @@ export class PlotterExtensionService {
     return createResourceDisplayMethods({
       setVisible: (type, ids, visible) =>
         this.setStoredVisible(type, ids, visible),
-      showNotes: () =>
+      setAllVisible: (type, visible) => this.setAllStoredVisible(type, visible),
+      addShowRule: (_type, selection) =>
+        this.skres.addWaypointShowRule(selection),
+      showExactly: (_type, selection) =>
+        this.skres.resetWaypointDisplay(selection),
+      setNotesLayer: (visible) =>
         this.app.uiConfig.update((ui) =>
-          ui.showNotes ? ui : { ...ui, showNotes: true }
+          ui.showNotes === visible ? ui : { ...ui, showNotes: visible }
         )
     });
+  }
+
+  /**
+   * `resources.show` / `resources.hide` with `all`: the same reset as checking
+   * or unchecking "all" in that type's resource list. Hiding every route is
+   * `route.hide` on each, as for `ids` (see setStoredVisible); charts go
+   * through `setChartsVisibility`.
+   */
+  private async setAllStoredVisible(
+    type: PerItemDisplayType,
+    visible: boolean
+  ): Promise<void> {
+    if (type === 'charts') {
+      const charts = await this.skres.chartsForHostApi();
+      await this.skres.setChartsVisibility(
+        charts.map((c) => c[0]),
+        visible
+      );
+      return;
+    }
+    const routeIds =
+      type === 'routes' && !visible ? this.skres.routes().map((r) => r[0]) : [];
+    await this.skres.setAllStoredVisible(type, visible);
+    for (const id of routeIds) {
+      const buf = this.routeRegistry.getByHref(id);
+      if (buf) {
+        this.routeRegistry.delete(buf.routeId, true);
+      }
+    }
   }
 
   /**

@@ -24,6 +24,7 @@ export const HOST_CAPABILITIES = [
   'resources',
   'resources.filter',
   'resources.display',
+  'resources.displayMatch',
   'routes',
   'charts',
   'charts.time',
