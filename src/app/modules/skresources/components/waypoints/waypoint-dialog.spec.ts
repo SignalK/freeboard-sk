@@ -997,6 +997,70 @@ describe('waypoint dialog templates', () => {
     expect(saved(fixture, close).feature.properties.skIcon).toBe('marina');
   });
 
+  it('drops a pick the refreshed template no longer allows', async () => {
+    const poi = withIcons('custom:poi', 'marina', ['marina', 'fuel']);
+    const templates = templatesStub([poi]);
+    const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+      templates
+    });
+    await pickTemplate(fixture, 'custom:poi');
+    await clickIcon(fixture, 'fuel');
+    expect(selectedIcon(fixture)).toBe('fuel');
+    templates.waypointTemplates.set(
+      mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+        withIcons('custom:poi', 'marina', ['marina'])
+      ])
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(selectedIcon(fixture)).toBe('marina');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('marina');
+  });
+
+  it('offers symbols that load after the dialog opened', async () => {
+    const poi = withIcons('custom:poi', 'marina', ['marina', 'poi_*']);
+    const { fixture } = await open([10, 20], 'XY', 'custom:poi', {
+      templates: templatesStub([poi])
+    });
+    expect(await icons(fixture)).toEqual(['marina']);
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:poi_a'],
+      revision: signal(1)
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(await icons(fixture)).toEqual(['marina', 'custom:poi_a']);
+  });
+
+  it("draws a provider template waypoint's stored symbol", async () => {
+    // A provider template replacing the built-in `whale`, with any icon.
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => ['custom:orca']
+    });
+    const whale = withIcons('whale', 'whale');
+    const { fixture, close } = await open([10, 20], 'XY', 'whale', {
+      templates: templatesStub([whale]),
+      properties: { skIcon: 'custom:orca' }
+    });
+    const shown = (
+      fixture.componentInstance as unknown as {
+        wptIcon: () => { svgIcon: string };
+      }
+    ).wptIcon();
+    expect(shown.svgIcon).toBe('custom:orca');
+    expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
+  });
+
   it('keeps a read-only waypoint read-only', async () => {
     const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
       templates: templatesStub([marina]),

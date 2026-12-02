@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { AlertData } from '../alarms';
 import {
   SKNote,
@@ -26,14 +27,25 @@ interface SymbolRegistryHook {
   hasExternalVersion(id: string): boolean;
   getGpxMapping(ref: string): { gpxType?: string; gpxSym?: string } | null;
   getExternalRefs(): string[];
+  /** Bumped each time the registry reloads its symbols. */
+  revision?: () => number;
 }
 
 let _symbolRegistry: SymbolRegistryHook | null = null;
+const _registryChanged = signal<SymbolRegistryHook | null>(null);
+
+/**
+ * @description Read inside a computed() whose result depends on the
+ * provider symbols, so it is worked out again when they load or reload.
+ */
+export const symbolRegistryRevision = (): number =>
+  _registryChanged()?.revision?.() ?? 0;
 
 export const setSymbolRegistry = (
   registry: SymbolRegistryHook | null
 ): void => {
   _symbolRegistry = registry;
+  _registryChanged.set(registry);
 };
 
 /**

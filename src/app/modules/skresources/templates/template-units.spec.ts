@@ -52,6 +52,14 @@ describe('template field units', () => {
     expect(fieldUnit(number('rtmTest'), units, settings)?.symbol).toBe('');
   });
 
+  it('treats a category named like an Object member as unknown', () => {
+    for (const category of ['constructor', 'toString', '__proto__']) {
+      const u = fieldUnit(number(category), FALLBACK_BASE_UNITS, settings)!;
+      expect(u.symbol).toBe('');
+      expect(u.toStored(3)).toBe(3);
+    }
+  });
+
   it('keeps whole numbers in the base unit', () => {
     const u = fieldUnit(
       { kind: 'integer', category: 'depth' },

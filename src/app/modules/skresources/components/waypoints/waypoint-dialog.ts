@@ -48,6 +48,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FALLBACK_ICON,
   getExternalSymbolRefs,
+  symbolRegistryRevision,
   getResourceIcon,
   persistSkIcon,
   resolveSkIcon,
@@ -710,14 +711,15 @@ export class WaypointDialog {
   // ---- Icon ----
   protected showAllIcons = signal(false);
   /** The icons the template allows, when it limits them. */
-  private allowedRefs = computed(() =>
-    templateIconMode(this.template()) === 'free'
+  private allowedRefs = computed(() => {
+    symbolRegistryRevision();
+    return templateIconMode(this.template()) === 'free'
       ? []
       : allowedIcons(this.template(), [
           ...builtinWaypointIconIds(),
           ...getExternalSymbolRefs()
-        ])
-  );
+        ]);
+  });
   /** One allowed icon is fixed only when the template names one; a glob or
    * a bare id matching a single symbol today may match more tomorrow. */
   protected iconMode = computed<IconMode>(() => {
@@ -730,6 +732,7 @@ export class WaypointDialog {
       : 'constrained';
   });
   protected iconOptions = computed<IconOption[]>(() => {
+    symbolRegistryRevision();
     if (this.iconMode() === 'free') {
       return selListWaypointIcons(this.showAllIcons()).waypoint.icons.map(
         (i) => ({ svgIcon: i.svgIcon ?? '' })
@@ -748,15 +751,22 @@ export class WaypointDialog {
       : [selected, ...options];
   });
   private pickedIcon = signal<IconOption | null>(null);
-  /** The selected icon: the user's pick, else the waypoint's own while it
-   * keeps its template, else the template's default. */
-  protected wptIcon = computed<IconOption>(
-    () =>
-      this.pickedIcon() ??
-      (this.templateId() === this.openedTemplate()
-        ? this.openedIcon()
-        : this.templateIcon())
-  );
+  /** The selected icon: the user's pick while the template allows it,
+   * else the waypoint's own while it keeps its template, else the
+   * template's default. A registry refresh can narrow what is allowed. */
+  protected wptIcon = computed<IconOption>(() => {
+    const pick = this.pickedIcon();
+    if (
+      pick &&
+      (this.iconMode() === 'free' ||
+        (!!pick.ref && this.allowedRefs().includes(pick.ref)))
+    ) {
+      return pick;
+    }
+    return this.templateId() === this.openedTemplate()
+      ? this.openedIcon()
+      : this.templateIcon();
+  });
 
   constructor() {
     this.dialogIcon = this.data.addMode ? 'add_location' : 'edit_location';
@@ -1023,14 +1033,22 @@ export class WaypointDialog {
   private openedIcon(): IconOption {
     const skIcon = this.data.waypoint.feature.properties?.skIcon;
     if (this.iconMode() === 'free') {
-      return skIcon
-        ? {
-            svgIcon:
-              getResourceIcon('waypoints', this.data.waypoint).svgIcon ??
-              'waypoint',
-            ref: skIcon
-          }
-        : this.templateIcon();
+      if (!skIcon) {
+        return this.templateIcon();
+      }
+      // A provider template's icon is drawn through the symbols; a
+      // built-in's as Freeboard has always drawn it (getResourceIcon keeps
+      // the AtoN, whale … artwork).
+      const generic =
+        getResourceIcon('waypoints', this.data.waypoint).svgIcon ?? 'waypoint';
+      const resolved = resolveSkIcon(skIcon);
+      return {
+        svgIcon:
+          this.template().builtin || resolved === FALLBACK_ICON
+            ? generic
+            : resolved,
+        ref: skIcon
+      };
     }
     return skIcon && this.allowedRefs().includes(skIcon)
       ? this.refOption(skIcon)

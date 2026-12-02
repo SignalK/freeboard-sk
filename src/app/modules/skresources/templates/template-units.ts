@@ -112,8 +112,14 @@ export const fieldUnit = (
   ) {
     return null;
   }
-  const converted = CONVERTED[category];
-  const baseUnit = converted?.base ?? baseUnits[category] ?? '';
+  // Own properties only: a category named `constructor` or `toString`
+  // must not reach Object.prototype.
+  const converted = Object.hasOwn(CONVERTED, category)
+    ? CONVERTED[category]
+    : undefined;
+  const baseUnit =
+    converted?.base ??
+    (Object.hasOwn(baseUnits, category) ? baseUnits[category] : '');
   if (!converted || field.kind === 'integer') {
     return identity(category, baseUnit, baseUnit);
   }
