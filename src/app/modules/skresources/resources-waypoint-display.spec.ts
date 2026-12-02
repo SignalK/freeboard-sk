@@ -72,6 +72,16 @@ describe('SKResourceService waypoint display choices', () => {
     listFromServer = vi
       .spyOn(s, 'listFromServer')
       .mockImplementation(async () => server.map(copy) as never);
+    vi.spyOn(s, 'fromServer').mockImplementation((async (
+      _collection: string,
+      id: string
+    ) => {
+      const found = server.find((w) => w[0] === id);
+      if (!found) {
+        throw new Error('404');
+      }
+      return copy(found)[1];
+    }) as never);
   });
 
   const copy = (w: FBWaypoint): FBWaypoint => [w[0], { ...w[1] }, w[2]];

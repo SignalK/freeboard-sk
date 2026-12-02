@@ -4116,6 +4116,17 @@ export class FBMapComponent implements OnInit, OnDestroy {
       this.skres.refreshNotes();
       this.app.debug(`fetching Notes...`);
     }
+    const extent = this.app.mapExtent();
+    if (extent.length === 4) {
+      // The centre and extent share a world copy; the query needs the centre
+      // in [-180, 180].
+      const center = this.app.config.map.center as Position;
+      this.skres.setWaypointView({
+        center: GeoUtils.normaliseCoords(center),
+        zoom: this.mapZoomLevel(),
+        halfDiagonal: GeoUtils.distanceTo(center, [extent[2], extent[3]])
+      });
+    }
   }
 
   // returns true when map center has moved a distance > (threshold / 2)
