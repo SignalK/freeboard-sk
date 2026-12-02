@@ -1100,6 +1100,40 @@ a private method to exercise the genuine code path rather than faking its output
 > but with `Uncaught Exception` errors in the run output. Fix: stub deep enough for
 > every constructor effect, not just the code under test.
 
+### Giving `PlotterExtensionService` a new dependency: an eager `inject()` breaks its specs
+
+**The trap.** About 40 spec files build `PlotterExtensionService`, and each stubs
+only what its constructor touches (see the entry above). Add a field or constructor
+`inject()` of another root service, and every one of those specs now builds the real
+service. If that service starts an `effect()` in its constructor, as `CourseService`
+does over `skres.routes()`, the specs that `await` run it against their stubbed
+`SKResourceService`, and much of the suite fails. Wrapping the lookup in
+`untracked()` because it happens inside a `computed` is a second dead end: it
+changes nothing.
+
+**Why.** Each spec hand-builds the service's dependency graph, so a new eager
+dependency is a new node in all of them. The `untracked()` worry comes from Angular
+refusing to create an `effect()` in a reactive context (NG0602). But the injector
+already builds services with no active consumer (`R3Injector.hydrate` calls
+`setActiveConsumer(null)`), so a service first constructed while a `computed` is
+evaluating is fine.
+
+**What to do instead.** If only a new code path needs the dependency, one the
+existing specs never reach, look it up lazily and read it only on that path:
+
+```ts
+private get course(): CourseService {
+  return this.injector.get(CourseService);
+}
+private injector = inject(Injector);
+```
+
+This is safe even inside a `computed`. The specs for the new path provide the
+service themselves. `plotterext.resource-filters.spec.ts` also provides one whose
+constructor creates an effect, to show that first construction inside the
+`computed` works. If the common path needs the dependency, there is no shortcut:
+add the stub to the existing specs.
+
 ---
 
 ### Rendering a `mat-tab-group`: only the active tab's body is in the DOM
