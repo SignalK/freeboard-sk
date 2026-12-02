@@ -114,3 +114,45 @@ describe('Time Conversions', () => {
     expect(Convert.transform(1, 's', 'year')).toBe(3.168876461541279e-8);
   });
 });
+
+describe('Inverse conversions (untransform)', () => {
+  it('returns a typed depth in feet to metres', () => {
+    expect(Convert.untransform(10, 'm', 'foot')).toBeCloseTo(3.048, 10);
+  });
+
+  it('round-trips temperature offsets', () => {
+    expect(Convert.untransform(32, 'K', 'F')).toBeCloseTo(273.15, 10);
+    expect(Convert.untransform(-273.15, 'K', 'C')).toBeCloseTo(0, 10);
+  });
+
+  it('round-trips every affine unit in the table', () => {
+    const pairs: Array<
+      [
+        Parameters<typeof Convert.transform>[1],
+        Parameters<typeof Convert.transform>[2]
+      ]
+    > = [
+      ['m/s', 'kn'],
+      ['m/s', 'km/h'],
+      ['m', 'naut-mile'],
+      ['m', 'fathom'],
+      ['rad', 'degree'],
+      ['ratio', 'percent'],
+      ['s', 'hour']
+    ];
+    for (const [base, target] of pairs) {
+      const shown = Convert.transform(2.5, base, target) as number;
+      expect(Convert.untransform(shown, base, target)).toBeCloseTo(2.5, 9);
+    }
+  });
+
+  it('inverts the non-linear Beaufort scale', () => {
+    const bf = Convert.transform(10, 'm/s', 'Bf') as number;
+    expect(Convert.untransform(bf, 'm/s', 'Bf')).toBeCloseTo(10, 9);
+  });
+
+  it('passes a base unit through and refuses non-finite input', () => {
+    expect(Convert.untransform(4, 'm', 'm' as never)).toBe(4);
+    expect(Convert.untransform(NaN, 'm', 'foot')).toBeNull();
+  });
+});

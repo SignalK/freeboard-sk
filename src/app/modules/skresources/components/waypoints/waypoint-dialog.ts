@@ -29,14 +29,26 @@ import {
 import { AppFacade } from 'src/app/app.facade';
 import { CoordsPipe } from 'src/app/lib/pipes';
 import { SKWaypoint } from '../../resource-classes';
+import { ResourceTemplatesService } from '../../templates/resource-templates.service';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  IconMode,
+  PLAIN_WAYPOINT_TEMPLATE,
+  allowedIcons,
+  builtinWaypointIconIds,
+  iconMode as templateIconMode,
+  templateFields
+} from '../../templates/resource-templates';
+import { TemplateDetails } from '../../templates/template-details';
+import { fieldUnit } from '../../templates/template-units';
 import { merge } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  AppIconDef,
+  getExternalSymbolRefs,
   getResourceIcon,
   persistSkIcon,
-  selListWaypointIcons,
-  waypointCategory
+  resolveSkIcon,
+  selListWaypointIcons
 } from 'src/app/modules/icons';
 import {
   COORD_ENTRY_FORMATS,
@@ -95,6 +107,13 @@ const utmOf = (g: FormGroup<UtmForm>) => {
 
 const utmValidator: ValidatorFn = (c: AbstractControl) =>
   utmOf(c as FormGroup<UtmForm>) === null ? { utm: true } : null;
+
+/** A tile in the icon picker. `ref` is what is saved when the icon comes
+ *  from a template's list; the full picker saves from `svgIcon`. */
+interface IconOption {
+  svgIcon: string;
+  ref?: string;
+}
 
 interface DialogData {
   title: string; // title text,
@@ -336,23 +355,29 @@ interface DialogData {
                   >
                     <mat-chip-listbox
                       selectable
-                      (change)="handleWptTypeChange($event.value)"
+                      aria-label="Template"
+                      [disabled]="wptReadOnly"
+                      (change)="handleTemplateChange($event.value)"
                     >
-                      @for (i of iconTypeSelection; track i) {
+                      @for (t of templateList(); track t.id) {
+                        <!-- The active chip is not selectable, so clicking it
+                        again cannot leave the waypoint with no template. -->
                         <mat-chip-option
-                          [value]="i.id"
-                          [selected]="wptType === i.id"
+                          [value]="t.id"
+                          [selected]="templateId() === t.id"
+                          [selectable]="templateId() !== t.id"
+                          [matTooltip]="t.description ?? ''"
                         >
-                          {{ i.group }}
+                          {{ t.name }}
                         </mat-chip-option>
                       }
                     </mat-chip-listbox>
-                    @if (wptType === 'waypoint') {
+                    @if (iconMode() === 'free' && !wptReadOnly) {
                       <mat-slide-toggle
                         labelPosition="before"
                         [hideIcon]="true"
                         [checked]="showAllIcons()"
-                        (change)="onShowAllToggle($event.checked)"
+                        (change)="showAllIcons.set($event.checked)"
                         style="font-size:10pt;margin-left:4px;"
                       >
                         Show all symbols
@@ -360,17 +385,18 @@ interface DialogData {
                     }
                   </div>
                   <div
-                    style="display:flex;flex-wrap:wrap;padding-bottom:10px;height:64px;overflow-y:auto;"
+                    class="_ap-wpt-icons"
+                    [class.fixed]="iconMode() === 'fixed'"
                   >
-                    @for (i of iconsForSelection(); track i) {
+                    @for (i of iconOptions(); track iconKey(i)) {
                       <div
                         style="background-color:silver;padding:2px;"
+                        [attr.data-icon]="iconKey(i)"
                         [ngClass]="{
-                          'selected-icon': i.svgIcon === this.wptIcon().svgIcon,
-                          'unselected-icon':
-                            i.svgIcon !== this.wptIcon().svgIcon
+                          'selected-icon': iconKey(i) === iconKey(wptIcon()),
+                          'unselected-icon': iconKey(i) !== iconKey(wptIcon())
                         }"
-                        (click)="handleIconSelected($index)"
+                        (click)="handleIconSelected(i)"
                       >
                         <!-- Touch gestures off: on a touch platform MatTooltip
                         sets inline touch-action:none on its trigger to reserve
@@ -378,8 +404,8 @@ interface DialogData {
                         a trigger — so a finger has nowhere to land that scrolls
                         it (#651). -->
                         <mat-icon
-                          [svgIcon]="i.svgIcon ?? ''"
-                          [matTooltip]="i.svgIcon"
+                          [svgIcon]="i.svgIcon"
+                          [matTooltip]="i.ref ?? i.svgIcon"
                           matTooltipTouchGestures="off"
                         ></mat-icon>
                       </div>
@@ -388,6 +414,83 @@ interface DialogData {
                 </div>
               </div>
             </div>
+
+            @if (fields().length) {
+              <div class="_ap-wpt-details">
+                <div class="_ap-wpt-details-title">Details</div>
+                @for (f of fields(); track f.kind + f.key) {
+                  @switch (f.kind) {
+                    @case ('boolean') {
+                      <div class="_ap-wpt-flag">
+                        <mat-checkbox
+                          [checked]="details.checked(f)"
+                          [disabled]="wptReadOnly || f.readOnly"
+                          (change)="details.setChecked(f, $event.checked)"
+                          >{{ f.title }}</mat-checkbox
+                        >
+                        @if (f.description) {
+                          <div class="_ap-wpt-hint">{{ f.description }}</div>
+                        }
+                      </div>
+                    }
+                    @case ('choice') {
+                      <mat-form-field floatLabel="always" style="width:100%;">
+                        <mat-label>{{ f.title }}</mat-label>
+                        <mat-select
+                          [required]="f.required"
+                          [disabled]="wptReadOnly || f.readOnly"
+                          [ngModel]="details.text(f)"
+                          (ngModelChange)="details.setText(f, $event)"
+                        >
+                          @if (!f.required) {
+                            <mat-option value="">—</mat-option>
+                          }
+                          @for (c of f.choices; track c) {
+                            <mat-option [value]="c">{{ c }}</mat-option>
+                          }
+                        </mat-select>
+                        @if (details.error(f); as err) {
+                          <mat-hint class="_ap-wpt-field-error">{{
+                            err
+                          }}</mat-hint>
+                        } @else if (f.description) {
+                          <mat-hint>{{ f.description }}</mat-hint>
+                        }
+                      </mat-form-field>
+                    }
+                    @default {
+                      <mat-form-field floatLabel="always" style="width:100%;">
+                        <mat-label>{{ f.title }}</mat-label>
+                        <input
+                          matInput
+                          type="text"
+                          autocomplete="off"
+                          [attr.inputmode]="
+                            f.kind === 'text' ? null : 'decimal'
+                          "
+                          [attr.maxlength]="f.maxLength ?? null"
+                          [attr.data-field]="f.key"
+                          [required]="f.required"
+                          [readonly]="wptReadOnly || f.readOnly"
+                          [ngModel]="details.text(f)"
+                          (ngModelChange)="details.setText(f, $event)"
+                        />
+                        @if (details.symbol(f); as sym) {
+                          <span matTextSuffix>{{ sym }}</span>
+                        }
+                        @if (details.error(f); as err) {
+                          <mat-hint class="_ap-wpt-field-error">{{
+                            err
+                          }}</mat-hint>
+                        } @else if (f.description) {
+                          <mat-hint>{{ f.description }}</mat-hint>
+                        }
+                      </mat-form-field>
+                    }
+                  }
+                }
+              </div>
+            }
           </div>
         </div>
       </mat-dialog-content>
@@ -395,7 +498,12 @@ interface DialogData {
         <mat-dialog-actions align="end">
           <button
             mat-flat-button
-            [disabled]="positionInvalid() || inpName.invalid || wptReadOnly"
+            [disabled]="
+              positionInvalid() ||
+              inpName.invalid ||
+              wptReadOnly ||
+              !details.valid(fields())
+            "
             (click)="handleClose(true)"
           >
             SAVE
@@ -437,6 +545,42 @@ interface DialogData {
         font-size: 9pt;
       }
 
+      ._ap-wpt-icons {
+        display: flex;
+        flex-wrap: wrap;
+        padding-bottom: 10px;
+        height: 64px;
+        overflow-y: auto;
+      }
+
+      /* A fixed icon is shown, not picked. */
+      ._ap-wpt-icons.fixed {
+        pointer-events: none;
+      }
+
+      ._ap-wpt-details {
+        padding-top: 4px;
+      }
+
+      ._ap-wpt-details-title {
+        font-weight: bold;
+        padding-bottom: 8px;
+      }
+
+      ._ap-wpt-flag {
+        padding-bottom: 12px;
+      }
+
+      ._ap-wpt-hint {
+        font-size: 9pt;
+        opacity: 0.7;
+        padding-left: 40px;
+      }
+
+      ._ap-wpt-field-error {
+        color: var(--mat-sys-error);
+      }
+
       ._ap-waypoint .selected-icon {
         border: red 2px solid;
       }
@@ -451,11 +595,6 @@ export class WaypointDialog {
   protected dialogIcon: string; // dialog add / edit icon
 
   // waypoint properties
-  protected wptType: string; // the category shown and picked in the dialog
-  // The category the waypoint opened with. Its `type` is rewritten only when
-  // the user picks a different one: a value Freeboard doesn't know (another
-  // app's, or a legacy spelling) is shown as a category but saved unchanged.
-  private openedCategory: string;
   protected wptDescription: string;
   protected wptReadOnly = false;
   // Last valid position entered, in any format. The text controls show it
@@ -463,7 +602,6 @@ export class WaypointDialog {
   // without editing never moves the waypoint.
   protected wptLat: number;
   protected wptLon: number;
-  protected wptIcon = signal<AppIconDef>({}); // selected icon, set in ngOnInit
 
   protected readonly entryFormats = COORD_ENTRY_FORMATS;
   protected entryFormat = signal<CoordEntryFormat>('DD');
@@ -504,44 +642,85 @@ export class WaypointDialog {
   protected dialogRef = inject(MatDialogRef<WaypointDialog>);
   protected data = inject<DialogData>(MAT_DIALOG_DATA);
 
-  protected wptOptions!: Record<
-    string,
-    {
-      group: string;
-      icons: Array<AppIconDef>;
-    }
-  >;
-  protected iconTypeSelection: Array<{ id: string; group: string }> = [];
-  protected iconsForSelection = signal<AppIconDef[]>([]);
+  private templates = inject(ResourceTemplatesService);
+
+  // ---- Template ----
+  protected templateList = this.templates.waypointTemplates;
+  /**
+   * The template the waypoint opened with. A `type` no template matches is
+   * shown as a plain waypoint but saved unchanged; it is rewritten only when
+   * the user picks a template. Recomputed when the registry refreshes, so a
+   * template that arrives after the dialog opened is picked up.
+   */
+  private openedTemplate = computed(
+    () =>
+      this.templates.waypointTemplate(this.data.waypoint.type)?.id ??
+      PLAIN_WAYPOINT_TEMPLATE
+  );
+  private pickedTemplate = signal<string | null>(null);
+  protected templateId = computed(
+    () => this.pickedTemplate() ?? this.openedTemplate()
+  );
+  protected template = computed(
+    () =>
+      this.templateList().find((t) => t.id === this.templateId()) ??
+      BUILTIN_WAYPOINT_TEMPLATES[0]
+  );
+  protected fields = computed(() => templateFields(this.template()));
+  protected details: TemplateDetails;
+
+  // ---- Icon ----
   protected showAllIcons = signal(false);
+  /** The icons the template allows, when it limits them. */
+  private allowedRefs = computed(() =>
+    templateIconMode(this.template()) === 'free'
+      ? []
+      : allowedIcons(this.template(), [
+          ...builtinWaypointIconIds(),
+          ...getExternalSymbolRefs()
+        ])
+  );
+  protected iconMode = computed<IconMode>(() =>
+    this.allowedRefs().length ? templateIconMode(this.template()) : 'free'
+  );
+  protected iconOptions = computed<IconOption[]>(() => {
+    if (this.iconMode() === 'free') {
+      return selListWaypointIcons(this.showAllIcons()).waypoint.icons.map(
+        (i) => ({ svgIcon: i.svgIcon ?? '' })
+      );
+    }
+    return this.allowedRefs().map((ref) => this.refOption(ref));
+  });
+  private pickedIcon = signal<IconOption | null>(null);
+  /** The selected icon: the user's pick, else the waypoint's own while it
+   * keeps its template, else the template's default. */
+  protected wptIcon = computed<IconOption>(
+    () =>
+      this.pickedIcon() ??
+      (this.templateId() === this.openedTemplate()
+        ? this.openedIcon()
+        : this.templateIcon())
+  );
 
   constructor() {
     this.dialogIcon = this.data.addMode ? 'add_location' : 'edit_location';
+    this.templates.refresh();
 
-    // initialise waypoint icons and selections
-    this.rebuildIconOptions(false);
-    this.wptType = waypointCategory(this.data.waypoint.type);
-    this.openedCategory = this.wptType;
+    const properties = this.data.waypoint.feature.properties ?? {};
+    this.details = new TemplateDetails(properties, (f) =>
+      fieldUnit(f, this.templates.baseUnits(), this.app.config.units)
+    );
 
-    this.wptIcon.update(() => this.getIconDef(this.data.waypoint));
-
-    // If the current icon isn't visible in the merged Waypoints list (e.g. a
+    // If the current icon isn't visible in the Waypoints list (e.g. a
     // 'default:' pin or a non-waypoint-role symbol, both shown only under
     // "Show all symbols"), start with the slider on so the selection is shown.
-    if (this.wptType === 'waypoint') {
+    if (this.iconMode() === 'free') {
       const sel = this.wptIcon().svgIcon;
-      const visible = this.wptOptions['waypoint'].icons.some(
-        (i) => i.svgIcon === sel
-      );
-      if (sel && !visible) {
+      if (sel && !this.iconOptions().some((i) => i.svgIcon === sel)) {
         this.showAllIcons.set(true);
-        this.rebuildIconOptions(true);
       }
     }
 
-    this.iconsForSelection.set(
-      this.wptOptions[this.wptType]?.icons ?? this.wptOptions['waypoint'].icons
-    );
     this.wptDescription = this.data.waypoint.description ?? '';
     this.wptReadOnly = this.data.waypoint.feature.properties?.readOnly ?? false;
     const coords = this.data.waypoint.feature.geometry.coordinates ?? [0, 0];
@@ -751,58 +930,78 @@ export class WaypointDialog {
     if (save) {
       this.data.waypoint.name = this.inpName.value;
       this.data.waypoint.description = this.wptDescription;
-      if (!this.data.waypoint.type || this.wptType !== this.openedCategory) {
-        this.data.waypoint.type = this.wptType;
+      if (
+        !this.data.waypoint.type ||
+        this.templateId() !== this.openedTemplate()
+      ) {
+        this.data.waypoint.type = this.templateId();
       }
       this.data.waypoint.feature.geometry.coordinates = [
         this.wptLon,
         this.wptLat
       ];
-      // Only the 'waypoint' category participates in symbol overrides, so only
-      // it gets the bare-vs-default: persistence treatment. Other categories
-      // (start-pin, …) save their icon id verbatim.
-      (this.data.waypoint.feature.properties ??= {}).skIcon =
-        this.wptType === 'waypoint'
-          ? persistSkIcon(this.wptIcon().svgIcon)
-          : this.wptIcon().svgIcon;
+      const properties = (this.data.waypoint.feature.properties ??= {});
+      this.details.apply(this.fields(), properties);
+      // An icon the template names is saved as the template names it. One
+      // picked from the full picker gets the bare-vs-default: treatment that
+      // keeps a later symbol override from replacing the user's choice.
+      const icon = this.wptIcon();
+      properties.skIcon = icon.ref ?? persistSkIcon(icon.svgIcon);
     }
     this.dialogRef.close({ save: save, waypoint: this.data.waypoint });
   }
 
-  /** return the waypoint icon definition */
-  private getIconDef(wpt?: SKWaypoint): AppIconDef {
-    return getResourceIcon('waypoints', wpt ?? this.data.waypoint);
+  /** An icon a template names, as stored and as drawn. */
+  private refOption(ref: string): IconOption {
+    // A built-in template's icons are Freeboard's own and always draw the
+    // built-in artwork, as its former categories did.
+    const svgIcon = this.template().builtin
+      ? (getResourceIcon('waypoints', ref).svgIcon ?? ref)
+      : resolveSkIcon(ref);
+    return { ref, svgIcon };
   }
 
-  protected onShowAllToggle(checked: boolean) {
-    this.showAllIcons.set(checked);
-    this.rebuildIconOptions(checked);
-    // Stay on the current category (only the Waypoints chip shows the toggle).
-    const currentGroup = this.wptOptions[this.wptType]
-      ? this.wptType
-      : 'waypoint';
-    this.iconsForSelection.set(this.wptOptions[currentGroup].icons);
-  }
-
-  private rebuildIconOptions(showAll: boolean) {
-    this.wptOptions = selListWaypointIcons(showAll);
-    this.iconTypeSelection = Object.entries(this.wptOptions).map((i) => ({
-      id: i[0],
-      group: i[1].group
-    }));
-  }
-
-  protected handleWptTypeChange(value: string) {
-    this.iconsForSelection.set(this.wptOptions[value].icons);
-    if (value === this.openedCategory) {
-      this.wptIcon.update(() => this.getIconDef(this.data.waypoint));
-    } else {
-      this.wptIcon.set(this.wptOptions[value].icons[0]);
+  /** The waypoint's own icon, if its template allows it. */
+  private openedIcon(): IconOption {
+    if (this.iconMode() === 'free') {
+      return {
+        svgIcon:
+          getResourceIcon('waypoints', this.data.waypoint).svgIcon ?? 'waypoint'
+      };
     }
-    this.wptType = value;
+    const skIcon = this.data.waypoint.feature.properties?.skIcon;
+    return skIcon && this.allowedRefs().includes(skIcon)
+      ? this.refOption(skIcon)
+      : this.templateIcon();
   }
 
-  protected handleIconSelected(index: number) {
-    this.wptIcon.set(this.wptOptions[this.wptType].icons[index]);
+  /** The template's default icon. */
+  private templateIcon(): IconOption {
+    const t = this.template();
+    if (this.iconMode() === 'free') {
+      return { svgIcon: resolveSkIcon(t.icon || PLAIN_WAYPOINT_TEMPLATE) };
+    }
+    const allowed = this.allowedRefs();
+    return this.refOption(
+      t.icon && allowed.includes(t.icon) ? t.icon : allowed[0]
+    );
+  }
+
+  protected iconKey(i: IconOption): string {
+    return i.ref ?? i.svgIcon;
+  }
+
+  protected handleTemplateChange(id: string | undefined) {
+    if (!id) {
+      return;
+    }
+    this.pickedIcon.set(null);
+    this.pickedTemplate.set(id);
+  }
+
+  protected handleIconSelected(icon: IconOption) {
+    if (this.iconMode() !== 'fixed') {
+      this.pickedIcon.set(icon);
+    }
   }
 }

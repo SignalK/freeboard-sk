@@ -25,6 +25,7 @@ interface SymbolRegistryHook {
   getExternalWaypointIcons(showAll: boolean): AppIconDef[];
   hasExternalVersion(id: string): boolean;
   getGpxMapping(ref: string): { gpxType?: string; gpxSym?: string } | null;
+  getExternalRefs(): string[];
 }
 
 let _symbolRegistry: SymbolRegistryHook | null = null;
@@ -48,6 +49,13 @@ export const getSymbolGpxMapping = (
   }
   return _symbolRegistry.getGpxMapping(ref);
 };
+
+/**
+ * @description Every provider symbol reference Freeboard can draw, in any
+ * namespace. Empty before the symbols load or with no symbol provider.
+ */
+export const getExternalSymbolRefs = (): string[] =>
+  _symbolRegistry?.getExternalRefs() ?? [];
 
 /** The waypoint categories Freeboard offers, as written to a waypoint's `type`. */
 export const WAYPOINT_CATEGORIES = [

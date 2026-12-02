@@ -159,6 +159,35 @@ export class Convert {
     return fn(value);
   }
 
+  /**
+   * Inverse of transform(): convert a value in the target unit back to its base
+   * unit, e.g. a depth typed in feet to metres.
+   * @param value Number in targetUnit
+   * @param baseUnit unit to convert the value back to
+   * @param targetUnit units of value
+   * @returns Number in baseUnit (null if value is not numeric)
+   */
+  static untransform(
+    value: number,
+    baseUnit: SI_BASE_UNIT,
+    targetUnit: TARGET_UNIT
+  ): number | null {
+    if (!Number.isFinite(value)) return null;
+    if ((baseUnit as string) === (targetUnit as string)) return value;
+    if (baseUnit === 'm/s' && targetUnit === 'Bf') {
+      return 0.836 * Math.pow(Math.max(value, 0), 3 / 2);
+    }
+    const fn = siBaseFn[baseUnit]?.[targetUnit];
+    if (!fn) {
+      throw new Error('Transformation not found!');
+    }
+    // Every other conversion in the table is affine (y = a*x + b), so its
+    // inverse follows from two points of the forward function.
+    const b = fn(0);
+    const a = fn(1) - b;
+    return (value - b) / a;
+  }
+
   static setSymbol(unit: TARGET_UNIT, symbol: string) {
     const entry = symbolMap[unit];
     if (entry) {

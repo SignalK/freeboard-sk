@@ -74,7 +74,8 @@ describe('waypoint type lookups', () => {
       getExternalNoteIcons: () => [],
       getExternalWaypointIcons: () => [],
       hasExternalVersion: () => false,
-      getGpxMapping: () => null
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
     });
     try {
       const w = wpt('custom:marina');

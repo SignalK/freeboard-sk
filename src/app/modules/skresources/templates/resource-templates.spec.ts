@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  ResourceTemplate,
+  allowedIcons,
+  findTemplate,
+  iconGlobMatch,
+  iconMode,
+  isReservedName,
+  mergeTemplates,
+  parseTemplateListing,
+  templateFields
+} from './resource-templates';
+
+const template = (
+  id: string,
+  extra: Partial<ResourceTemplate> = {}
+): ResourceTemplate => ({
+  resourceType: 'waypoints',
+  id,
+  name: id,
+  schema: { type: 'object', properties: {} },
+  ...extra
+});
+
+describe('template registry', () => {
+  it('offers only the six built-ins with no provider', () => {
+    const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, []);
+    expect(merged.map((t) => [t.id, t.name])).toEqual([
+      ['waypoint', 'Waypoints'],
+      ['pseudoaton', 'Pseudo AtoN'],
+      ['whale', 'Sightings'],
+      ['pob', 'Alarms'],
+      ['start-boat', 'Start Boat'],
+      ['start-pin', 'Start Pin']
+    ]);
+    expect(merged.every((t) => t.builtin)).toBe(true);
+  });
+
+  it('lists provider templates after the built-ins, by name', () => {
+    const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+      template('custom:marina', { name: 'Marina' }),
+      template('struct:dive', { name: 'Dive site' })
+    ]);
+    expect(merged.slice(6).map((t) => t.id)).toEqual([
+      'struct:dive',
+      'custom:marina'
+    ]);
+  });
+
+  it('lets a provider template replace the built-in with the same id, in place', () => {
+    const pob = template('pob', {
+      name: 'Person overboard',
+      schema: {
+        type: 'object',
+        properties: { reportedBy: { type: 'string' } }
+      }
+    });
+    const merged = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [pob]);
+    expect(merged).toHaveLength(6);
+    expect(merged[3]).toBe(pob);
+    expect(merged[3].builtin).toBeUndefined();
+  });
+
+  it('reads a listing, skipping entries that cannot be templates', () => {
+    const listing = {
+      'waypoints:custom:marina': template('custom:marina'),
+      'waypoints:custom:noschema': { ...template('x'), schema: undefined },
+      'notes:custom:bridge': {
+        ...template('custom:bridge'),
+        resourceType: 'notes'
+      },
+      'waypoints:custom:fake': { ...template('custom:fake'), builtin: true },
+      junk: 'not an object'
+    };
+    const parsed = parseTemplateListing(listing, 'waypoints');
+    expect(parsed.map((t) => t.id)).toEqual(['custom:marina', 'custom:fake']);
+    expect(parsed[1].builtin).toBeUndefined();
+    expect(parseTemplateListing(null, 'waypoints')).toEqual([]);
+  });
+});
+
+describe('type to template matching', () => {
+  const templates = mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+    template('custom:marina')
+  ]);
+
+  it('matches a template id exactly', () => {
+    expect(findTemplate(templates, 'custom:marina')?.id).toBe('custom:marina');
+  });
+
+  it('is case-sensitive for template ids', () => {
+    expect(findTemplate(templates, 'custom:Marina')).toBeUndefined();
+  });
+
+  it('still reads a legacy mixed-case built-in', () => {
+    expect(findTemplate(templates, 'pseudoAtoN')?.id).toBe('pseudoaton');
+  });
+
+  it('leaves an unknown or missing type as a plain waypoint', () => {
+    expect(findTemplate(templates, 'myapp:dive')).toBeUndefined();
+    expect(findTemplate(templates, '')).toBeUndefined();
+    expect(findTemplate(templates, undefined)).toBeUndefined();
+  });
+});
+
+describe('template fields', () => {
+  it('shows the editable kinds in schema order with their keywords', () => {
+    const fields = templateFields(
+      template('custom:marina', {
+        schema: {
+          type: 'object',
+          properties: {
+            fuel: { type: 'string', title: 'Fuel', enum: ['none', 'diesel'] },
+            minDepth: {
+              type: 'number',
+              title: 'Minimum depth',
+              'x-sk-category': 'depth',
+              minimum: 0,
+              maximum: 30
+            },
+            slips: { type: 'integer' },
+            pumpOut: { type: 'boolean', description: 'Has a pump out' },
+            notes: { type: 'string', maxLength: 200, readOnly: true }
+          },
+          required: ['fuel']
+        }
+      })
+    );
+    expect(fields.map((f) => [f.key, f.kind])).toEqual([
+      ['fuel', 'choice'],
+      ['minDepth', 'number'],
+      ['slips', 'integer'],
+      ['pumpOut', 'boolean'],
+      ['notes', 'text']
+    ]);
+    expect(fields[0]).toMatchObject({
+      title: 'Fuel',
+      required: true,
+      choices: ['none', 'diesel']
+    });
+    expect(fields[1]).toMatchObject({
+      category: 'depth',
+      minimum: 0,
+      maximum: 30,
+      required: false
+    });
+    expect(fields[2].title).toBe('slips');
+    expect(fields[3].description).toBe('Has a pump out');
+    expect(fields[4]).toMatchObject({ readOnly: true, maxLength: 200 });
+  });
+
+  it('skips nested, array, type-list and reserved fields', () => {
+    const fields = templateFields(
+      template('custom:x', {
+        schema: {
+          type: 'object',
+          properties: {
+            address: { type: 'object' },
+            amenities: { type: 'array' },
+            either: { type: ['number', 'null'] },
+            skIcon: { type: 'string' },
+            readOnly: { type: 'boolean' },
+            skipper: { type: 'string' }
+          }
+        }
+      })
+    );
+    expect(fields.map((f) => f.key)).toEqual(['skipper']);
+  });
+
+  it('reads a choice list only when it is a list of strings', () => {
+    const [f] = templateFields(
+      template('custom:x', {
+        schema: {
+          type: 'object',
+          properties: { level: { type: 'string', enum: [1, 2] } }
+        }
+      })
+    );
+    expect(f.kind).toBe('text');
+  });
+
+  it('knows the reserved names', () => {
+    expect(isReservedName('skIcon')).toBe(true);
+    expect(isReservedName('skType')).toBe(true);
+    expect(isReservedName('readOnly')).toBe(true);
+    expect(isReservedName('sky')).toBe(false);
+    expect(isReservedName('skiff')).toBe(false);
+    expect(isReservedName('coordinatesMeta')).toBe(false);
+    expect(isReservedName('coordinatesMeta', 'routes')).toBe(true);
+  });
+});
+
+describe('template icons', () => {
+  it('matches a namespaced glob against the full reference', () => {
+    expect(iconGlobMatch('custom:poi_*', 'custom:poi_marina')).toBe(true);
+    expect(iconGlobMatch('custom:poi_*', 'acme:poi_marina')).toBe(false);
+    expect(iconGlobMatch('custom:poi_*', 'poi_marina')).toBe(false);
+  });
+
+  it('matches a bare glob against the id in any namespace', () => {
+    expect(iconGlobMatch('poi_*', 'custom:poi_marina')).toBe(true);
+    expect(iconGlobMatch('poi_*', 'acme:poi_fuel')).toBe(true);
+    expect(iconGlobMatch('poi_*', 'poi_fuel')).toBe(true);
+    expect(iconGlobMatch('poi_*', 'custom:marina')).toBe(false);
+  });
+
+  it('treats only * as a wildcard', () => {
+    expect(iconGlobMatch('a.b', 'axb')).toBe(false);
+    expect(iconGlobMatch('a.b', 'a.b')).toBe(true);
+    expect(iconGlobMatch('(x)+', '(x)+')).toBe(true);
+    expect(iconGlobMatch('marina', 'marina-2')).toBe(false);
+  });
+
+  it('tells free, fixed and constrained icons apart', () => {
+    expect(iconMode(template('a'))).toBe('free');
+    expect(iconMode(template('a', { icons: [] }))).toBe('free');
+    expect(iconMode(template('a', { icons: ['marina'] }))).toBe('fixed');
+    expect(iconMode(template('a', { icons: ['custom:poi_*'] }))).toBe(
+      'constrained'
+    );
+    expect(iconMode(template('a', { icons: ['marina', 'fuel'] }))).toBe(
+      'constrained'
+    );
+  });
+
+  it('offers listed icons in order, then candidates a pattern matches', () => {
+    const t = template('a', {
+      icons: ['marina', 'custom:poi_*', 'acme:buoy', 'fuel']
+    });
+    const candidates = [
+      'anchorage',
+      'fuel',
+      'custom:poi_fuel',
+      'custom:other',
+      'garmin:poi_x'
+    ];
+    expect(allowedIcons(t, candidates)).toEqual([
+      'marina',
+      'acme:buoy',
+      'fuel',
+      'custom:poi_fuel'
+    ]);
+  });
+
+  it('allows nothing when a template does not limit its icons', () => {
+    expect(allowedIcons(template('a'), ['marina'])).toEqual([]);
+  });
+});
