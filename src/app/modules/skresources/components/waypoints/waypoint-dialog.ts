@@ -973,7 +973,12 @@ export class WaypointDialog {
         return;
       }
       if (usesLetterO(raw)) {
+        // Refused: the field shows what it did before the paste, quietly, so
+        // the precise retained value is not replaced by its rounded text.
         this.pasteError.set(LETTER_O_HINT);
+        control.setValue(this.shownText[axis], { emitEvent: false });
+        input.value = this.shownText[axis];
+        return;
       }
     }
     if (pasted !== null) {

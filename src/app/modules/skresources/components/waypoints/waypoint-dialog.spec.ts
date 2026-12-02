@@ -1260,4 +1260,15 @@ describe('waypoint dialog pasted position', () => {
       'The browser did not allow reading the clipboard.'
     );
   });
+
+  it('leaves the field as it was when a position with O is pasted into it', async () => {
+    const { fixture, close } = await open([-3.5, 10.123456789], 'DMdH');
+    const [lat] = positionInputs(fixture);
+    const before = lat.value;
+    paste(fixture, lat, `47°38.250'N 3°30.000'O`);
+    expect(el(fixture).textContent).toContain('Give the longitude as E or W');
+    expect(lat.value).toBe(before);
+    expect(save(fixture, close)).toEqual([-3.5, 10.123456789]);
+  });
+
 });
