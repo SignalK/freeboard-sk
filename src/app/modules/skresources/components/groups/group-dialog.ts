@@ -17,7 +17,7 @@ import {
 } from '@angular/material/dialog';
 import { SKResourceGroup } from './groups.service';
 import { SKResourceService, SKResourceType } from '../../resources.service';
-import { FBChart, FBRegion, FBRoute, FBWaypoint } from 'src/app/types';
+import { FBChart, FBRegion, FBRoute } from 'src/app/types';
 import { MultiSelectListDialog } from 'src/app/lib/components';
 import { AppIconDef } from 'src/app/modules/icons';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -309,17 +309,19 @@ export class ResourceGroupDialog implements OnInit {
       }
     });
     this.mask.waypoints = this.data.group.waypoints ? true : false;
-    this.skres.listFromServer<FBWaypoint>('waypoints').then((w) => {
-      const ids = this.data.group.waypoints;
-      if (ids) {
-        w.forEach((wpt) => {
-          if (ids.includes(wpt[0])) {
+    // A group's waypoints may lie outside the area loaded so far.
+    const wptIds = this.data.group.waypoints;
+    if (wptIds) {
+      this.skres.loadWaypointsById(wptIds).then(() => {
+        const listed = new Set(wptIds);
+        this.skres.waypoints().forEach((wpt) => {
+          if (listed.has(wpt[0])) {
             this.gItem.waypoints.push({ id: wpt[0], name: wpt[1].name });
           }
         });
         this.sortIt(this.gItem.waypoints);
-      }
-    });
+      });
+    }
     this.mask.regions = this.data.group.regions ? true : false;
     this.skres.listFromServer<FBRegion>('regions').then((c) => {
       const ids = this.data.group.regions;

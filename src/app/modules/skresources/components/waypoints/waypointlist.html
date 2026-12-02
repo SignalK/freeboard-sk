@@ -38,7 +38,7 @@
           <button
             mat-icon-button
             [disabled]="disableRefresh"
-            (click)="initItems()"
+            (click)="reload()"
             matTooltip="Reload Waypoints"
             matTooltipPosition="below"
           >
@@ -61,11 +61,24 @@
     </mat-card-content>
   </mat-card>
 
-  <div class="resources">
+  <div class="resources waypoints">
     @if(this.app.sIsFetching()) {
     <mat-progress-bar mode="query"></mat-progress-bar>
+    } @if(skres.waypointsLoadedByArea()) {
+    <div
+      class="filter-hint"
+      matTooltip="A large waypoint source is loaded as the map moves. Move the map to load more."
+      matTooltipPosition="below"
+    >
+      <mat-icon>travel_explore</mat-icon>
+      Waypoints loaded so far
+    </div>
     }
-    <cdk-virtual-scroll-viewport class="vscroller" itemSize="90">
+    <cdk-virtual-scroll-viewport
+      class="vscroller"
+      [class.hinted]="skres.waypointsLoadedByArea()"
+      itemSize="90"
+    >
       <mat-card
         *cdkVirtualFor="let r of filteredList(); let i= index;"
         style="border-bottom: silver 1px outset; border-radius: unset"

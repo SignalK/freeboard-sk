@@ -199,11 +199,11 @@ export class BuildRouteComponent {
   }
 
   /**
-   * @description Fetch all waypoints from server
+   * @description List the loaded waypoints
    */
-  protected async getWaypoints() {
-    const wptList = await this.skres.listFromServer<FBWaypoint>('waypoints');
-    const wmap = wptList
+  protected getWaypoints() {
+    const wmap = this.skres
+      .waypoints()
       .map((w: FBWaypoint) => {
         return {
           id: w[0],
