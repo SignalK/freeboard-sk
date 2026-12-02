@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   chosen,
   mergeIntoCache,
+  nextShown,
+  reasonsFor,
+  ruleIdentity,
   selectionKey,
   selects,
   type DisplayChoices,
-  type DisplayEntry
+  type DisplayEntry,
+  type Reasons
 } from './waypoint-display';
 
 const marina = { type: 'custom:marina', feature: { properties: {} } };
@@ -64,61 +68,123 @@ describe('chosen', () => {
   });
 });
 
+describe('nextShown', () => {
+  const r = (over: Partial<Reasons> = {}): Reasons => ({
+    explicit: false,
+    baseline: false,
+    rules: [],
+    ...over
+  });
+
+  it('shows a waypoint a choice newly selects, over an earlier untick', () => {
+    expect(
+      nextShown(
+        false,
+        r({ baseline: true }),
+        r({ baseline: true, rules: ['m'] })
+      )
+    ).toBe(true);
+    expect(nextShown(false, r(), r({ explicit: true }))).toBe(true);
+  });
+
+  it('hides a waypoint nothing selects any more', () => {
+    expect(nextShown(true, r({ rules: ['m'] }), r())).toBe(false);
+  });
+
+  it('otherwise keeps the flag, so an untick lasts', () => {
+    expect(nextShown(false, r({ baseline: true }), r({ baseline: true }))).toBe(
+      false
+    );
+    expect(
+      nextShown(
+        false,
+        r({ rules: ['m'], baseline: true }),
+        r({ baseline: true })
+      )
+    ).toBe(false);
+    expect(nextShown(true, r({ baseline: true }), r({ baseline: true }))).toBe(
+      true
+    );
+  });
+});
+
 describe('mergeIntoCache', () => {
-  const byMarina = (_id: string, r: unknown) => r === marina;
+  const choices: DisplayChoices = {
+    baseline: 'none',
+    rules: [{ match: isMarina }]
+  };
+  const reasonsOf = (id: string, res: unknown) =>
+    reasonsFor(choices, new Set(), id, res);
   const entry = (id: string, r: unknown, shown?: boolean): DisplayEntry => [
     id,
     r,
     shown
   ];
+  const merge = (
+    cache: DisplayEntry[],
+    batch: DisplayEntry[],
+    prior: Record<string, Reasons> = {},
+    keepUnloaded = false
+  ) => mergeIntoCache(cache, batch, reasonsOf, (id) => prior[id], keepUnloaded);
 
   it('decides the flag of a waypoint new to the cache', () => {
-    const merged = mergeIntoCache(
+    const { entries, reasons } = merge(
       [],
-      [entry('m1', marina, false), entry('a1', anchorage, true)],
-      byMarina
+      [entry('m1', marina, false), entry('a1', anchorage, true)]
     );
-    expect(merged).toEqual([
+    expect(entries).toEqual([
       entry('m1', marina, true),
       entry('a1', anchorage, false)
     ]);
+    expect(reasons.get('m1')?.rules).toHaveLength(1);
   });
 
   it('keeps the flag of a cached waypoint, so an untick survives a refetch', () => {
-    const merged = mergeIntoCache(
+    const { entries } = merge(
       [entry('m1', marina, false)],
       [entry('m1', marina)],
-      byMarina
+      { m1: reasonsOf('m1', marina) }
     );
-    expect(merged[0][2]).toBe(false);
+    expect(entries[0][2]).toBe(false);
   });
 
-  it('decides again when an edit changes whether the choices select it', () => {
-    const merged = mergeIntoCache(
-      [entry('a1', anchorage, false), entry('m1', marina, true)],
+  it('decides again from the prior reasons when an edit changes what selects it', () => {
+    // The cached resource may already hold the edit: the prior reasons decide.
+    const { entries } = merge(
+      [entry('a1', marina, false), entry('m1', anchorage, true)],
       [entry('a1', marina), entry('m1', anchorage)],
-      byMarina
+      { a1: reasonsOf('a1', anchorage), m1: reasonsOf('m1', marina) }
     );
-    expect(merged.map((e) => e[2])).toEqual([true, false]);
+    expect(entries.map((e) => e[2])).toEqual([true, false]);
+  });
+
+  it('treats a waypoint hidden before it was loaded as cached and hidden', () => {
+    const { entries } = merge([], [entry('m1', marina)], {
+      m1: {
+        explicit: false,
+        baseline: true,
+        rules: [ruleIdentity({ match: isMarina })]
+      }
+    });
+    expect(entries[0][2]).toBe(false);
   });
 
   it('replaces the cache with a whole-store load', () => {
-    const merged = mergeIntoCache(
+    const { entries } = merge(
       [entry('gone', marina, true)],
-      [entry('m1', marina)],
-      byMarina
+      [entry('m1', marina)]
     );
-    expect(merged.map((e) => e[0])).toEqual(['m1']);
+    expect(entries.map((e) => e[0])).toEqual(['m1']);
   });
 
   it('keeps unloaded entries for a partial (area) load', () => {
-    const merged = mergeIntoCache(
+    const { entries } = merge(
       [entry('far', anchorage, true), entry('m1', marina, false)],
       [entry('m1', marina), entry('m2', marina)],
-      byMarina,
+      { m1: reasonsOf('m1', marina) },
       true
     );
-    expect(merged).toEqual([
+    expect(entries).toEqual([
       entry('far', anchorage, true),
       entry('m1', marina, false),
       entry('m2', marina, true)

@@ -36,6 +36,7 @@ describe('SKResourceService waypoint display choices', () => {
   };
   let listFromServer: ReturnType<typeof vi.spyOn>;
   let appData: { activeWaypoint: string | null };
+  let server: FBWaypoints;
 
   beforeEach(() => {
     appData = { activeWaypoint: null };
@@ -67,12 +68,18 @@ describe('SKResourceService waypoint display choices', () => {
       ]
     });
     s = TestBed.inject(SKResourceService);
+    server = [...NORTH, ...SOUTH].map(copy);
     listFromServer = vi
       .spyOn(s, 'listFromServer')
-      .mockImplementation(async () => [...NORTH, ...SOUTH].map(copy) as never);
+      .mockImplementation(async () => server.map(copy) as never);
   });
 
-  const copy = (w: FBWaypoint): FBWaypoint => [w[0], w[1], w[2]];
+  const copy = (w: FBWaypoint): FBWaypoint => [w[0], { ...w[1] }, w[2]];
+  /** Edit a waypoint's type on the server, as another client would. */
+  const editOnServer = (id: string, type: string) =>
+    (server = server.map((w) =>
+      w[0] === id ? ([id, { ...w[1], type }, false] as FBWaypoint) : w
+    ));
   /** Load one area, as area loading (#1439) will. */
   const loadArea = (area: FBWaypoints) =>
     s.mergeWaypoints(area.map(copy), true);
@@ -218,5 +225,50 @@ describe('SKResourceService waypoint display choices', () => {
     await s.refreshWaypoints();
     expect(shown()).toEqual(['a1']);
     expect(config.selections.waypoints).toEqual(['a1']);
+  });
+
+  it('shows a waypoint unticked under show all once an edit makes a later rule select it', async () => {
+    s.resetWaypointDisplay('all');
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['a1'], false);
+    s.addWaypointShowRule({ match: MARINA });
+    expect(shown()).not.toContain('a1');
+
+    editOnServer('a1', 'custom:marina');
+    await s.refreshWaypoints();
+    expect(shown()).toContain('a1');
+  });
+
+  it('keeps an untick under show all through an edit that a rule does not select', async () => {
+    s.resetWaypointDisplay('all');
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['a1'], false);
+    editOnServer('a1', 'custom:fuel');
+    await s.refreshWaypoints();
+    expect(shown()).not.toContain('a1');
+  });
+
+  it('hides a waypoint an edit takes out of its rule, even one edited in place', async () => {
+    s.addWaypointShowRule({ match: MARINA });
+    await s.refreshWaypoints();
+    // A local edit changes the cached resource before the server has it.
+    const cached = s.waypoints().find((w) => w[0] === 'm1') as FBWaypoint;
+    (cached[1] as unknown as { type: string }).type = 'custom:anchorage';
+    editOnServer('m1', 'custom:anchorage');
+    await s.refreshWaypoints();
+    expect(shown()).toEqual(['m2']);
+  });
+
+  it('keeps the session hides through a failed refresh', async () => {
+    s.addWaypointShowRule({ match: MARINA });
+    await s.refreshWaypoints();
+    s.setWaypointsShown(['m1'], false);
+
+    listFromServer.mockRejectedValueOnce(new Error('offline'));
+    await s.refreshWaypoints();
+    expect(s.waypoints()).toEqual([]);
+
+    await s.refreshWaypoints();
+    expect(shown()).toEqual(['m2']);
   });
 });

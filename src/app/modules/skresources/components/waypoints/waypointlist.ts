@@ -183,8 +183,9 @@ export class WaypointListComponent extends ResourceListBase {
   /** Set each entry's checkbox to whether the waypoint is shown. */
   private alignWithCache() {
     let changed = false;
+    const isShown = this.skres.waypointShownResolver();
     for (const entry of this.fullList) {
-      const shown = this.skres.waypointShown(entry[0], entry[1]);
+      const shown = isShown(entry[0], entry[1]);
       if (entry[2] !== shown) {
         entry[2] = shown;
         changed = true;
