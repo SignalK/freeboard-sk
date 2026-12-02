@@ -31,12 +31,34 @@ import { SKResourceGroupService } from '../groups/groups.service';
 import { SingleSelectListDialog } from 'src/app/lib/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { waypointCategory } from 'src/app/modules/icons';
+import { SKWaypoint } from '../../resource-classes';
+import { ResourceTemplatesService } from '../../templates/resource-templates.service';
+import { summaryLine } from '../../templates/template-display';
 
 @Component({
   selector: 'waypoint-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './waypointlist.html',
   styleUrls: ['../resourcelist.css'],
+  styles: [
+    `
+      /* Rows are a fixed height for the virtual scroller, so the summary
+         line takes its room from the padding above the name. */
+      mat-card-content.with-summary {
+        padding-top: 2px;
+      }
+
+      .wpt-summary {
+        font-size: 9pt;
+        line-height: 14px;
+        padding-left: 28px;
+        opacity: 0.8;
+        text-overflow: ellipsis;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+    `
+  ],
   imports: [
     CommonModule,
     MatTooltipModule,
@@ -70,6 +92,7 @@ export class WaypointListComponent extends ResourceListBase {
   private dialog = inject(MatDialog);
   private skgroups = inject(SKResourceGroupService);
   private destroyRef = inject(DestroyRef);
+  private templates = inject(ResourceTemplatesService);
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -96,6 +119,24 @@ export class WaypointListComponent extends ResourceListBase {
   }
 
   /**
+   * The template name and summary fields of a templated waypoint, e.g.
+   * `Marina · Diesel · 2.1m`. Empty for a plain waypoint or a built-in
+   * template, whose rows are unchanged.
+   */
+  protected summaryOf(w: SKWaypoint): string {
+    const t = this.templates.waypointTemplate(w.type);
+    if (!t || t.builtin) {
+      return '';
+    }
+    const summary = summaryLine(
+      t,
+      w.feature.properties ?? undefined,
+      this.templates.formatNumber
+    );
+    return summary ? `${t.name} · ${summary}` : t.name;
+  }
+
+  /**
    * @description Close waypoint list
    */
   protected close() {
@@ -112,6 +153,9 @@ export class WaypointListComponent extends ResourceListBase {
       return;
     }
     this.app.sIsFetching.set(!(silent ?? false));
+    if (!silent) {
+      this.templates.refresh();
+    }
     try {
       this.fullList = await this.skres.listFromServer<FBWaypoint>(
         this.collection as SKResourceType

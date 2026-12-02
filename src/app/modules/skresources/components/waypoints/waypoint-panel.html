@@ -17,7 +17,7 @@
         }
         <br />
         <span style="font-size: smaller; font-style: italic"
-          >{{_waypoint().type || 'waypoint'}}</span
+          >{{typeLabel()}}</span
         >
       </div>
       <div
@@ -105,6 +105,17 @@
       <div style="font-weight: bold; font-size: larger; padding-bottom: 5px">
         {{_waypoint().name}}
       </div>
+      @if(template()) {
+      <div class="wpt-template-fields">
+        @for(f of fields(); track f.key) {
+        <div class="wpt-field-title">{{f.title}}</div>
+        <div class="wpt-field-value">{{f.value}}</div>
+        } @if(_waypoint().$source) {
+        <div class="wpt-field-title">Source</div>
+        <div class="wpt-field-value wpt-source">{{_waypoint().$source}}</div>
+        }
+      </div>
+      }
     </div>
   </div>
 
