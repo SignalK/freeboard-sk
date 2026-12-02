@@ -132,6 +132,7 @@ extension id (the providing plugin's id is the recommended key):
 | `resources`         | Host implements `resources.list` (relayed resource queries).                                                                      |
 | `resources.filter`  | Host implements imperative resource display filters.                                                                              |
 | `resources.display` | Host lets an extension show and hide individual stored resources (`resources.show` / `resources.hide`). See *Showing and hiding stored resources*. |
+| `resources.displayMatch` | Host accepts a property `match` on `resources.show` / `resources.hide` and `exclusive` on `resources.show`, and reports `matched`. Requires `resources.display`. See *Selecting by property*. |
 | `routes`            | Host implements live route edit-buffer commands (`route.*`) and emits route lifecycle/mutation events.                            |
 | `charts`            | Host implements chart-layer management (`chart.*`) — enumerate the managed charts, toggle visibility/opacity/order — and emits `chart.*` change events. |
 | `charts.time`       | Host can retarget a time-varying chart to a chosen instant (`chart.setTime`), reports each chart's time dimension in `chart.list`, and emits `chart.time`. Requires `charts`. |
@@ -950,8 +951,8 @@ not match and the handshake is refused — a deliberate limitation, not a bug.)
 | `resources.list`        | `{ type, query? }`                             | resource collection        |
 | `resources.setFilter`   | `{ type, filter }`                             | `{}`                       |
 | `resources.clearFilter` | `{ type }`                                     | `{}`                       |
-| `resources.show`        | `{ type, ids: string[] }`                      | `{}`                       |
-| `resources.hide`        | `{ type, ids: string[] }`                      | `{}`                       |
+| `resources.show`        | `{ type, ids?, match?, exclusive? }` (`match` / `exclusive`: `resources.displayMatch`) | `{}`; `{ matched }` with `match` |
+| `resources.hide`        | `{ type, ids?, match? }` (`match`: `resources.displayMatch`) | `{}`; `{ matched }` with `match` |
 | `route.list`            | —                                              | `{ routes }` (the visible set) |
 | `route.create`          | `{ points (≥2), name?, description? }`         | `{ routeId, rev }`         |
 | `route.show`            | `{ ref }` (stored route reference)             | `{ routeId, rev }`         |
@@ -1223,6 +1224,14 @@ The host tracks at most one filter per (extension, resource type); a new
 `setFilter` replaces it. Filters from multiple extensions compose by
 intersection. Filters are not persisted across host reloads.
 
+**Types.** A host need not filter every resource type it displays. It may
+support a subset, and it **MUST** reject `resources.setFilter` for any other
+type with `resources.typeNotSupported` (`error.data.type` names it) rather than
+accept it silently: a filter the host stores but does not apply would show the
+user a filter that changes nothing, and leave the extension believing the
+display is narrowed. `resources.clearFilter` on a type with no filter is a
+no-op, whatever the type.
+
 ### Showing and hiding stored resources
 
 The `resources.display` capability lets an extension show or hide individual
@@ -1238,6 +1247,10 @@ host's own resource lists, the way a user ticks or unticks one waypoint:
   whatever of that type is already displayed. It never hides anything.
 - `resources.hide({ type, ids })` — stop displaying these resources. It never
   hides anything that is not listed, and the stored resources are untouched.
+
+A host with `resources.displayMatch` also accepts a property `match` in place
+of, or alongside, `ids`, and can make a `show` replace the type's display rather
+than add to it (see *Selecting by property*).
 
 `type` names a resource collection, and `ids` are resource ids — the keys of
 `/resources/<type>`, as in a resource group. `ids` must be a non-empty array of
@@ -1305,6 +1318,20 @@ top of the display choices that `resources.show` and `resources.hide` change,
 so a resource hidden by any extension's filter stays hidden after
 `resources.show`.
 
+**A display choice is not a filter.** The two work together, but they are
+different things, and an extension should pick the one that matches its intent:
+
+|  | `resources.show` / `resources.hide` | `resources.setFilter` |
+| --- | --- | --- |
+| What it changes | the user's own display choice | an overlay the extension owns, on top of that choice |
+| Can it display a resource? | yes | no — it only narrows |
+| What the user sees | the display itself, as in the host's resource lists | an active filter they can clear (e.g. a chip) |
+| How long it lasts | as long as the user's own choice would (see *Persistence*) | until cleared; not across host reloads |
+| What undoes it | the user's next choice, or another `show` / `hide` | `resources.clearFilter`, or the user clearing it |
+
+Clearing a filter never undoes a `resources.show` or `resources.hide`, and a
+`show` / `hide` never clears a filter.
+
 **Persistence** follows the host's handling of the user's own display choices:
 the change lasts as long as the same change made by the user would.
 
@@ -1313,6 +1340,92 @@ the change lasts as long as the same change made by the user would.
 `ids` that is not a non-empty array of strings), `resources.typeNotSupported`
 (the host cannot carry out this call for this type; `error.data.type` names it),
 `resources.notSupported` (host lacks `resources.display`).
+
+#### Selecting by property (`resources.displayMatch`)
+
+A host with the `resources.displayMatch` capability (which requires
+`resources.display`) also accepts a property `match` on `resources.show` and
+`resources.hide`, and `exclusive` on `resources.show`. Together they change the
+user's display choice for many resources in one call — for example, display
+every marina waypoint that sells diesel, and no other waypoint:
+
+```json
+{
+  "type": "waypoints",
+  "match": [
+    { "path": "type", "op": "eq", "value": "custom:marina" },
+    { "path": "feature.properties.diesel", "op": "eq", "value": true }
+  ],
+  "exclusive": true
+}
+```
+
+- **`match`** is a non-empty array of conditions in the grammar of
+  `resources.setFilter` (see *Resource queries and display filters*): the same
+  operators, symbol-reference tolerance and `exact`, and the conditions are
+  AND-combined. They are evaluated against the stored resource, the same object
+  `resources.setFilter` evaluates against.
+- **`ids` and `match` combine** as they do in a filter: at least one is
+  required, and when both are given a resource is selected only if it is listed
+  _and_ satisfies every condition.
+- **`exclusive: true`** (on `resources.show` only) makes the call set the
+  display rather than add to it: the selected resources are displayed and every
+  other resource of that type is hidden, as one change. It is what an extension
+  uses to make the display match a query, without a flash of an empty map or an
+  intermediate state that a separate `hide` then `show` would leave if the
+  second call failed. Without it, `resources.show` never hides anything.
+  `exclusive` on `resources.hide` is a `resources.badRequest`.
+
+**Every stored resource is a candidate.** A host evaluates `match` against
+**every stored resource of that type** on the server, not only the ones it
+already displays or has loaded. A resource that is hidden is exactly what a
+`show` with `match` is meant to find, and a host is not expected to hold hidden
+resources, so it queries the store for the type. (`resources.setFilter`, by
+contrast, only narrows what is already displayed, so it never needs to.)
+
+**The result** of a call with `match` is `{ matched }`: the number of stored
+resources of that type that satisfy the selection (`ids` and `match`), whether
+or not the call changed their display, and whatever any filter does — it is a
+count of the selection, so an extension can tell
+its user "no marinas sell diesel" without fetching the collection itself. A call
+with `ids` and no `match` still returns `{}`.
+
+**Types.** The rules above for routes, charts and coarser hosts apply per
+resource:
+
+- **Routes.** Each selected route is displayed as if by the user, or gets the
+  effect of `route.hide`; with `exclusive`, so does every other stored route.
+  `route.visible` / `route.hidden` are emitted as usual. Unsaved draft routes
+  have no stored resource, so `match` never selects one and `exclusive` never
+  hides one.
+- **Charts.** Each change is `chart.setVisibility`, with `chart.visibility`
+  emitted as usual. With `exclusive`, every other chart is hidden.
+
+  > **Note (non-normative):** an `exclusive` show on charts whose `match`
+  > selects nothing hides every chart and leaves an empty map. It is valid and
+  > hosts do not reject it, but an extension should check `matched` (or the
+  > collection) before asking for it.
+
+- **Hosts with coarser display control** may satisfy a `show` with `match` by
+  displaying the whole type, as with `ids`, but still report `matched` for the
+  selection. They reject `exclusive` for that type with
+  `resources.typeNotSupported`, as they reject `hide`, since they cannot hide
+  the resources outside the selection without hiding the rest.
+
+**Filters still apply** on top, as above. `match` selects from the store and
+ignores filters: a resource that matches but is hidden by a filter has its
+display choice changed, and stays hidden until the filter is cleared.
+
+**Errors**, in addition to those above: `resources.badRequest` when `match` is
+not a non-empty array of valid conditions (an empty `match: []` is rejected,
+never read as "every resource"), when neither `ids` nor `match` is given, or for
+`exclusive` on `resources.hide`; `resources.fetchFailed` when the host could not
+read the stored resources to evaluate `match`. A host without
+`resources.displayMatch` handles these calls as `resources.display` alone
+describes, so an extension must check for the capability before sending `match`
+or `exclusive`: an older host may ignore a field it does not know, and show
+resources it was meant to filter or leave others shown that it was meant to
+hide.
 
 ### Live routes
 
