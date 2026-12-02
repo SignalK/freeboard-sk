@@ -130,6 +130,17 @@ describe('template number formatting', () => {
     ]);
   });
 
+  it('shows a whole-number quantity in the user unit too', () => {
+    expect(
+      formatTemplateNumber(
+        3,
+        { kind: 'integer', category: 'depth' },
+        FALLBACK_BASE_UNITS,
+        funnel
+      )
+    ).toBe('9.8ft');
+  });
+
   it('shows a time in seconds, as the dialog enters it', () => {
     calls.length = 0;
     expect(
@@ -180,7 +191,7 @@ describe('template number formatting', () => {
     }
   });
 
-  it('shows other categories and whole numbers in the base unit', () => {
+  it('shows other categories in the base unit', () => {
     expect(
       formatTemplateNumber(
         101325,
@@ -192,11 +203,11 @@ describe('template number formatting', () => {
     expect(
       formatTemplateNumber(
         3,
-        { kind: 'integer', category: 'depth' },
+        { kind: 'integer', category: 'pressure' },
         FALLBACK_BASE_UNITS,
         funnel
       )
-    ).toBe('3m');
+    ).toBe('3Pa');
     expect(
       formatTemplateNumber(
         1.5,

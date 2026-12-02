@@ -38,11 +38,12 @@ const FUNNELLED: Record<string, { unit: SI_BASE_UNIT; category?: string }> = {
 
 /**
  * A number field's value as shown. A quantity the funnel knows goes through
- * it, so it follows the user's unit settings everywhere else in Freeboard.
- * The funnel takes only the units it converts, so any other category shows
- * in its base unit, written the way the funnel writes one; so do whole
- * numbers, which the waypoint dialog also edits in the base unit. A
- * category that is not a quantity has no unit to show.
+ * it, so it follows the user's unit settings everywhere else in Freeboard,
+ * whole numbers included: the dialog keeps those in the base unit only so
+ * that an entry stays whole when stored, which display doesn't need. The
+ * funnel takes only the units it converts, so any other category shows in
+ * its base unit, written the way the funnel writes one. A category that is
+ * not a quantity has no unit to show.
  */
 export const formatTemplateNumber = (
   value: number,
@@ -57,7 +58,7 @@ export const formatTemplateNumber = (
     category && Object.hasOwn(FUNNELLED, category)
       ? FUNNELLED[category]
       : undefined;
-  if (funnelled && field.kind === 'number') {
+  if (funnelled) {
     return funnel(
       value,
       funnelled.unit,
@@ -65,9 +66,10 @@ export const formatTemplateNumber = (
     );
   }
   const unit =
-    category && !NON_QUANTITY_CATEGORIES.has(category)
-      ? (funnelled?.unit ??
-        (Object.hasOwn(baseUnits, category) ? baseUnits[category] : ''))
+    category &&
+    !NON_QUANTITY_CATEGORIES.has(category) &&
+    Object.hasOwn(baseUnits, category)
+      ? baseUnits[category]
       : '';
   return `${entryText(value)}${unit}`;
 };
