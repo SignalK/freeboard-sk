@@ -147,17 +147,28 @@ export class SettingsDialog implements OnInit {
     this.skres.refreshWaypoints();
   }
 
-  /** How a waypoint provider is loaded now. */
+  /**
+   * What the check found a waypoint provider to be (small or large), and how
+   * it is loaded now, which an override may have changed. A provider never
+   * checked (one set to load in full) makes no claim about its size.
+   */
   protected waypointProviderStatus(p: WaypointProviderInfo): string {
     if (p.failed) {
       return 'Could not be loaded';
     }
-    if (p.mode === 'area') {
-      return 'Waypoint list is large: loading by area';
+    const how =
+      p.mode === 'area'
+        ? 'loading by area'
+        : p.count === undefined
+          ? 'fully loaded'
+          : `fully loaded ${p.count} ${p.count === 1 ? 'waypoint' : 'waypoints'}`;
+    if (p.detected === 'area') {
+      return `Waypoint list is large: ${how}`;
     }
-    return p.count === undefined
-      ? 'Waypoint list is small: fully loaded'
-      : `Waypoint list is small: fully loaded ${p.count} waypoints`;
+    if (p.detected === 'full') {
+      return `Waypoint list is small: ${how}`;
+    }
+    return how.charAt(0).toUpperCase() + how.slice(1);
   }
 
   protected fabOptions(): Array<[string, string]> {

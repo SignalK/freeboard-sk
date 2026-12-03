@@ -205,13 +205,23 @@ describe('settings dialog — note details option placement', () => {
       waypointProviders.set([
         { id: 'resources-provider', detected: 'full', mode: 'full', count: 6 },
         { id: 'big-source', detected: 'area', mode: 'area' },
-        { id: 'down', mode: 'full', failed: true }
+        { id: 'down', mode: 'full', failed: true },
+        // Overridden: loaded in full, though the check found it large.
+        { id: 'pinned-full', detected: 'area', mode: 'full', count: 1 },
+        // Never checked: set to load in full from the start.
+        { id: 'unchecked', mode: 'full', count: 2 }
       ]);
       await selectTab('Resources');
 
       const rows = providerRows().map((r) => r.textContent ?? '');
-      expect(rows).toHaveLength(3);
+      expect(rows).toHaveLength(5);
       expect(rows[2]).toContain('Could not be loaded');
+      expect(rows[3]).toContain(
+        'Waypoint list is large: fully loaded 1 waypoint'
+      );
+      expect(rows[3]).not.toContain('waypoints');
+      expect(rows[4]).toContain('Fully loaded 2 waypoints');
+      expect(rows[4]).not.toContain('Waypoint list is');
       expect(rows[0]).toContain('resources-provider');
       expect(rows[0]).toContain(
         'Waypoint list is small: fully loaded 6 waypoints'

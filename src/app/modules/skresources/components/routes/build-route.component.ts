@@ -2,12 +2,10 @@ import {
   Component,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  signal,
+  computed,
   output,
   inject,
-  DestroyRef,
-  effect,
-  untracked
+  DestroyRef
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -101,7 +99,7 @@ interface RouteWaypointItem {
                 [cdkDropListConnectedTo]="[rteptList]"
                 (cdkDropListDropped)="dropEventHandler($event)"
               >
-                @for (item of wpts(); track item) {
+                @for (item of wpts(); track item.id) {
                   <div class="wpt-box" cdkDrag>
                     <div
                       class="wpt-handle"
@@ -179,7 +177,27 @@ interface RouteWaypointItem {
   `
 })
 export class BuildRouteComponent {
-  wpts = signal<RouteWaypointItem[]>([]);
+  protected app = inject(AppFacade);
+  private skres = inject(SKResourceService);
+  private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
+
+  /**
+   * The waypoints to pick from: those loaded so far, following the cache as
+   * it loads. The route being built is kept apart and left alone.
+   */
+  readonly wpts = computed<RouteWaypointItem[]>(() =>
+    this.skres
+      .waypoints()
+      .map((w: FBWaypoint) => ({
+        id: w[0],
+        name: w[1].name,
+        description: w[1].description,
+        position: w[1].feature.geometry.coordinates,
+        href: `/resources/waypoints/${w[0]}`
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
   rtepts: RouteWaypointItem[] = [];
 
   save = output<{
@@ -188,47 +206,13 @@ export class BuildRouteComponent {
   }>();
   close = output<void>();
 
-  protected app = inject(AppFacade);
-  private skres = inject(SKResourceService);
-  private cdr = inject(ChangeDetectorRef);
-  private destroyRef = inject(DestroyRef);
-
-  constructor() {
-    // The candidates follow the waypoint cache as it loads; the route being
-    // built is kept apart and left alone.
-    effect(() => {
-      this.skres.waypoints();
-      untracked(() => this.getWaypoints());
-    });
-  }
-
   ngAfterViewInit() {
     this.cdr.detectChanges();
   }
 
-  /**
-   * @description List the loaded waypoints
-   */
-  protected getWaypoints() {
-    const wmap = this.skres
-      .waypoints()
-      .map((w: FBWaypoint) => {
-        return {
-          id: w[0],
-          name: w[1].name,
-          description: w[1].description,
-          position: w[1].feature.geometry.coordinates,
-          href: `/resources/waypoints/${w[0]}`
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-    this.wpts.set(wmap);
-  }
-
-  /** Load the waypoints again from the server, then list them. */
+  /** Load the waypoints again from the server; the list follows. */
   protected async reload() {
     await this.skres.refreshWaypoints();
-    this.getWaypoints();
   }
 
   deleteFromRoute(index: number) {

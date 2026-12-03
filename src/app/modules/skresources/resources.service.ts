@@ -3194,7 +3194,7 @@ export class SKResourceService {
       // Keep what is loaded rather than read every provider unbounded.
       result = { ok: false, complete: false };
     } else if (providers === 'unsupported') {
-      result = await this.listAllWaypoints(query);
+      result = await this.listAllWaypoints(query, gen);
     } else {
       result = await this.loadWaypointProviders(providers, gen);
     }
@@ -3366,6 +3366,14 @@ export class SKResourceService {
     if (fresh.length) {
       this.mergeWaypoints(fresh, true);
     }
+  }
+
+  /** Forget the reads of waypoints no longer cached. */
+  private pruneReadAt() {
+    const cached = untracked(() => this.waypointFlags());
+    [...this.waypointReadAt.keys()]
+      .filter((id) => !cached.has(id))
+      .forEach((id) => this.waypointReadAt.delete(id));
   }
 
   /** Mark the start of a read, for freshSince. */
@@ -3649,25 +3657,34 @@ export class SKResourceService {
    * Read every waypoint in one request, as a server that cannot list its
    * providers needs, or the waypoints a query selects.
    */
-  private async listAllWaypoints(query?: string): Promise<WaypointRefresh> {
+  private async listAllWaypoints(
+    query: string | undefined,
+    gen: number
+  ): Promise<WaypointRefresh> {
     const at = this.startRead();
     const since = at.since;
     try {
-      const wpts = this.freshSince(
-        await this.listFromServer<FBWaypoint>('waypoints', query),
-        at
-      );
+      const raw = await this.listFromServer<FBWaypoint>('waypoints', query);
+      if (!query && gen !== this.waypointRefreshGen) {
+        // A later full read decides.
+        return { ok: true, complete: false };
+      }
+      const wpts = this.freshSince(raw, at);
       if (query) {
         // A filtered listing is part of the store: keep what it leaves out.
         this.mergeWaypoints(wpts, true);
       } else {
-        // The whole store, plus what a delta changed while it was read.
-        const listed = new Set(wpts.map((w) => w[0]));
+        // The whole store. Where a delta or a later read has a newer copy of
+        // a waypoint, the cached copy stays.
+        const listed = new Set(raw.map((w) => w[0]));
+        const fresh = new Set(wpts.map((w) => w[0]));
         const newer = untracked(() => this.waypointCacheSignal()).filter(
           (w) =>
-            !listed.has(w[0]) && (this.waypointDeltaSeq.get(w[0]) ?? 0) > since
+            !fresh.has(w[0]) &&
+            (listed.has(w[0]) || (this.waypointDeltaSeq.get(w[0]) ?? 0) > since)
         );
         this.mergeWaypoints(wpts.concat(newer), false);
+        this.pruneReadAt();
       }
       if (!query) {
         this.waypointProviderSignal.set([]);
@@ -3694,6 +3711,7 @@ export class SKResourceService {
         .forEach((id) => this.waypointReasons.delete(id));
       this.waypointProviderOf.clear();
       this.waypointCacheSignal.set(newer);
+      this.pruneReadAt();
       return { ok: false, complete: false };
     }
   }

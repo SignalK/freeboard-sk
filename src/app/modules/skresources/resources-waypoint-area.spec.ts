@@ -778,6 +778,24 @@ describe('SKResourceService waypoint loading by area', () => {
       });
     });
 
+    it('keeps the cache when an older full read on a server without providers answers last', async () => {
+      providersAnswer = 'missing';
+      delete stores['posonly'];
+      let open!: () => void;
+      fullGate = new Promise((r) => (open = r));
+      const older = s.refreshWaypoints();
+      await flush();
+
+      fullGate = null;
+      stores['own'] = [...OWN, ['own3', -80, 26]];
+      await s.refreshWaypoints();
+      open();
+      await older;
+
+      const all = [...OWN, ...BIG, ['own3']].map((w) => w[0]);
+      expect(cached().sort()).toEqual(all.sort());
+    });
+
     it('keeps what a delta brought when a full read on a server without providers fails', async () => {
       providersAnswer = 'missing';
       await s.refreshWaypoints();
