@@ -36,6 +36,7 @@ import * as uuid from 'uuid';
 
 import { AppFacade } from 'src/app/app.facade';
 import { SKResourceService } from 'src/app/modules/skresources/resources.service';
+import { alwaysLoadedWaypointIds } from 'src/app/modules/skresources/waypoint-area';
 import { MapService } from 'src/app/modules/map/ol/lib/map.service';
 import { CourseService } from 'src/app/modules/course/course.service';
 import { FIT_MAX_ZOOM, fitBbox, type LonLatBox } from 'src/app/lib/map-fit';
@@ -1408,18 +1409,23 @@ export class PlotterExtensionService {
 
   /**
    * Waypoints that are always displayed, whatever the display choices, and
-   * that a display filter never hides. With a waypoint as the
-   * destination, the waypoint layer draws the destination marker (the bearing
-   * line's own marker is off), so hiding the active waypoint would leave the
-   * bearing line pointing at nothing.
+   * that a display filter never hides: the active waypoint and the waypoints
+   * a displayed route links to. The same set is loaded wherever it is
+   * (alwaysLoadedWaypointIds). With a waypoint as the destination, the
+   * waypoint layer draws the destination marker (the bearing line's own
+   * marker is off), so hiding the active waypoint would leave the bearing
+   * line pointing at nothing; a displayed route's points likewise belong
+   * with the route.
    */
   readonly alwaysShownWaypoints = computed<ReadonlySet<string>>(
     () => {
       // The course service sets app.data.activeWaypoint before it publishes
       // courseData, so reading courseData tracks changes to it.
       this.course.courseData();
-      const active = this.app.data.activeWaypoint;
-      return new Set(active ? [active] : []);
+      return alwaysLoadedWaypointIds(
+        this.app.data.activeWaypoint,
+        this.skres.routes()
+      );
     },
     { equal: (a, b) => a.size === b.size && [...a].every((id) => b.has(id)) }
   );

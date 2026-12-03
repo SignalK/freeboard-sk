@@ -24,6 +24,8 @@ import {
   TRAIL_DURATION_ALL
 } from 'src/app/modules/skstream/track-source';
 import { SKServerUnitPrefs } from 'src/app/types';
+import { SKResourceService } from 'src/app/modules/skresources/resources.service';
+import type { WaypointProviderInfo } from 'src/app/modules/skresources/waypoint-area';
 
 /**
  * "Single Click for Note Details" configures how a note responds to a tap, so it
@@ -55,6 +57,8 @@ describe('settings dialog — note details option placement', () => {
   const unitPreferences = signal<SKServerUnitPrefs | undefined>(undefined);
   const loggedIn = signal(false);
   let confirms: string[];
+  const waypointProviders = signal<WaypointProviderInfo[]>([]);
+  let refreshed: number;
 
   /** Activate a tab by its visible label and let its body attach. */
   const selectTab = async (label: string) => {
@@ -77,6 +81,8 @@ describe('settings dialog — note details option placement', () => {
     keptRadarChoices = [];
     loggedIn.set(false);
     confirms = [];
+    waypointProviders.set([]);
+    refreshed = 0;
 
     const facadeStub = {
       settings,
@@ -131,6 +137,17 @@ describe('settings dialog — note details option placement', () => {
           provide: PlotterExtensionService,
           useValue: { actionButtonChoices: () => [] }
         },
+        {
+          provide: SKResourceService,
+          useValue: {
+            routes: signal([]),
+            waypointProviders: waypointProviders,
+            refreshWaypoints: () => {
+              refreshed++;
+              return Promise.resolve();
+            }
+          }
+        },
         { provide: MatDialogRef, useValue: { close: (): void => undefined } }
       ]
     });
@@ -174,6 +191,69 @@ describe('settings dialog — note details option placement', () => {
 
     expect(settings.display.singleClickNoteDetails).toBe(true);
     expect(applied).toBeGreaterThan(before);
+  });
+
+  describe('waypoint providers (#1439)', () => {
+    const providerRows = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          '#sectWaypoints .waypoint-provider'
+        )
+      );
+
+    it('shows each provider and how it is loaded', async () => {
+      waypointProviders.set([
+        { id: 'resources-provider', detected: 'full', mode: 'full', count: 6 },
+        { id: 'big-source', detected: 'area', mode: 'area' },
+        { id: 'down', mode: 'full', failed: true },
+        // Overridden: loaded in full, though the check found it large.
+        { id: 'pinned-full', detected: 'area', mode: 'full', count: 1 },
+        // Never checked: set to load in full from the start.
+        { id: 'unchecked', mode: 'full', count: 2 }
+      ]);
+      await selectTab('Resources');
+
+      const rows = providerRows().map((r) => r.textContent ?? '');
+      expect(rows).toHaveLength(5);
+      expect(rows[2]).toContain('Could not be loaded');
+      expect(rows[3]).toContain(
+        'Waypoint list is large: fully loaded 1 waypoint'
+      );
+      expect(rows[3]).not.toContain('waypoints');
+      expect(rows[4]).toContain('Fully loaded 2 waypoints');
+      expect(rows[4]).not.toContain('Waypoint list is');
+      expect(rows[0]).toContain('resources-provider');
+      expect(rows[0]).toContain(
+        'Waypoint list is small: fully loaded 6 waypoints'
+      );
+      expect(rows[1]).toContain('big-source');
+      expect(rows[1]).toContain('Waypoint list is large: loading by area');
+    });
+
+    it('saves an override, loads again, and clears it on automatic', async () => {
+      waypointProviders.set([
+        { id: 'big-source', detected: 'area', mode: 'area' }
+      ]);
+      await selectTab('Resources');
+      const set = (value: string) =>
+        (
+          fixture.componentInstance as unknown as {
+            setWaypointLoadOverride(id: string, value: string): void;
+          }
+        ).setWaypointLoadOverride('big-source', value);
+      const before = applied;
+
+      set('full');
+      expect(settings.resources.waypoints.providers).toEqual({
+        'big-source': 'full'
+      });
+      expect(applied).toBeGreaterThan(before);
+      expect(refreshed).toBe(1);
+
+      set('auto');
+      expect(settings.resources.waypoints.providers).toEqual({});
+      expect(refreshed).toBe(2);
+    });
   });
 
   describe('reset to server defaults', () => {

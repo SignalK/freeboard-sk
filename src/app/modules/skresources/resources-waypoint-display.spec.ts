@@ -54,6 +54,8 @@ describe('SKResourceService waypoint display choices', () => {
           useValue: {
             config,
             data: appData,
+            // a server read in one list: no providers to load one by one
+            skApiVersion: 1,
             saveConfig: () => {},
             debug: () => {}
           }
@@ -72,6 +74,16 @@ describe('SKResourceService waypoint display choices', () => {
     listFromServer = vi
       .spyOn(s, 'listFromServer')
       .mockImplementation(async () => server.map(copy) as never);
+    vi.spyOn(s, 'fromServer').mockImplementation((async (
+      _collection: string,
+      id: string
+    ) => {
+      const found = server.find((w) => w[0] === id);
+      if (!found) {
+        throw new Error('404');
+      }
+      return copy(found)[1];
+    }) as never);
   });
 
   const copy = (w: FBWaypoint): FBWaypoint => [w[0], { ...w[1] }, w[2]];

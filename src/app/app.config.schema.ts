@@ -23,6 +23,7 @@ import type {
   DisplayBaseline,
   DisplaySelection
 } from './modules/skresources/waypoint-display';
+import type { WaypointLoadOverride } from './modules/skresources/waypoint-area';
 import type { TidalCurrentsDensity } from './modules/map/ol/lib/tidal-currents.service';
 
 // A choice is checked only as a string or a number: a value a later release
@@ -244,6 +245,14 @@ export const AppConfigSchema = Type.Object({
       groupNameEdit: bool(false),
       groupRequiresPosition: bool(true),
       minZoom: num(10)
+    }),
+    waypoints: Type.Object({
+      // below this zoom nothing is loaded from a provider loaded by area
+      minZoom: num(10),
+      // provider id -> auto | full | area (see waypoint-area.ts)
+      providers: Type.Unsafe<Record<string, WaypointLoadOverride>>(
+        Type.Record(Type.String(), Type.String(), { default: {} })
+      )
     }),
     video: Type.Object({
       enable: bool(false),

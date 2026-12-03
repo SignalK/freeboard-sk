@@ -1,3 +1,4 @@
+import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
@@ -36,8 +37,7 @@ describe('BuildRouteComponent — drag handles', () => {
         {
           provide: SKResourceService,
           useValue: {
-            listFromServer: async () =>
-              Array.from({ length: 20 }, (_, i) => waypoint(i))
+            waypoints: () => Array.from({ length: 20 }, (_, i) => waypoint(i))
           }
         }
       ]
@@ -51,7 +51,8 @@ describe('BuildRouteComponent — drag handles', () => {
 
     const cmp = fixture.componentInstance;
     cmp.rtepts = cmp.wpts().slice(0, 3);
-    fixture.changeDetectorRef.markForCheck();
+    // rtepts is a plain array on an OnPush component: mark its own view.
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     return fixture;
   }

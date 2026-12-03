@@ -25,8 +25,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { AppFacade } from 'src/app/app.facade';
 import { Position } from 'src/app/types';
 import { FBWaypoints, FBWaypoint, FBResourceSelect } from 'src/app/types';
-import { SKResourceService, SKResourceType } from '../../resources.service';
-import { SKWorkerService } from 'src/app/modules/skstream/skstream.service';
+import { SKResourceService } from '../../resources.service';
 import { ResourceListBase } from '../resource-list-baseclass';
 import { SKResourceGroupService } from '../groups/groups.service';
 import { SingleSelectListDialog } from 'src/app/lib/components';
@@ -89,7 +88,6 @@ export class WaypointListComponent extends ResourceListBase {
   protected readonly category = waypointCategory;
 
   protected app = inject(AppFacade);
-  private worker = inject(SKWorkerService);
   private dialog = inject(MatDialog);
   private skgroups = inject(SKResourceGroupService);
   private destroyRef = inject(DestroyRef);
@@ -97,22 +95,18 @@ export class WaypointListComponent extends ResourceListBase {
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
-    // resources delta handler
+    // The list is the cache: follow its loads, deltas and display choices.
     effect(() => {
-      if (this.worker.resourceUpdate().path.includes('resources.waypoints')) {
-        this.initItems(true);
-      }
-    });
-    // A display choice made elsewhere (an extension, a resource group)
-    // changes the cached flags: show them in the checkboxes.
-    effect(() => {
-      this.skres.waypoints();
-      untracked(() => this.alignWithCache());
+      const cache = this.skres.waypoints();
+      untracked(() => this.listCache(cache));
     });
   }
 
   ngOnInit() {
     this.initItems();
+    if (this.skres.waypointsComplete()) {
+      this.cleanShows();
+    }
   }
 
   ngOnChanges() {
@@ -151,49 +145,56 @@ export class WaypointListComponent extends ResourceListBase {
   }
 
   /**
-   * @description Initialise the waypoint list.
-   * @param silent Do not show progress bar when true.
+   * @description Initialise the waypoint list from the waypoint cache.
    */
-  protected async initItems(silent?: boolean) {
+  protected initItems() {
+    this.templates.refresh();
+    this.listCache(this.skres.waypoints());
+  }
+
+  /**
+   * Load the waypoints again from the server: the Reload button.
+   */
+  protected async reload() {
     if (this.app.sIsFetching()) {
-      this.app.debug('** isFetching() ... exit.');
       return;
     }
-    this.app.sIsFetching.set(!(silent ?? false));
-    if (!silent) {
-      this.templates.refresh();
-    }
+    this.app.sIsFetching.set(true);
+    this.templates.refresh();
     try {
-      this.fullList = await this.skres.listFromServer<FBWaypoint>(
-        this.collection as SKResourceType
-      );
+      const { ok, complete } = await this.skres.refreshWaypoints();
+      if (!ok) {
+        this.app.showAlert(
+          'Waypoints',
+          'Some waypoints could not be loaded from the server.'
+        );
+      } else if (complete) {
+        this.cleanShows();
+      }
+    } finally {
       this.app.sIsFetching.set(false);
-      this.doFilter();
-      this.skres.selectionClean(
-        this.collection,
-        this.fullList.map((i) => i[0])
-      );
-    } catch (err) {
-      this.app.sIsFetching.set(false);
-      this.app.parseHttpErrorResponse(err);
-      this.fullList = [];
     }
   }
 
-  /** Set each entry's checkbox to whether the waypoint is shown. */
-  private alignWithCache() {
-    let changed = false;
-    const isShown = this.skres.waypointShownResolver();
-    for (const entry of this.fullList) {
-      const shown = isShown(entry[0], entry[1]);
-      if (entry[2] !== shown) {
-        entry[2] = shown;
-        changed = true;
-      }
-    }
-    if (changed) {
-      this.doFilter();
-    }
+  /**
+   * Drop the explicit shows of waypoints that no longer exist. Only once the
+   * cache holds every stored waypoint: a waypoint not loaded is not gone.
+   */
+  private cleanShows() {
+    this.skres.selectionClean(
+      'waypoints',
+      this.skres.waypoints().map((w) => w[0])
+    );
+  }
+
+  /**
+   * List the cached waypoints, each checked when it is shown. The entries are
+   * copies: a checkbox is marked on the list's own entry before the cache's
+   * flag changes.
+   */
+  private listCache(cache: FBWaypoints) {
+    this.fullList = cache.map((w): FBWaypoint => [w[0], w[1], w[2]]);
+    this.doFilter();
   }
 
   /**
@@ -213,11 +214,6 @@ export class WaypointListComponent extends ResourceListBase {
   protected itemSelect(checked: boolean, id: string) {
     this.markItem(checked, id);
     this.skres.setWaypointsShown([id], checked);
-    // A waypoint not loaded yet: load the list's copy, so the map shows it now.
-    const entry = this.fullList.find((w) => w[0] === id);
-    if (checked && entry && !this.skres.fromCache('waypoints', id)) {
-      this.skres.mergeWaypoints([[id, entry[1], true]], true);
-    }
   }
 
   /**

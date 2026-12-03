@@ -17,7 +17,7 @@ import {
 } from '@angular/material/dialog';
 import { SKResourceGroup } from './groups.service';
 import { SKResourceService, SKResourceType } from '../../resources.service';
-import { FBChart, FBRegion, FBRoute, FBWaypoint } from 'src/app/types';
+import { FBChart, FBRegion, FBRoute } from 'src/app/types';
 import { MultiSelectListDialog } from 'src/app/lib/components';
 import { AppIconDef } from 'src/app/modules/icons';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -262,7 +262,6 @@ export class ResourceGroupDialog implements OnInit {
   // set in ngOnInit, before the template first reads it
   protected gItem!: GroupItem;
   protected selTab = 0;
-  protected wpts: RListEntry[] = [];
   protected rtes: RListEntry[] = [];
   protected regions: RListEntry[] = [];
   protected charts: RListEntry[] = [];
@@ -309,17 +308,20 @@ export class ResourceGroupDialog implements OnInit {
       }
     });
     this.mask.waypoints = this.data.group.waypoints ? true : false;
-    this.skres.listFromServer<FBWaypoint>('waypoints').then((w) => {
-      const ids = this.data.group.waypoints;
-      if (ids) {
-        w.forEach((wpt) => {
-          if (ids.includes(wpt[0])) {
-            this.gItem.waypoints.push({ id: wpt[0], name: wpt[1].name });
-          }
-        });
+    // A group's waypoints may lie outside the area loaded so far. One that
+    // can't be loaded keeps its place, named by id, so a save keeps it.
+    const wptIds = this.data.group.waypoints;
+    if (wptIds) {
+      this.skres.loadWaypointsById(wptIds).then(() => {
+        const names = new Map(
+          this.skres.waypoints().map((w) => [w[0], w[1].name])
+        );
+        wptIds.forEach((id) =>
+          this.gItem.waypoints.push({ id, name: names.get(id) ?? id })
+        );
         this.sortIt(this.gItem.waypoints);
-      }
-    });
+      });
+    }
     this.mask.regions = this.data.group.regions ? true : false;
     this.skres.listFromServer<FBRegion>('regions').then((c) => {
       const ids = this.data.group.regions;
@@ -444,8 +446,13 @@ export class ResourceGroupDialog implements OnInit {
     if (this.selTab === 2) {
       lTitle = 'Waypoints';
       icon = { name: 'location_on' };
+      // The waypoints loaded so far, as they are when the picker opens: a
+      // large source is never listed in full.
       const wptIds = this.gItem.waypoints.map((i) => i.id);
-      rList = this.wpts.filter((i) => !wptIds.includes(i.id));
+      rList = this.skres
+        .waypoints()
+        .map((w) => ({ id: w[0], name: w[1].name }))
+        .filter((i) => !wptIds.includes(i.id));
     }
     if (this.selTab === 3) {
       lTitle = 'Regions';
@@ -503,13 +510,12 @@ export class ResourceGroupDialog implements OnInit {
    * Background load resource lists
    */
   bgLoadResources() {
-    ['routes', 'waypoints', 'regions', 'charts'].forEach((g) => {
+    ['routes', 'regions', 'charts'].forEach((g) => {
       this.skres.listFromServer(g as SKResourceType).then((entries) => {
         const l = entries.map((i) => {
           return { id: i[0], name: i[1].name };
         });
         if (g === 'routes') this.rtes = l;
-        else if (g === 'waypoints') this.wpts = l;
         else if (g === 'regions') this.regions = l;
         else if (g === 'charts') this.charts = l;
       });

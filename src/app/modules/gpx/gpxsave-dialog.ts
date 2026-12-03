@@ -176,18 +176,11 @@ export class GPXExportDialog implements OnInit {
     this.data.routes.sort((a: FBRoute, b: FBRoute) =>
       a[1].name.localeCompare(b[1].name)
     );
-    try {
-      this.app.sIsFetching.set(true);
-      const w = await this.skres.listFromServer<FBWaypoint>('waypoints');
-      w.sort((a: FBWaypoint, b: FBWaypoint) =>
-        a[1].name.localeCompare(b[1].name)
-      );
-      this.data.waypoints = w;
-      this.app.sIsFetching.set(false);
-    } catch {
-      this.app.sIsFetching.set(false);
-      this.resData.waypoints = [];
-    }
+    // A refresh under way (at startup) may not have loaded them all yet.
+    await this.skres.waypointsSettled();
+    this.data.waypoints = [...this.skres.waypoints()].sort(
+      (a: FBWaypoint, b: FBWaypoint) => a[1].name.localeCompare(b[1].name)
+    );
     this.parseResourceData();
   }
 

@@ -15,6 +15,7 @@ import { SKStreamFacade } from '../skstream/skstream.facade';
 import type {
   FBNote,
   FBNotes,
+  FBRoute,
   FBWaypoint,
   FBWaypoints
 } from '../../types/resources/freeboard';
@@ -71,6 +72,7 @@ describe('PlotterExtensionService resource display filters', () => {
   let notes: ReturnType<typeof signal<FBNotes>>;
   let appData: { activeWaypoint: string | null };
   let courseData: ReturnType<typeof signal<object>>;
+  let routes: ReturnType<typeof signal<FBRoute[]>>;
 
   const configure = (course: Provider) => {
     TestBed.configureTestingModule({
@@ -103,7 +105,7 @@ describe('PlotterExtensionService resource display filters', () => {
           useValue: {
             waypoints: waypoints.asReadonly(),
             notes: notes.asReadonly(),
-            routes: signal([]).asReadonly(),
+            routes: routes.asReadonly(),
             charts: signal([]).asReadonly()
           }
         },
@@ -126,6 +128,7 @@ describe('PlotterExtensionService resource display filters', () => {
     notes = signal<FBNotes>([note('n1', 'anchorage'), note('n2', 'fuel')]);
     appData = { activeWaypoint: null };
     courseData = signal<object>({});
+    routes = signal<FBRoute[]>([]);
     configure({ provide: CourseService, useValue: { courseData } });
   });
 
@@ -239,6 +242,41 @@ describe('PlotterExtensionService resource display filters', () => {
 
     appData.activeWaypoint = null;
     courseData.set({});
+    expect(shownWaypoints()).toEqual(['wpt-a']);
+  });
+
+  it('always shows the waypoints a displayed route links to, through filters too', async () => {
+    const hide = new Set(['wpt-b', 'wpt-c', 'wpt-d']);
+    waypoints.set(
+      WAYPOINTS.map(([id, w]) => [id, w, !hide.has(id)] as FBWaypoint)
+    );
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: MARINAS_WITH_DIESEL
+    });
+    expect(shownWaypoints()).toEqual(['wpt-a']);
+
+    routes.set([
+      [
+        'r1',
+        {
+          feature: {
+            properties: {
+              coordinatesMeta: [
+                { href: '/resources/waypoints/wpt-b' },
+                { name: 'Point 2' },
+                { href: '/resources/waypoints/wpt-c' }
+              ]
+            }
+          }
+        },
+        true
+      ] as unknown as FBRoute
+    ]);
+    expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-b', 'wpt-c']);
+
+    // The route no longer displayed: its waypoints follow the choices again.
+    routes.set([]);
     expect(shownWaypoints()).toEqual(['wpt-a']);
   });
 

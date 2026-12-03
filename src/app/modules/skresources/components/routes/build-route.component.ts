@@ -2,7 +2,7 @@ import {
   Component,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
-  signal,
+  computed,
   output,
   inject,
   DestroyRef
@@ -61,7 +61,7 @@ interface RouteWaypointItem {
             <button
               mat-icon-button
               matTooltip="Refresh Waypoint list"
-              (click)="getWaypoints()"
+              (click)="reload()"
             >
               <mat-icon>refresh</mat-icon>
             </button>
@@ -99,7 +99,7 @@ interface RouteWaypointItem {
                 [cdkDropListConnectedTo]="[rteptList]"
                 (cdkDropListDropped)="dropEventHandler($event)"
               >
-                @for (item of wpts(); track item) {
+                @for (item of wpts(); track item.id) {
                   <div class="wpt-box" cdkDrag>
                     <div
                       class="wpt-handle"
@@ -177,7 +177,27 @@ interface RouteWaypointItem {
   `
 })
 export class BuildRouteComponent {
-  wpts = signal<RouteWaypointItem[]>([]);
+  protected app = inject(AppFacade);
+  private skres = inject(SKResourceService);
+  private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
+
+  /**
+   * The waypoints to pick from: those loaded so far, following the cache as
+   * it loads. The route being built is kept apart and left alone.
+   */
+  readonly wpts = computed<RouteWaypointItem[]>(() =>
+    this.skres
+      .waypoints()
+      .map((w: FBWaypoint) => ({
+        id: w[0],
+        name: w[1].name,
+        description: w[1].description,
+        position: w[1].feature.geometry.coordinates,
+        href: `/resources/waypoints/${w[0]}`
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
   rtepts: RouteWaypointItem[] = [];
 
   save = output<{
@@ -186,35 +206,13 @@ export class BuildRouteComponent {
   }>();
   close = output<void>();
 
-  protected app = inject(AppFacade);
-  private skres = inject(SKResourceService);
-  private cdr = inject(ChangeDetectorRef);
-  private destroyRef = inject(DestroyRef);
-
-  constructor() {}
-
   ngAfterViewInit() {
-    this.getWaypoints();
     this.cdr.detectChanges();
   }
 
-  /**
-   * @description Fetch all waypoints from server
-   */
-  protected async getWaypoints() {
-    const wptList = await this.skres.listFromServer<FBWaypoint>('waypoints');
-    const wmap = wptList
-      .map((w: FBWaypoint) => {
-        return {
-          id: w[0],
-          name: w[1].name,
-          description: w[1].description,
-          position: w[1].feature.geometry.coordinates,
-          href: `/resources/waypoints/${w[0]}`
-        };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-    this.wpts.set(wmap);
+  /** Load the waypoints again from the server; the list follows. */
+  protected async reload() {
+    await this.skres.refreshWaypoints();
   }
 
   deleteFromRoute(index: number) {

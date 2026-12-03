@@ -58,6 +58,11 @@ import { CourseService } from 'src/app/modules/course/course.service';
 import { IAppConfig } from 'src/app/types';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
 import { actionButtonOptions } from 'src/app/modules/plotterext/action-button';
+import { SKResourceService } from 'src/app/modules/skresources/resources.service';
+import type {
+  WaypointLoadOverride,
+  WaypointProviderInfo
+} from 'src/app/modules/skresources/waypoint-area';
 
 interface PreferredPathsResult {
   save: boolean;
@@ -123,6 +128,48 @@ export class SettingsDialog implements OnInit {
   protected radarApi = inject(RadarAPIService);
   private plotterExt = inject(PlotterExtensionService);
   private mapImages = inject(MapImageRegistry);
+  protected skres = inject(SKResourceService);
+
+  /** A waypoint provider's load setting: automatic unless the user set one. */
+  protected waypointLoadOverride(id: string): WaypointLoadOverride {
+    return this.facade.settings.resources.waypoints.providers[id] ?? 'auto';
+  }
+
+  /** Set how a waypoint provider is loaded, and load it that way now. */
+  protected setWaypointLoadOverride(id: string, value: WaypointLoadOverride) {
+    const providers = this.facade.settings.resources.waypoints.providers;
+    if (value === 'auto') {
+      delete providers[id];
+    } else {
+      providers[id] = value;
+    }
+    this.persistModel();
+    this.skres.refreshWaypoints();
+  }
+
+  /**
+   * What the check found a waypoint provider to be (small or large), and how
+   * it is loaded now, which an override may have changed. A provider never
+   * checked (one set to load in full) makes no claim about its size.
+   */
+  protected waypointProviderStatus(p: WaypointProviderInfo): string {
+    if (p.failed) {
+      return 'Could not be loaded';
+    }
+    const how =
+      p.mode === 'area'
+        ? 'loading by area'
+        : p.count === undefined
+          ? 'fully loaded'
+          : `fully loaded ${p.count} ${p.count === 1 ? 'waypoint' : 'waypoints'}`;
+    if (p.detected === 'area') {
+      return `Waypoint list is large: ${how}`;
+    }
+    if (p.detected === 'full') {
+      return `Waypoint list is small: ${how}`;
+    }
+    return how.charAt(0).toUpperCase() + how.slice(1);
+  }
 
   protected fabOptions(): Array<[string, string]> {
     return actionButtonOptions(

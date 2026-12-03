@@ -14,6 +14,7 @@ import { S57Service } from '../../map/ol';
 import { RadarAPIService } from '../../radar/radar-api.service';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
 import { CourseService } from 'src/app/modules/course/course.service';
+import { SKResourceService } from 'src/app/modules/skresources/resources.service';
 import { defaultConfig, initData } from 'src/app/app.config';
 import {
   resolveTrailSource,
@@ -124,6 +125,14 @@ describe('settings dialog — arrival circle', () => {
         {
           provide: PlotterExtensionService,
           useValue: { actionButtonChoices: () => [] }
+        },
+        {
+          provide: SKResourceService,
+          useValue: {
+            waypointProviders: signal([]),
+            refreshWaypoints: () =>
+              Promise.resolve({ ok: true, complete: true })
+          }
         },
         { provide: MatDialogRef, useValue: { close: (): void => undefined } },
         {

@@ -145,8 +145,10 @@
 }
 
 /* Vessel list: names how many vessels the chart draws while a filter hides
-   some. The scroller is inset below it. */
-.resourcelist .resources.vessels .filter-hint {
+   some. Waypoint list: says it holds the waypoints loaded so far. The
+   scroller is inset below it. */
+.resourcelist .resources.vessels .filter-hint,
+.resourcelist .resources.waypoints .filter-hint {
     height: 28px;
     display: flex;
     align-items: center;
@@ -158,6 +160,7 @@
     border-bottom: silver 1px outset;
 }
 
-.resourcelist .resources.vessels .vscroller.hinted {
+.resourcelist .resources.vessels .vscroller.hinted,
+.resourcelist .resources.waypoints .vscroller.hinted {
     top: 28px;
 }

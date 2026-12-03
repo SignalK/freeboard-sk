@@ -137,6 +137,25 @@ import {
   type Reasons,
   type DisplaySelection
 } from './waypoint-display';
+import {
+  alwaysLoadedWaypointIds,
+  areaQuery,
+  AREA_RETRY_MS,
+  areaToLoad,
+  BY_ID_BATCH,
+  classifyProbe,
+  LARGE_PROVIDER_COUNT,
+  loadModeOf,
+  probeQuery,
+  isWaypointValue,
+  type WaypointArea,
+  type WaypointLoadMode,
+  type WaypointLoadOverride,
+  type WaypointProviderInfo,
+  type WaypointRead,
+  type WaypointRefresh,
+  type WaypointView
+} from './waypoint-area';
 
 export type SKResourceType =
   'routes' | 'waypoints' | 'regions' | 'notes' | 'charts' | 'tracks';
@@ -646,11 +665,12 @@ export class SKResourceService {
     }
     const action: Partial<Record<SKResourceType, boolean>> = {
       routes: false,
-      waypoints: false,
       notes: false,
       regions: false,
       charts: false
     };
+    // id -> latest value (null when deleted)
+    const waypointChanges = new Map<string, unknown>();
     msg.forEach((item) => {
       const p = item.path.split('.');
       if (p.length === 3) {
@@ -659,7 +679,9 @@ export class SKResourceService {
         if (collection === 'charts' && this.absorbChartDelta(id, item.value)) {
           return;
         }
-        if (collection in action) {
+        if (collection === 'waypoints') {
+          waypointChanges.set(id, item.value);
+        } else if (collection in action) {
           action[collection] = true;
         }
         const list = this.selectionLists[collection];
@@ -676,8 +698,8 @@ export class SKResourceService {
     if (action['routes']) {
       this.refreshRoutes();
     }
-    if (action['waypoints']) {
-      this.refreshWaypoints();
+    if (waypointChanges.size) {
+      this.applyWaypointDeltas(waypointChanges);
     }
     if (action['regions']) {
       this.refreshRegions();
@@ -2463,6 +2485,8 @@ export class SKResourceService {
         .filter((route: FBRoute) => route[2] || route[0] === active)
         .map((route: FBRoute): FBRoute => [route[0], route[1], true]);
       this.routeCacheSignal.set(flist);
+      // The waypoints these routes link to are loaded wherever they are.
+      this.loadAlwaysLoadedWaypoints(true);
     } catch (err) {
       this.app.debug('** refreshRoutes:', err);
       this.routeCacheSignal.set([]);
@@ -2551,6 +2575,8 @@ export class SKResourceService {
       }
       return current.concat(routes);
     });
+    // The waypoints these routes link to are loaded wherever they are.
+    this.loadAlwaysLoadedWaypoints(true);
   }
 
   /**
@@ -2608,7 +2634,7 @@ export class SKResourceService {
     if (collection === 'routes') {
       await this.refreshRoutes();
     } else if (collection === 'waypoints') {
-      await this.refreshWaypoints();
+      await this.loadWaypointsById(ids);
     } else {
       await this.refreshRegions();
     }
@@ -3068,21 +3094,603 @@ export class SKResourceService {
   }
 
   /**
-   * @description Refresh Waypoint cache with entries fetched from sk server
-   * @param query Filter criteria for wapoints in placed in the cache
+   * What a probe found each provider to be, kept for the session so a large
+   * provider is not read in bulk again. A provider that refused the probe is
+   * not kept: it is probed again on the next refresh.
    */
-  public async refreshWaypoints(query?: string) {
+  private waypointProbes = new Map<string, WaypointLoadMode>();
+
+  private waypointProviderSignal = signal<readonly WaypointProviderInfo[]>([]);
+  /** Each waypoint provider and how its waypoints are loaded. */
+  readonly waypointProviders = this.waypointProviderSignal.asReadonly();
+  /**
+   * Whether a provider is loaded by area, so the cache holds the waypoints
+   * loaded so far rather than every stored waypoint.
+   */
+  readonly waypointsLoadedByArea = computed(() =>
+    this.waypointProviderSignal().some((p) => p.mode === 'area')
+  );
+
+  /**
+   * The provider that listed each cached waypoint, so a provider's full
+   * reload can drop the waypoints it no longer has. A waypoint loaded by id
+   * has none until a list includes it.
+   */
+  private waypointProviderOf = new Map<string, string>();
+  /** The map view areas are loaded for, as last reported by the map. */
+  private waypointView: WaypointView | null = null;
+  /**
+   * The area last asked of each provider loaded by area, and the area last
+   * loaded from it. A failed request falls back to what was loaded.
+   */
+  private waypointAreas = new Map<string, WaypointArea>();
+  private waypointAreasLoaded = new Map<string, WaypointArea>();
+  /** When a provider whose area request failed may be asked again (ms). */
+  private waypointAreaRetry = new Map<string, number>();
+  /** Waypoints being loaded by id, each with the load that has it. */
+  private waypointsLoading = new Map<string, Promise<void>>();
+  /** Counts provider refreshes: a refresh overtaken by a later one publishes nothing. */
+  private waypointRefreshGen = 0;
+  /** Waypoints to load by id again once the load under way ends. */
+  private waypointsReloadAfter = new Set<string>();
+  /** The refresh under way, so a load that depends on it can wait for it. */
+  private waypointRefresh: Promise<WaypointRefresh> | null = null;
+  /**
+   * A count of waypoint deltas, and the count at each waypoint's last delta.
+   * A load that started before a waypoint's last delta carries an older copy
+   * of it, and leaves it alone (see freshSince).
+   */
+  private waypointSeq = 0;
+  private waypointDeltaSeq = new Map<string, number>();
+  /**
+   * A count of waypoint reads, and the read each cached waypoint last came
+   * from. Reads can answer out of order (two overlapping areas): an older
+   * read adds what it has, but never replaces a newer read's copy.
+   */
+  private waypointReads = 0;
+  private waypointReadAt = new Map<string, number>();
+
+  private waypointsCompleteSignal = signal(false);
+  /**
+   * Whether the last refresh read every provider in full, so the cache holds
+   * every stored waypoint.
+   */
+  readonly waypointsComplete = this.waypointsCompleteSignal.asReadonly();
+
+  /**
+   * @description Load waypoints into the cache. Each small provider is read
+   * in full, each large one by area around the map centre (see
+   * setWaypointView), and the always-loaded waypoints by id. A server that
+   * cannot list its providers is read in full in one request.
+   * @param query Filter criteria: load only the waypoints it selects, keeping
+   * the rest of the cache.
+   * @returns Whether the waypoints loaded, and whether the cache now holds
+   * every stored waypoint (each provider read in full).
+   */
+  public refreshWaypoints(query?: string): Promise<WaypointRefresh> {
+    const refresh = this.doRefreshWaypoints(query);
+    this.waypointRefresh = refresh;
+    return refresh.finally(() => {
+      if (this.waypointRefresh === refresh) {
+        this.waypointRefresh = null;
+      }
+    });
+  }
+
+  private async doRefreshWaypoints(query?: string): Promise<WaypointRefresh> {
     if (query && query[0] !== '?') {
       query = '?' + query;
     }
     this.app.debug(`** refreshWaypoints(): ${query}`);
+    if (this.app.data.activeWaypoint) {
+      this.setWaypointsShown([this.app.data.activeWaypoint], true);
+    }
+    const gen = query ? this.waypointRefreshGen : ++this.waypointRefreshGen;
+    const providers = query
+      ? 'unsupported'
+      : await this.listWaypointProviders();
+    let result: WaypointRefresh;
+    if (providers === 'failed') {
+      // Keep what is loaded rather than read every provider unbounded.
+      result = { ok: false, complete: false };
+    } else if (providers === 'unsupported') {
+      result = await this.listAllWaypoints(query, gen);
+    } else {
+      result = await this.loadWaypointProviders(providers, gen);
+    }
+    if (!query && gen === this.waypointRefreshGen) {
+      this.waypointsCompleteSignal.set(result.ok && result.complete);
+    }
+    await this.loadAlwaysLoadedWaypoints();
+    return result;
+  }
+
+  /**
+   * The waypoint provider ids; `unsupported` for a server that cannot list
+   * them, `failed` when the request failed.
+   */
+  private async listWaypointProviders(): Promise<
+    string[] | 'unsupported' | 'failed'
+  > {
+    if (this.app.skApiVersion < 2) {
+      return 'unsupported';
+    }
     try {
-      if (this.app.data.activeWaypoint) {
-        this.setWaypointsShown([this.app.data.activeWaypoint], true);
+      const res = await new Promise<unknown>((resolve, reject) =>
+        this.signalk.api
+          .get(2, '/resources/waypoints/_providers')
+          .subscribe(resolve, reject)
+      );
+      return Array.isArray(res) && res.every((p) => typeof p === 'string')
+        ? res
+        : 'unsupported';
+    } catch (err) {
+      this.app.debug('** listWaypointProviders:', err);
+      return (err as { status?: number })?.status === 404
+        ? 'unsupported'
+        : 'failed';
+    }
+  }
+
+  /**
+   * Load each provider by the mode the user set or a probe detects (see
+   * classifyProbe), drop the waypoints of providers that are gone, then load
+   * the area around the map centre from the large ones.
+   */
+  private async loadWaypointProviders(
+    providers: string[],
+    gen: number
+  ): Promise<WaypointRefresh> {
+    const since = this.waypointSeq;
+    const overrides = this.app.config.resources.waypoints.providers;
+    const results = await Promise.all(
+      providers.map((id) => this.loadWaypointProvider(id, overrides[id]))
+    );
+    if (gen !== this.waypointRefreshGen) {
+      // A later refresh, with later settings, decides.
+      return { ok: true, complete: false };
+    }
+    const present = new Set(providers);
+    this.removeWaypoints(
+      [...this.waypointProviderOf]
+        .filter(([, provider]) => !present.has(provider))
+        .map(([id]) => id)
+    );
+    this.waypointProviderSignal.set(results.map((r) => r.info));
+    const complete = results.every((r) => r.ok && r.info.mode === 'full');
+    if (complete) {
+      // The providers listed the whole store: anything else cached (loaded by
+      // id, its delete missed) is gone, unless a delta has said otherwise.
+      const listed = new Set(results.flatMap((r) => r.listed));
+      this.removeWaypoints(
+        untracked(() => this.waypointCacheSignal())
+          .map((w) => w[0])
+          .filter(
+            (id) =>
+              !listed.has(id) && (this.waypointDeltaSeq.get(id) ?? 0) <= since
+          )
+      );
+    }
+    this.waypointAreas.clear();
+    this.waypointAreasLoaded.clear();
+    this.waypointAreaRetry.clear();
+    const areaOk = await this.loadWaypointArea();
+    return { ok: results.every((r) => r.ok) && areaOk, complete };
+  }
+
+  /**
+   * Load one provider. One read with `limit=N+1` both probes a provider and,
+   * when it is small, loads it, so a small provider costs one request as
+   * before. `complete` is whether the provider is now loaded in full.
+   */
+  private async loadWaypointProvider(
+    id: string,
+    override: WaypointLoadOverride | undefined
+  ): Promise<{ info: WaypointProviderInfo; ok: boolean; listed: string[] }> {
+    const detected = () => this.waypointProbes.get(id);
+    const byArea = () => ({
+      info: { id, detected: detected(), mode: 'area' as const },
+      ok: true,
+      listed: []
+    });
+    if (
+      loadModeOf(override === 'full' ? undefined : detected(), override) ===
+      'area'
+    ) {
+      return byArea();
+    }
+    const query =
+      override === 'full'
+        ? `provider=${encodeURIComponent(id)}`
+        : probeQuery(id);
+    const at = this.startRead();
+    let list: FBWaypoints;
+    try {
+      list = await this.listFromServer<FBWaypoint>('waypoints', query);
+    } catch (err) {
+      this.app.debug(`** loadWaypointProvider(${id}):`, err);
+      // The server answers 404 when a provider refuses the list: a source
+      // that only answers by position. Anything else is a failure.
+      if (override !== 'full' && (err as { status?: number })?.status === 404) {
+        this.waypointProbes.delete(id);
+        return {
+          info: { id, detected: classifyProbe('rejected'), mode: 'area' },
+          ok: true,
+          listed: []
+        };
       }
-      const wpts = await this.listFromServer<FBWaypoint>('waypoints', query);
-      // A filtered listing is part of the store: keep what it leaves out.
-      this.mergeWaypoints(wpts, !!query);
+      return {
+        info: { id, detected: detected(), mode: 'full', failed: true },
+        ok: false,
+        listed: []
+      };
+    }
+    if (override !== 'full') {
+      this.waypointProbes.set(id, classifyProbe(list.length));
+      if (list.length > LARGE_PROVIDER_COUNT) {
+        // The probe's sample is from anywhere: load by area only.
+        return byArea();
+      }
+    }
+    this.replaceProviderWaypoints(id, list, at);
+    return {
+      info: { id, detected: detected(), mode: 'full', count: list.length },
+      ok: true,
+      listed: list.map((w) => w[0])
+    };
+  }
+
+  /**
+   * A provider's whole store, listed by a read started at `at`: merge it and
+   * drop what the provider no longer has.
+   */
+  private replaceProviderWaypoints(
+    provider: string,
+    list: FBWaypoints,
+    at: WaypointRead
+  ) {
+    const listed = new Set(list.map((w) => w[0]));
+    // Not listed, and no delta since the list was asked for: deleted.
+    this.removeWaypoints(
+      [...this.waypointProviderOf]
+        .filter(
+          ([id, p]) =>
+            p === provider &&
+            !listed.has(id) &&
+            (this.waypointDeltaSeq.get(id) ?? 0) <= at.since
+        )
+        .map(([id]) => id)
+    );
+    const fresh = this.freshSince(list, at);
+    fresh.forEach((w) => this.waypointProviderOf.set(w[0], provider));
+    if (fresh.length) {
+      this.mergeWaypoints(fresh, true);
+    }
+  }
+
+  /** Forget the reads of waypoints no longer cached. */
+  private pruneReadAt() {
+    const cached = untracked(() => this.waypointFlags());
+    [...this.waypointReadAt.keys()]
+      .filter((id) => !cached.has(id))
+      .forEach((id) => this.waypointReadAt.delete(id));
+  }
+
+  /** Mark the start of a read, for freshSince. */
+  private startRead(): WaypointRead {
+    return { since: this.waypointSeq, read: ++this.waypointReads };
+  }
+
+  /**
+   * The waypoints of a read started at `at`, less those that a delta, or a
+   * read started later, has given a newer copy of. Records the rest as
+   * coming from this read.
+   */
+  private freshSince(list: FBWaypoints, at: WaypointRead): FBWaypoints {
+    const fresh = list.filter(
+      (w) =>
+        (this.waypointDeltaSeq.get(w[0]) ?? 0) <= at.since &&
+        (this.waypointReadAt.get(w[0]) ?? 0) < at.read
+    );
+    fresh.forEach((w) => this.waypointReadAt.set(w[0], at.read));
+    return fresh;
+  }
+
+  /**
+   * @description Resolves once a waypoint refresh under way has finished.
+   */
+  public async waypointsSettled() {
+    // A refresh started meanwhile (a settings change) is waited for too.
+    while (this.waypointRefresh) {
+      await this.waypointRefresh;
+    }
+  }
+
+  /**
+   * @description Report the map view, so the providers loaded by area load
+   * the area around its centre when it needs loading (see areaToLoad).
+   * @param view The map view
+   */
+  public setWaypointView(view: WaypointView) {
+    this.waypointView = view;
+    this.loadWaypointArea();
+  }
+
+  /**
+   * Load the area around the map centre from each large provider that needs
+   * it. Each provider keeps its own loaded area, so one that fails is asked
+   * again without asking the others, and not before AREA_RETRY_MS: a source
+   * that is out of reach (offline at sea) is not asked on every move-end.
+   */
+  private async loadWaypointArea(): Promise<boolean> {
+    const view = this.waypointView;
+    if (!view) {
+      return true;
+    }
+    const minZoom = this.app.config.resources.waypoints.minZoom;
+    const now = Date.now();
+    const requests = untracked(() => this.waypointProviderSignal())
+      .filter(
+        (p) =>
+          p.mode === 'area' && (this.waypointAreaRetry.get(p.id) ?? 0) <= now
+      )
+      .map((p) => ({
+        id: p.id,
+        area: areaToLoad(view, this.waypointAreas.get(p.id) ?? null, minZoom)
+      }))
+      .filter((r): r is { id: string; area: WaypointArea } => r.area !== null);
+    if (!requests.length) {
+      return true;
+    }
+    // Counted as asked while under way, so a move meanwhile does not ask again.
+    requests.forEach((r) => this.waypointAreas.set(r.id, r.area));
+    const at = this.startRead();
+    const results = await Promise.allSettled(
+      requests.map((r) =>
+        this.listFromServer<FBWaypoint>('waypoints', areaQuery(r.id, r.area))
+      )
+    );
+    // Only the providers loaded by area now: one removed or switched to full
+    // meanwhile has had its waypoints dealt with by the refresh.
+    const byArea = new Set(
+      untracked(() => this.waypointProviderSignal())
+        .filter((p) => p.mode === 'area')
+        .map((p) => p.id)
+    );
+    const loaded: FBWaypoints = [];
+    let ok = true;
+    results.forEach((result, i) => {
+      const { id, area } = requests[i];
+      if (result.status === 'fulfilled') {
+        this.waypointAreaRetry.delete(id);
+        if (!byArea.has(id)) {
+          return;
+        }
+        this.waypointAreasLoaded.set(id, area);
+        const fresh = this.freshSince(result.value, at);
+        fresh.forEach((w) => this.waypointProviderOf.set(w[0], id));
+        loaded.push(...fresh);
+        return;
+      }
+      ok = false;
+      this.app.debug(`** loadWaypointArea(${id}):`, result.reason);
+      this.waypointAreaRetry.set(id, Date.now() + AREA_RETRY_MS);
+      if (this.waypointAreas.get(id) === area) {
+        const known = this.waypointAreasLoaded.get(id);
+        if (known) {
+          this.waypointAreas.set(id, known);
+        } else {
+          this.waypointAreas.delete(id);
+        }
+      }
+    });
+    if (loaded.length) {
+      this.mergeWaypoints(loaded, true);
+    }
+    this.markAreaFailures(
+      new Set(
+        requests
+          .filter((_r, i) => results[i].status === 'rejected')
+          .map((r) => r.id)
+      ),
+      new Set(
+        requests
+          .filter((_r, i) => results[i].status === 'fulfilled')
+          .map((r) => r.id)
+      )
+    );
+    return ok;
+  }
+
+  /** Show in settings which area providers' last read failed. */
+  private markAreaFailures(failed: Set<string>, loaded: Set<string>) {
+    const providers = untracked(() => this.waypointProviderSignal());
+    const changed = providers.some(
+      (p) =>
+        p.mode === 'area' &&
+        ((failed.has(p.id) && !p.failed) || (loaded.has(p.id) && p.failed))
+    );
+    if (!changed) {
+      return;
+    }
+    this.waypointProviderSignal.set(
+      providers.map((p) =>
+        p.mode !== 'area'
+          ? p
+          : failed.has(p.id)
+            ? { ...p, failed: true }
+            : loaded.has(p.id)
+              ? { id: p.id, detected: p.detected, mode: p.mode }
+              : p
+      )
+    );
+  }
+
+  /**
+   * @description Load waypoints by id into the cache, from whichever
+   * provider holds them.
+   * @param ids Waypoint identifiers
+   * @param reload Load the ones already cached too
+   */
+  public async loadWaypointsById(ids: Iterable<string>, reload = false) {
+    const cached = untracked(() => this.waypointFlags());
+    const unique = [...new Set(ids)];
+    const pending: Promise<void>[] = [];
+    unique.forEach((id) => {
+      const loading = this.waypointsLoading.get(id);
+      if (loading) {
+        pending.push(loading);
+        if (reload) {
+          // Its answer may predate the change: ask again once it is in.
+          this.waypointsReloadAfter.add(id);
+        }
+      }
+    });
+    const wanted = unique.filter(
+      (id) => (reload || !cached.has(id)) && !this.waypointsLoading.has(id)
+    );
+    if (wanted.length) {
+      const load = this.fetchWaypointsById(wanted);
+      wanted.forEach((id) => this.waypointsLoading.set(id, load));
+      pending.push(load);
+    }
+    await Promise.all(pending);
+  }
+
+  /** Ask the server for waypoints by id, a batch at a time, and merge them. */
+  private async fetchWaypointsById(wanted: string[]) {
+    try {
+      for (let i = 0; i < wanted.length; i += BY_ID_BATCH) {
+        const batch = wanted.slice(i, i + BY_ID_BATCH);
+        const at = this.startRead();
+        const results = await Promise.allSettled(
+          batch.map((id) => this.fromServer('waypoints', id))
+        );
+        const loaded: FBWaypoints = [];
+        results.forEach((r, j) => {
+          if (r.status === 'fulfilled') {
+            loaded.push([batch[j], r.value, false]);
+          } else {
+            this.app.debug(`** loadWaypointsById(${batch[j]}):`, r.reason);
+          }
+        });
+        const fresh = this.freshSince(loaded, at);
+        if (fresh.length) {
+          this.mergeWaypoints(fresh, true);
+        }
+      }
+    } finally {
+      wanted.forEach((id) => this.waypointsLoading.delete(id));
+    }
+    const again = wanted.filter((id) => this.waypointsReloadAfter.delete(id));
+    if (again.length) {
+      await this.loadWaypointsById(again, true);
+    }
+  }
+
+  /**
+   * Load the waypoints needed wherever the map is (see
+   * alwaysLoadedWaypointIds) that are not loaded yet.
+   * @param afterRefresh Wait for a refresh under way first, so what it loads
+   * is not also asked for one waypoint at a time.
+   */
+  private async loadAlwaysLoadedWaypoints(afterRefresh = false) {
+    if (afterRefresh && this.waypointRefresh) {
+      await this.waypointRefresh;
+    }
+    return this.loadWaypointsById(
+      alwaysLoadedWaypointIds(
+        this.app.data.activeWaypoint,
+        untracked(() => this.routeCacheSignal())
+      )
+    );
+  }
+
+  /**
+   * Apply waypoint deltas to the cache one waypoint at a time: a waypoint
+   * with a value is merged (newer copy wins), one without is removed. A
+   * value that is not a whole waypoint is loaded by id instead.
+   */
+  private applyWaypointDeltas(changes: Map<string, unknown>) {
+    const seq = ++this.waypointSeq;
+    changes.forEach((_value, id) => this.waypointDeltaSeq.set(id, seq));
+    const removed: string[] = [];
+    const updated: FBWaypoints = [];
+    const reload: string[] = [];
+    changes.forEach((value, id) => {
+      if (!value) {
+        removed.push(id);
+      } else if (isWaypointValue(value)) {
+        updated.push([
+          id,
+          this.transform('waypoints', structuredClone(value), id) as SKWaypoint,
+          false
+        ]);
+      } else {
+        reload.push(id);
+      }
+    });
+    this.removeWaypoints(removed);
+    if (updated.length) {
+      this.mergeWaypoints(updated, true);
+    }
+    this.loadWaypointsById(reload, true);
+  }
+
+  /** Take waypoints out of the cache. */
+  private removeWaypoints(ids: string[]) {
+    if (!ids.length) {
+      return;
+    }
+    const gone = new Set(ids);
+    gone.forEach((id) => {
+      this.waypointReasons.delete(id);
+      this.waypointProviderOf.delete(id);
+      this.waypointReadAt.delete(id);
+    });
+    this.waypointCacheSignal.update((cache) =>
+      cache.filter((w) => !gone.has(w[0]))
+    );
+  }
+
+  /**
+   * Read every waypoint in one request, as a server that cannot list its
+   * providers needs, or the waypoints a query selects.
+   */
+  private async listAllWaypoints(
+    query: string | undefined,
+    gen: number
+  ): Promise<WaypointRefresh> {
+    const at = this.startRead();
+    const since = at.since;
+    try {
+      const raw = await this.listFromServer<FBWaypoint>('waypoints', query);
+      if (!query && gen !== this.waypointRefreshGen) {
+        // A later full read decides.
+        return { ok: true, complete: false };
+      }
+      const wpts = this.freshSince(raw, at);
+      if (query) {
+        // A filtered listing is part of the store: keep what it leaves out.
+        this.mergeWaypoints(wpts, true);
+      } else {
+        // The whole store. Where a delta or a later read has a newer copy of
+        // a waypoint, the cached copy stays.
+        const listed = new Set(raw.map((w) => w[0]));
+        const fresh = new Set(wpts.map((w) => w[0]));
+        const newer = untracked(() => this.waypointCacheSignal()).filter(
+          (w) =>
+            !fresh.has(w[0]) &&
+            (listed.has(w[0]) || (this.waypointDeltaSeq.get(w[0]) ?? 0) > since)
+        );
+        this.mergeWaypoints(wpts.concat(newer), false);
+        this.pruneReadAt();
+      }
+      if (!query) {
+        this.waypointProviderSignal.set([]);
+        this.waypointProviderOf.clear();
+      }
+      return { ok: true, complete: !query };
     } catch (err) {
       this.app.debug('** refreshWaypoints:', err);
       // Keep the session's hides through the empty cache, so a transient
@@ -3093,8 +3701,18 @@ export class SKResourceService {
           this.hiddenUnloaded.set(id, reasons);
         }
       }
-      this.waypointReasons.clear();
-      this.waypointCacheSignal.set([]);
+      // What a delta brought while the read was under way is kept.
+      const newer = untracked(() => this.waypointCacheSignal()).filter(
+        (w) => (this.waypointDeltaSeq.get(w[0]) ?? 0) > since
+      );
+      const kept = new Set(newer.map((w) => w[0]));
+      [...this.waypointReasons.keys()]
+        .filter((id) => !kept.has(id))
+        .forEach((id) => this.waypointReasons.delete(id));
+      this.waypointProviderOf.clear();
+      this.waypointCacheSignal.set(newer);
+      this.pruneReadAt();
+      return { ok: false, complete: false };
     }
   }
 
@@ -3279,7 +3897,7 @@ export class SKResourceService {
    */
   public waypointAddFromServer(ids: string[]) {
     this.setWaypointsShown(ids, true);
-    this.refreshWaypoints();
+    this.loadWaypointsById(ids);
   }
 
   /**
