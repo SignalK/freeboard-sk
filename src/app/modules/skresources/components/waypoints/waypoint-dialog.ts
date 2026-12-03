@@ -1123,16 +1123,23 @@ export class WaypointDialog {
     () => !!this.template().builtin || overridesBuiltin(this.template())
   );
 
+  /** An icon as a waypoint of the template's type draws it. A built-in
+   * type draws a bare id with its own artwork, as its former category did,
+   * and a provider symbol named in full as that symbol, on the map and in
+   * the list alike. */
+  private drawnAsType(ref: string): string {
+    return (
+      getResourceIcon('waypoints', {
+        type: this.templateId(),
+        feature: { properties: { skIcon: ref } }
+      } as unknown as SKWaypoint).svgIcon ?? ref
+    );
+  }
+
   /** An icon a template names, as stored and as drawn. */
   private refOption(ref: string): IconOption {
-    // A built-in type draws a bare id with its own artwork, as its former
-    // category did, and a provider symbol named in full as that symbol:
-    // draw the option the way the map and the list will draw the waypoint.
     const svgIcon = this.drawsAsBuiltin()
-      ? (getResourceIcon('waypoints', {
-          type: this.templateId(),
-          feature: { properties: { skIcon: ref } }
-        } as unknown as SKWaypoint).svgIcon ?? ref)
+      ? this.drawnAsType(ref)
       : resolveSkIcon(ref);
     return { ref, svgIcon };
   }
@@ -1166,12 +1173,14 @@ export class WaypointDialog {
   }
 
   /** The template's default icon. A provider template's is saved as the
-   * template names it, so a symbol override follows it. */
+   * template names it, so a symbol override follows it. An override of a
+   * built-in with no icon of its own keeps the built-in's. */
   private templateIcon(): IconOption {
     const t = this.template();
     if (this.iconMode() === 'free') {
-      const icon = t.icon || PLAIN_WAYPOINT_TEMPLATE;
-      const svgIcon = resolveSkIcon(icon);
+      const override = overridesBuiltin(t);
+      const icon = t.icon || (override ? t.id : PLAIN_WAYPOINT_TEMPLATE);
+      const svgIcon = override ? this.drawnAsType(icon) : resolveSkIcon(icon);
       return t.builtin && svgIcon !== FALLBACK_ICON
         ? { svgIcon }
         : { svgIcon, ref: icon };

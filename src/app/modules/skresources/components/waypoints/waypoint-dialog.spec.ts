@@ -1112,6 +1112,46 @@ describe('waypoint dialog templates', () => {
       ]);
     });
 
+    describe('with no icon of its own', () => {
+      const whale: ResourceTemplate = {
+        resourceType: 'waypoints',
+        id: 'whale',
+        name: 'Whale',
+        schema: {
+          type: 'object',
+          properties: { species: { type: 'string', title: 'Species' } }
+        }
+      };
+      const shown = (f: ComponentFixture<WaypointDialog>) =>
+        (
+          f.componentInstance as unknown as {
+            wptIcon: () => { svgIcon: string };
+          }
+        ).wptIcon().svgIcon;
+
+      it("gives a new waypoint the built-in's icon", async () => {
+        symbols();
+        const { fixture, close } = await open([10, 20], 'XY', 'waypoint', {
+          templates: templatesStub([whale])
+        });
+        await pickTemplate(fixture, 'Whale');
+        // Drawn as the map draws a whale: the built-in artwork, not the
+        // fsk:whale a bare `whale` resolves to elsewhere.
+        expect(shown(fixture)).toBe('whale');
+        const w = saved(fixture, close);
+        expect(w.type).toBe('whale');
+        expect(w.feature.properties.skIcon).toBe('whale');
+      });
+
+      it('keeps a sighting with no icon a whale when it is renamed', async () => {
+        const { fixture, close } = await open([10, 20], 'XY', 'whale', {
+          templates: templatesStub([whale])
+        });
+        expect(shown(fixture)).toBe('whale');
+        expect(saved(fixture, close).feature.properties.skIcon).toBe('whale');
+      });
+    });
+
     describe('of `waypoint`, with a required field', () => {
       const waypoint: ResourceTemplate = {
         resourceType: 'waypoints',
