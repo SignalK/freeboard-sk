@@ -326,6 +326,14 @@ describe('waypoint search', () => {
       ).toBe(true);
     });
 
+    it('skips a waypoint whose position is malformed', () => {
+      const bad = { feature: { geometry: { coordinates: ['bad', 25] } } };
+      expect(() =>
+        matchesSearch(any(1e9), templates, bad, vessel)
+      ).not.toThrow();
+      expect(matchesSearch(any(1e9), templates, bad, vessel)).toBe(false);
+    });
+
     it('matches nothing without a vessel position', () => {
       expect(matchesSearch(any(1e9), templates, near, null)).toBe(false);
     });

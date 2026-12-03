@@ -369,12 +369,17 @@ export class WaypointSearchDialog {
   protected selectTemplate(id: string) {
     this.templateId.set(id);
     this.entries.set({});
+    // Another template's field may share a key but not a unit.
+    [...this.restored.keys()]
+      .filter((k) => k !== 'distance')
+      .forEach((k) => this.restored.delete(k));
   }
 
   protected clearForm() {
     this.templateId.set('');
     this.within.set('');
     this.entries.set({});
+    this.restored.clear();
   }
 
   /** A limit in the stored unit: undefined when blank, NaN when not a number. */

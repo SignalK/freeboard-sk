@@ -286,4 +286,34 @@ describe('WaypointSearchDialog', () => {
     expect(() => dialog(fixture).search()).not.toThrow();
     expect(close.mock.calls[0][0]?.search?.criteria).toEqual([]);
   });
+
+  it('forgets a reopened limit once another template is chosen', async () => {
+    const { fixture, close } = await open({
+      templateId: 'custom:marina',
+      criteria: [{ key: 'depth', kind: 'number', atLeast: 10 * FOOT }]
+    });
+    templates.set(
+      mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+        marina,
+        {
+          ...marina,
+          id: 'custom:dock',
+          name: 'Dock',
+          schema: {
+            type: 'object',
+            properties: { depth: { type: 'number', title: 'Depth' } }
+          }
+        }
+      ])
+    );
+    dialog(fixture).selectTemplate('custom:dock');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    // "10" is what the marina limit showed, but here it means 10 m.
+    type(fixture, '[data-field="depth"] input[data-limit="min"]', '10');
+    dialog(fixture).search();
+    expect(close.mock.calls[0][0]?.search?.criteria).toEqual([
+      { key: 'depth', kind: 'number', atLeast: 10 }
+    ]);
+  });
 });

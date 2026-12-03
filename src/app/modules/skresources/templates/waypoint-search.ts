@@ -143,7 +143,14 @@ export const matchesSearch = (
   }
   if (search.withinMetres !== undefined) {
     const at = waypoint.feature?.geometry?.coordinates;
-    if (!vessel || !Array.isArray(at) || at.length < 2) {
+    // A malformed position would make the distance maths throw, which
+    // would stop the whole list filtering.
+    if (
+      !vessel ||
+      !Array.isArray(at) ||
+      !Number.isFinite(at[0]) ||
+      !Number.isFinite(at[1])
+    ) {
       return false;
     }
     const metres = GeoUtils.distanceTo(vessel, at as Position);
