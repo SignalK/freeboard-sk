@@ -147,26 +147,17 @@ export class SettingsDialog implements OnInit {
     this.skres.refreshWaypoints();
   }
 
-  /** The automatic choice, naming what was detected. */
-  protected autoLoadLabel(p: WaypointProviderInfo): string {
-    return p.detected === 'area'
-      ? 'Automatic (large source)'
-      : p.detected === 'full'
-        ? 'Automatic (small source)'
-        : 'Automatic';
-  }
-
   /** How a waypoint provider is loaded now. */
   protected waypointProviderStatus(p: WaypointProviderInfo): string {
     if (p.failed) {
       return 'Could not be loaded';
     }
     if (p.mode === 'area') {
-      return 'Loaded by area as the map moves';
+      return 'Waypoint list is large: loading by area';
     }
     return p.count === undefined
-      ? 'Loaded in full'
-      : `Loaded in full: ${p.count} waypoints`;
+      ? 'Waypoint list is small: fully loaded'
+      : `Waypoint list is small: fully loaded ${p.count} waypoints`;
   }
 
   protected fabOptions(): Array<[string, string]> {

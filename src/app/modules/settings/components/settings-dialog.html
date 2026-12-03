@@ -1424,9 +1424,7 @@
                         [value]="waypointLoadOverride(p.id)"
                         (selectionChange)="setWaypointLoadOverride(p.id, $event.value)"
                       >
-                        <mat-option value="auto"
-                          >{{autoLoadLabel(p)}}</mat-option
-                        >
+                        <mat-option value="auto">Automatic</mat-option>
                         <mat-option value="full">Load in full</mat-option>
                         <mat-option value="area">Load by area</mat-option>
                       </mat-select>

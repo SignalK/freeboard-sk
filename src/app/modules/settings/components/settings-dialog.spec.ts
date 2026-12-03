@@ -213,9 +213,11 @@ describe('settings dialog — note details option placement', () => {
       expect(rows).toHaveLength(3);
       expect(rows[2]).toContain('Could not be loaded');
       expect(rows[0]).toContain('resources-provider');
-      expect(rows[0]).toContain('Loaded in full: 6 waypoints');
+      expect(rows[0]).toContain(
+        'Waypoint list is small: fully loaded 6 waypoints'
+      );
       expect(rows[1]).toContain('big-source');
-      expect(rows[1]).toContain('Loaded by area as the map moves');
+      expect(rows[1]).toContain('Waypoint list is large: loading by area');
     });
 
     it('saves an override, loads again, and clears it on automatic', async () => {

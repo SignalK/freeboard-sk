@@ -88,3 +88,7 @@
     padding: 5px 5% 5px 5%;
   }
 }
+/* Each waypoint source's choice and status line, set apart from the next. */
+.settings .setting-card-row.waypoint-provider {
+  margin-bottom: 16px;
+}
