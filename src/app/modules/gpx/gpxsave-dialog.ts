@@ -256,7 +256,12 @@ export class GPXExportDialog implements OnInit {
       );
       return;
     }
-    if (tracks === null || this.closed) {
+    if (tracks === null) {
+      return;
+    }
+    // usually long settled: it started when the dialog opened
+    await this.facade.templatesReady();
+    if (this.closed) {
       return;
     }
     this.facade.saveToFile(this.resData, {

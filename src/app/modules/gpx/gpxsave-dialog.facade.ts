@@ -35,6 +35,7 @@ export class GPXSaveFacade {
 
   private signalk = inject(SignalKClient);
   private templates = inject(ResourceTemplatesService);
+  private templatesLoaded: Promise<void> = Promise.resolve();
 
   constructor() {
     this.resultSource = new Subject<number>();
@@ -51,7 +52,7 @@ export class GPXSaveFacade {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   prepData(data: { [key: string]: any }): GPXResourceData {
     // so a template added since startup has its fields written
-    this.templates.refresh();
+    this.templatesLoaded = this.templates.refresh();
     const resData: GPXResourceData = {
       routes: [],
       waypoints: [],
@@ -76,6 +77,13 @@ export class GPXSaveFacade {
     });
     resData.tracks = data.tracks;
     return resData;
+  }
+
+  /** Settles when the template refresh prepData() started is done (it
+   * never rejects). Saving before then could write a new template's id
+   * without its fields. */
+  templatesReady(): Promise<void> {
+    return this.templatesLoaded;
   }
 
   // ** save selected resources to GPX file **
