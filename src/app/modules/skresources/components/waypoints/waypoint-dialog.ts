@@ -39,6 +39,7 @@ import {
   builtinWaypointIconIds,
   iconGlobMatch,
   iconMode as templateIconMode,
+  offeredTemplates,
   overridesBuiltin,
   templateFields
 } from '../../templates/resource-templates';
@@ -413,7 +414,7 @@ interface DialogData {
                   [disabled]="wptReadOnly"
                   (selectionChange)="handleTemplateChange($event.value)"
                 >
-                  @for (t of templateList(); track t.id) {
+                  @for (t of templateOptions(); track t.id) {
                     <mat-option [value]="t.id">{{ t.name }}</mat-option>
                   }
                 </mat-select>
@@ -719,6 +720,15 @@ export class WaypointDialog {
   private pickedTemplate = signal<string | null>(null);
   protected templateId = computed(
     () => this.pickedTemplate() ?? this.openedTemplate()
+  );
+  /** The picker's entries: a provider-managed template is offered only
+   * as the one the waypoint has or the one picked (#1450). */
+  protected templateOptions = computed(() =>
+    offeredTemplates(
+      this.templateList(),
+      this.openedTemplate(),
+      this.templateId()
+    )
   );
   protected template = computed(
     () =>

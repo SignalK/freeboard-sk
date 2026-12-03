@@ -1,6 +1,9 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { MatSelect } from '@angular/material/select';
+import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,9 +43,12 @@ const FOOT = 0.3048;
 
 let templates: ReturnType<typeof signal<ResourceTemplate[]>>;
 
-async function open(current: WaypointSearch | null = null) {
+async function open(
+  current: WaypointSearch | null = null,
+  provided: ResourceTemplate[] = [marina]
+) {
   const close = vi.fn<(r?: WaypointSearchDialogResult) => void>();
-  templates = signal(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina]));
+  templates = signal(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, provided));
   TestBed.configureTestingModule({
     imports: [WaypointSearchDialog],
     providers: [
@@ -123,6 +129,22 @@ async function chooseMarina(f: ComponentFixture<WaypointSearchDialog>) {
 
 describe('WaypointSearchDialog', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  it('lists a template that is not user creatable (#1450)', async () => {
+    const { fixture } = await open(null, [{ ...marina, userCreatable: false }]);
+    const select = fixture.debugElement.query(
+      By.css('mat-select[aria-label="Template"]')
+    ).componentInstance as MatSelect;
+    select.open();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const names = Array.from(
+      TestBed.inject(OverlayContainer)
+        .getContainerElement()
+        .querySelectorAll('mat-option')
+    ).map((o) => o.textContent?.trim());
+    expect(names).toContain('Marina (3)');
+  });
 
   it('shows one row per field of the chosen template', async () => {
     const { fixture } = await open();

@@ -9,6 +9,7 @@ import {
   ignoredRequiredFields,
   isReservedName,
   mergeTemplates,
+  offeredTemplates,
   overridesBuiltin,
   parseTemplateListing,
   templateFields
@@ -83,6 +84,7 @@ describe('template registry', () => {
           icons: 'marina',
           summary: 'fuel',
           includeDescription: 'yes',
+          userCreatable: 'no',
           description: 3
         }
       },
@@ -92,6 +94,7 @@ describe('template registry', () => {
     expect(t.icons).toBeUndefined();
     expect(t.summary).toBeUndefined();
     expect(t.includeDescription).toBeUndefined();
+    expect(t.userCreatable).toBeUndefined();
     expect(t.description).toBeUndefined();
     // and one that is well formed is kept as it is
     const [ok] = parseTemplateListing(
@@ -100,7 +103,8 @@ describe('template registry', () => {
           ...template('custom:ok'),
           icon: 'marina',
           icons: ['marina'],
-          includeDescription: true
+          includeDescription: true,
+          userCreatable: false
         }
       },
       'waypoints'
@@ -108,7 +112,8 @@ describe('template registry', () => {
     expect(ok).toMatchObject({
       icon: 'marina',
       icons: ['marina'],
-      includeDescription: true
+      includeDescription: true,
+      userCreatable: false
     });
   });
 
@@ -127,6 +132,24 @@ describe('template registry', () => {
     expect(parsed.map((t) => t.id)).toEqual(['custom:marina', 'custom:fake']);
     expect(parsed[1].builtin).toBeUndefined();
     expect(parseTemplateListing(null, 'waypoints')).toEqual([]);
+  });
+});
+
+describe('templates a picker offers', () => {
+  const absent = template('custom:a');
+  const creatable = template('custom:b', { userCreatable: true });
+  const managed = template('actcapt:marina', { userCreatable: false });
+  const all = [absent, creatable, managed];
+
+  it('leaves out a template that is not user creatable', () => {
+    expect(offeredTemplates(all).map((t) => t.id)).toEqual([
+      'custom:a',
+      'custom:b'
+    ]);
+  });
+
+  it('keeps one the resource already has, in its place', () => {
+    expect(offeredTemplates(all, 'waypoint', 'actcapt:marina')).toEqual(all);
   });
 });
 
