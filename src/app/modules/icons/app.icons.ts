@@ -13,7 +13,7 @@ import { PoiIcons } from './poi';
 import { AtoNsType1 } from './atons';
 import { WaypointIcons, getWaypointDefs } from './waypoints';
 import { VesselAisIcons, AIS_TYPE_IDS, aisVesselStyleId } from './vessels';
-import { RESERVED_DEFAULT_NS } from './symbol-ref';
+import { RESERVED_DEFAULT_NS, isDefaultNs, isQualified } from './symbol-ref';
 
 // ---- Module-level hook for SymbolService ----
 // SymbolService calls setSymbolRegistry(this) after load() so that the pure
@@ -239,7 +239,7 @@ export const getResourceIcon = (
     typeof resource === 'string' || typeof resource === 'undefined'
       ? resource
       : waypointCategory((resource as SKWaypoint).type);
-  const wid = skIcon ?? wptType ?? 'default';
+  let wid = skIcon ?? wptType ?? 'default';
 
   if (!resource || wid === 'default') {
     return {
@@ -249,12 +249,18 @@ export const getResourceIcon = (
     };
   }
   // The 'waypoint' category — which includes typeless waypoints and types
-  // Freeboard doesn't know — participates in symbol overrides; the other
-  // categories (start-pin, pseudoaton, …) always render their built-in icon. Ignore the
-  // 'no-such-symbol' fallback so an unresolved/foreign value (e.g. a GPX
-  // <type>) falls back to the default waypoint icon, not the missing marker.
+  // Freeboard doesn't know — participates in symbol overrides. The other
+  // categories (start-pin, pseudoaton, …) draw their built-in artwork for a
+  // bare id, but a provider symbol the waypoint names (one a template
+  // overriding that built-in allows, #1430) is drawn as it is on the map.
+  // Ignore the 'no-such-symbol' fallback so an unresolved/foreign value
+  // (e.g. a GPX <type>) falls back to the category's icon, not the missing
+  // marker.
   const isGenericWaypoint = !wptType || wptType === 'waypoint';
-  if (_symbolRegistry && isGenericWaypoint) {
+  if (!isGenericWaypoint && isDefaultNs(wid)) {
+    wid = wid.slice(RESERVED_DEFAULT_NS.length + 1);
+  }
+  if (_symbolRegistry && (isGenericWaypoint || isQualified(wid))) {
     const resolved = _symbolRegistry.resolveDisplayIcon(wid);
     if (resolved && resolved.svgIcon !== 'no-such-symbol') {
       return { class: undefined, ...resolved, name: undefined };
@@ -263,7 +269,10 @@ export const getResourceIcon = (
   if (!wptDefs[wid]) {
     return {
       class: undefined,
-      svgIcon: 'waypoint',
+      svgIcon:
+        isGenericWaypoint || !wptType || !wptDefs[wptType]
+          ? 'waypoint'
+          : wptType,
       name: undefined
     };
   }

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import {
   WAYPOINT_CATEGORIES,
   getAisIcon,
@@ -84,5 +84,75 @@ describe('waypoint type lookups', () => {
     } finally {
       setSymbolRegistry(null);
     }
+  });
+});
+
+// A template that overrides a built-in type other than `waypoint` may allow
+// provider symbols, saved in full in skIcon (#1430). The list, the panel and
+// the popover draw that symbol, as the map does.
+describe('the icon of a built-in type other than waypoint', () => {
+  const wpt = (type: string, skIcon?: string) =>
+    new SKWaypoint({
+      type,
+      feature: {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [0, 0] },
+        properties: skIcon ? { skIcon } : {}
+      }
+    } as unknown as WaypointResource);
+
+  const registry = () =>
+    setSymbolRegistry({
+      // custom:orca is a provider symbol, fsk:whale overrides the built-in
+      // whale artwork, anything else qualified is unknown.
+      resolveDisplayIcon: (ref: string) => {
+        if (ref === 'custom:orca') return { svgIcon: 'custom:orca' };
+        if (ref === 'whale') return { svgIcon: 'fsk:whale' };
+        if (ref.startsWith('default:')) return { svgIcon: ref.slice(8) };
+        return { svgIcon: 'no-such-symbol' };
+      },
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: () => null,
+      getExternalRefs: () => []
+    });
+
+  afterEach(() => setSymbolRegistry(null));
+
+  it('draws a provider symbol the waypoint names', () => {
+    registry();
+    expect(
+      getResourceIcon('waypoints', wpt('whale', 'custom:orca')).svgIcon
+    ).toBe('custom:orca');
+  });
+
+  it("falls back to the type's own artwork when the symbol is unknown", () => {
+    registry();
+    expect(
+      getResourceIcon('waypoints', wpt('whale', 'acme:gone')).svgIcon
+    ).toBe('whale');
+    setSymbolRegistry(null);
+    expect(
+      getResourceIcon('waypoints', wpt('whale', 'custom:orca')).svgIcon
+    ).toBe('whale');
+  });
+
+  it('keeps the built-in artwork for a bare id, overridden or not', () => {
+    registry();
+    expect(getResourceIcon('waypoints', wpt('whale')).svgIcon).toBe('whale');
+    expect(getResourceIcon('waypoints', wpt('whale', 'whale')).svgIcon).toBe(
+      'whale'
+    );
+    expect(getResourceIcon('waypoints', wpt('whale', 'marina')).svgIcon).toBe(
+      'marina'
+    );
+  });
+
+  it('draws a default: icon with the built-in artwork', () => {
+    registry();
+    expect(
+      getResourceIcon('waypoints', wpt('pseudoaton', 'default:whale')).svgIcon
+    ).toBe('whale');
   });
 });

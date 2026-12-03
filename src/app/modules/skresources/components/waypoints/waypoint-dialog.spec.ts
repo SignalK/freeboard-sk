@@ -1061,6 +1061,89 @@ describe('waypoint dialog templates', () => {
     expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
   });
 
+  describe('a template that overrides a built-in (#1430)', () => {
+    /** custom:orca is a provider symbol; fsk:whale overrides the whale
+     *  artwork, which a bare `whale` resolves to outside the built-in
+     *  types. */
+    const symbols = () =>
+      setSymbolRegistry({
+        resolveDisplayIcon: (ref: string) => ({
+          svgIcon: ref === 'whale' ? 'fsk:whale' : ref
+        }),
+        getExternalNoteIcons: () => [],
+        getExternalWaypointIcons: () => [],
+        hasExternalVersion: (id: string) => id === 'whale',
+        getGpxMapping: () => null,
+        getExternalRefs: () => ['custom:orca', 'fsk:whale']
+      });
+
+    const shownOptions = (f: ComponentFixture<WaypointDialog>) =>
+      (
+        f.componentInstance as unknown as {
+          iconOptions: () => Array<{ ref?: string; svgIcon: string }>;
+        }
+      ).iconOptions();
+
+    it("gives a sighting the override's icon, and keeps its type", async () => {
+      symbols();
+      const whale = withIcons('whale', 'custom:orca', ['custom:orca']);
+      const { fixture, close } = await open([10, 20], 'XY', 'whale', {
+        templates: templatesStub([whale]),
+        properties: { skIcon: 'whale' }
+      });
+      expect(selectedIcon(fixture)).toBe('custom:orca');
+      const w = saved(fixture, close);
+      expect(w.type).toBe('whale');
+      expect(w.feature.properties.skIcon).toBe('custom:orca');
+    });
+
+    it('draws its options the way the map draws the type', async () => {
+      symbols();
+      const whale = withIcons('whale', 'whale', ['whale', 'custom:orca']);
+      const { fixture } = await open([10, 20], 'XY', 'whale', {
+        templates: templatesStub([whale])
+      });
+      // A bare `whale` on a whale is the built-in artwork, as on the map;
+      // the provider symbols, the whale override among them, as themselves.
+      expect(shownOptions(fixture)).toEqual([
+        { ref: 'whale', svgIcon: 'whale' },
+        { ref: 'fsk:whale', svgIcon: 'fsk:whale' },
+        { ref: 'custom:orca', svgIcon: 'custom:orca' }
+      ]);
+    });
+
+    describe('of `waypoint`, with a required field', () => {
+      const waypoint: ResourceTemplate = {
+        resourceType: 'waypoints',
+        id: 'waypoint',
+        name: 'Waypoint',
+        schema: {
+          type: 'object',
+          properties: { depth: { type: 'number', title: 'Depth' } },
+          required: ['depth']
+        }
+      };
+
+      for (const [label, type] of [
+        ['with no type', ''],
+        ['of type waypoint', 'waypoint'],
+        ['of a type no template matches', 'custom:gone']
+      ]) {
+        it(`shows its fields, all optional, on a waypoint ${label}`, async () => {
+          const { fixture, close } = await open([10, 20], 'XY', type, {
+            templates: templatesStub([waypoint])
+          });
+          expect(selectedTemplate(fixture)).toBe('Waypoint');
+          expect(detailLabels(fixture)).toEqual(['Depth']);
+          expect(saveButton(fixture).disabled).toBe(false);
+          const w = saved(fixture, close);
+          expect(w.type).toBe(type || 'waypoint');
+          expect(w.feature.properties.depth).toBeUndefined();
+        });
+      }
+    });
+  });
+
   it('keeps a read-only waypoint read-only', async () => {
     const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
       templates: templatesStub([marina]),
