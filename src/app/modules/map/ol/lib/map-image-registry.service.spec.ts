@@ -172,3 +172,53 @@ describe('MapImageRegistry.getRouteMarker', () => {
     );
   });
 });
+
+// A template overriding a built-in type other than `waypoint` may allow
+// provider symbols, saved in full in skIcon (#1430). The map draws them; a
+// bare id keeps the built-in artwork, as before.
+describe('MapImageRegistry.getWaypoint for built-in types', () => {
+  const registry = () => {
+    const reg = new MapImageRegistry();
+    reg.registerSymbolMarker('custom:orca', { path: './orca.svg' });
+    // An fsk override of the whale artwork registers the bare id too.
+    reg.registerSymbolMarker('fsk:whale', { path: './fsk-whale.svg' });
+    reg.registerSymbolMarker('whale', { path: './fsk-whale.svg' });
+    return reg;
+  };
+
+  it('draws a provider symbol a non-waypoint type names in full', () => {
+    expect(registry().getWaypoint('whale', 'custom:orca').getSrc()).toContain(
+      'orca.svg'
+    );
+  });
+
+  it("draws the type's artwork when the named symbol is unknown", () => {
+    expect(registry().getWaypoint('whale', 'acme:gone').getSrc()).toContain(
+      'waypoints/whale.svg'
+    );
+  });
+
+  it('keeps the built-in artwork for a bare id of a non-waypoint type', () => {
+    const reg = registry();
+    expect(reg.getWaypoint('whale').getSrc()).toContain('waypoints/whale.svg');
+    expect(reg.getWaypoint('whale', 'whale').getSrc()).toContain(
+      'waypoints/whale.svg'
+    );
+  });
+
+  it('still resolves an override of a bare id for the waypoint type', () => {
+    expect(registry().getWaypoint('waypoint', 'whale').getSrc()).toContain(
+      'fsk-whale.svg'
+    );
+  });
+
+  it('draws a default: icon with the built-in artwork for any type', () => {
+    const reg = registry();
+    expect(reg.getWaypoint('pob', 'default:whale').getSrc()).toContain(
+      'waypoints/whale.svg'
+    );
+    expect(reg.getWaypoint('waypoint', 'default:whale').getSrc()).toContain(
+      'waypoints/whale.svg'
+    );
+  });
+});

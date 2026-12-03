@@ -39,6 +39,7 @@ import {
   builtinWaypointIconIds,
   iconGlobMatch,
   iconMode as templateIconMode,
+  overridesBuiltin,
   templateFields
 } from '../../templates/resource-templates';
 import { TemplateDetails } from '../../templates/template-details';
@@ -1116,12 +1117,29 @@ export class WaypointDialog {
     this.dialogRef.close({ save: save, waypoint: this.data.waypoint });
   }
 
+  /** Whether the template is a built-in or overrides one: its waypoints
+   * keep the built-in's type, and are drawn the way that type draws. */
+  private drawsAsBuiltin = computed(
+    () => !!this.template().builtin || overridesBuiltin(this.template())
+  );
+
+  /** An icon as a waypoint of the template's type draws it. A built-in
+   * type draws a bare id with its own artwork, as its former category did,
+   * and a provider symbol named in full as that symbol, on the map and in
+   * the list alike. */
+  private drawnAsType(ref: string): string {
+    return (
+      getResourceIcon('waypoints', {
+        type: this.templateId(),
+        feature: { properties: { skIcon: ref } }
+      } as unknown as SKWaypoint).svgIcon ?? ref
+    );
+  }
+
   /** An icon a template names, as stored and as drawn. */
   private refOption(ref: string): IconOption {
-    // A built-in template's icons are Freeboard's own and always draw the
-    // built-in artwork, as its former categories did.
-    const svgIcon = this.template().builtin
-      ? (getResourceIcon('waypoints', ref).svgIcon ?? ref)
+    const svgIcon = this.drawsAsBuiltin()
+      ? this.drawnAsType(ref)
       : resolveSkIcon(ref);
     return { ref, svgIcon };
   }
@@ -1136,14 +1154,14 @@ export class WaypointDialog {
         return this.templateIcon();
       }
       // A provider template's icon is drawn through the symbols; a
-      // built-in's as Freeboard has always drawn it (getResourceIcon keeps
-      // the AtoN, whale … artwork).
+      // built-in's, or an override's, as its type is drawn (getResourceIcon
+      // keeps the AtoN, whale … artwork).
       const generic =
         getResourceIcon('waypoints', this.data.waypoint).svgIcon ?? 'waypoint';
       const resolved = resolveSkIcon(skIcon);
       return {
         svgIcon:
-          this.template().builtin || resolved === FALLBACK_ICON
+          this.drawsAsBuiltin() || resolved === FALLBACK_ICON
             ? generic
             : resolved,
         ref: skIcon
@@ -1155,12 +1173,14 @@ export class WaypointDialog {
   }
 
   /** The template's default icon. A provider template's is saved as the
-   * template names it, so a symbol override follows it. */
+   * template names it, so a symbol override follows it. An override of a
+   * built-in with no icon of its own keeps the built-in's. */
   private templateIcon(): IconOption {
     const t = this.template();
     if (this.iconMode() === 'free') {
-      const icon = t.icon || PLAIN_WAYPOINT_TEMPLATE;
-      const svgIcon = resolveSkIcon(icon);
+      const override = overridesBuiltin(t);
+      const icon = t.icon || (override ? t.id : PLAIN_WAYPOINT_TEMPLATE);
+      const svgIcon = override ? this.drawnAsType(icon) : resolveSkIcon(icon);
       return t.builtin && svgIcon !== FALLBACK_ICON
         ? { svgIcon }
         : { svgIcon, ref: icon };

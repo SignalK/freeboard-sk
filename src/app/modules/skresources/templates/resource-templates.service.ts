@@ -7,6 +7,7 @@ import {
   ResourceTemplate,
   TemplateField,
   findTemplate,
+  ignoredRequiredFields,
   mergeTemplates,
   parseTemplateListing
 } from './resource-templates';
@@ -36,6 +37,9 @@ export class ResourceTemplatesService {
     signal<Readonly<Record<string, string>>>(FALLBACK_BASE_UNITS);
 
   private inFlight: Promise<void> | null = null;
+
+  /** Overrides already warned about, so a refresh doesn't warn again. */
+  private warnedRequired = new Set<string>();
 
   /** The template a waypoint's `type` names, or undefined for a plain one. */
   waypointTemplate(type: string | undefined): ResourceTemplate | undefined {
@@ -71,11 +75,10 @@ export class ResourceTemplatesService {
           '/resources/templates?resourceType=waypoints'
         ) as Observable<unknown>
       );
+      const provided = parseTemplateListing(listing, 'waypoints');
+      this.warnIgnoredRequired(provided);
       this.waypointTemplates.set(
-        mergeTemplates(
-          BUILTIN_WAYPOINT_TEMPLATES,
-          parseTemplateListing(listing, 'waypoints')
-        )
+        mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, provided)
       );
     } catch (err) {
       if (isNotFound(err)) {
@@ -86,6 +89,25 @@ export class ResourceTemplatesService {
       } else {
         // A transient failure keeps the last good set.
         this.app.debug('[ResourceTemplates] Could not load templates:', err);
+      }
+    }
+  }
+
+  /**
+   * An override of a built-in may not require a field (it would block
+   * saving the waypoints shown under it), so Freeboard treats its required
+   * fields as optional. Recoverable: said once per template.
+   */
+  private warnIgnoredRequired(provided: readonly ResourceTemplate[]) {
+    for (const t of provided) {
+      const fields = ignoredRequiredFields(t);
+      if (fields.length && !this.warnedRequired.has(t.id)) {
+        this.warnedRequired.add(t.id);
+        console.warn(
+          `[ResourceTemplates] Template "${t.resourceType}:${t.id}" ` +
+            `overrides a built-in waypoint type, so its required fields ` +
+            `(${fields.join(', ')}) are treated as optional.`
+        );
       }
     }
   }

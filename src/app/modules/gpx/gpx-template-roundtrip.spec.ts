@@ -7,7 +7,7 @@ import { parseStringPromise } from 'xml2js';
 import { SignalKClient } from 'signalk-client-angular';
 import { AppFacade } from 'src/app/app.facade';
 import { SKResourceService } from 'src/app/modules';
-import { SymbolService } from 'src/app/modules/icons';
+import { SymbolService, setSymbolRegistry } from 'src/app/modules/icons';
 import { SKWaypoint } from 'src/app/modules/skresources/resource-classes';
 import { ResourceTemplate } from 'src/app/modules/skresources/templates/resource-templates';
 import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
@@ -104,6 +104,55 @@ describe('GPX export of a templated waypoint', () => {
     expect(xml).toContain('<uuid>wpt-1</uuid>');
     expect(xml).not.toContain('<template>');
     expect(xml).not.toContain('<depth>');
+  });
+});
+
+// A template overriding a built-in keeps the type's GPX behaviour (#1430):
+// a waypoint's symbol mapping is written for the `waypoint` type only. A
+// symbol on another type doesn't survive GPX; carrying skIcon itself in
+// <signalk> is a separate change.
+describe('GPX export under a template that overrides a built-in', () => {
+  const override = (id: string): ResourceTemplate => ({
+    resourceType: 'waypoints',
+    id,
+    name: id,
+    schema: { type: 'object', properties: { notes: { type: 'string' } } }
+  });
+  const overrides = (type: string | undefined) =>
+    type === 'waypoint' || type === 'whale' ? override(type) : undefined;
+
+  beforeEach(() =>
+    setSymbolRegistry({
+      resolveDisplayIcon: (ref: string) => ({ svgIcon: ref }),
+      getExternalNoteIcons: () => [],
+      getExternalWaypointIcons: () => [],
+      hasExternalVersion: () => false,
+      getGpxMapping: (ref: string) =>
+        ref === 'custom:orca' ? { gpxSym: 'Orca' } : null,
+      getExternalRefs: () => ['custom:orca']
+    })
+  );
+  afterEach(() => setSymbolRegistry(null));
+
+  const exportWith = (type: string) => {
+    const sk2gpx = new SK2GPX(overrides);
+    sk2gpx.setWaypoints({
+      'wpt-1': waypoint(type, { skIcon: 'custom:orca', notes: 'pod' })
+    });
+    return sk2gpx.toXML();
+  };
+
+  it("writes the symbol's mapping for a waypoint under a `waypoint` override", () => {
+    const xml = exportWith('waypoint');
+    expect(xml).toContain('<sym>Orca</sym>');
+    expect(xml).toContain('<template>waypoint</template>');
+    expect(xml).toContain('<notes>pod</notes>');
+  });
+
+  it('writes none for another built-in type', () => {
+    const xml = exportWith('whale');
+    expect(xml).not.toContain('<sym>');
+    expect(xml).toContain('<template>whale</template>');
   });
 });
 

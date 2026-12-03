@@ -91,6 +91,40 @@ export const BUILTIN_WAYPOINT_TEMPLATES: readonly ResourceTemplate[] = [
 
 const BUILTIN_IDS = new Set(BUILTIN_WAYPOINT_TEMPLATES.map((t) => t.id));
 
+/**
+ * Whether a provider's template overrides one of Freeboard's built-ins: it
+ * has a built-in's bare id (#3407 §1.5). Waypoints with that `type`, and
+ * every plain waypoint for an override of `waypoint`, show under it.
+ */
+export const overridesBuiltin = (
+  template: ResourceTemplate | undefined
+): boolean =>
+  !!template &&
+  !template.builtin &&
+  template.resourceType === 'waypoints' &&
+  BUILTIN_IDS.has(template.id);
+
+/**
+ * The fields an override of a built-in marks `required`. Freeboard treats
+ * them as optional: the waypoints it shows under the built-in were never
+ * made to fill them in, and none of them may become unsaveable.
+ */
+export const ignoredRequiredFields = (
+  template: ResourceTemplate | undefined
+): string[] => {
+  if (
+    !overridesBuiltin(template) ||
+    !Array.isArray(template?.schema?.required)
+  ) {
+    return [];
+  }
+  const required = new Set(template.schema.required);
+  // Only the fields the form shows: a name it never asks for isn't news.
+  return templateFields(template)
+    .map((f) => f.key)
+    .filter((k) => required.has(k));
+};
+
 /** The id of the template a waypoint with no matching `type` shows as. */
 export const PLAIN_WAYPOINT_TEMPLATE = 'waypoint';
 
@@ -239,7 +273,9 @@ export const templateFields = (
     return [];
   }
   const required = new Set(
-    Array.isArray(template?.schema.required) ? template.schema.required : []
+    Array.isArray(template?.schema.required) && !overridesBuiltin(template)
+      ? template.schema.required
+      : []
   );
   const fields: TemplateField[] = [];
   for (const [key, raw] of Object.entries(properties)) {

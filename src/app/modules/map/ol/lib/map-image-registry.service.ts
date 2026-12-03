@@ -411,9 +411,12 @@ export class MapImageRegistry {
 
   /**
    * @description Returns image for the supplied Waypoint type.
-   * Only the 'waypoint' type resolves external symbol overrides; other types
-   * (start-pin, pseudoaton, …) always render their built-in icon. A "default:"
-   * prefixed skIcon forces the built-in even when an override exists.
+   * The 'waypoint' type resolves external symbol overrides of a bare id; the
+   * other types (start-pin, pseudoaton, …) draw their built-in artwork for a
+   * bare id. Any type draws a provider symbol the skIcon names in full
+   * ("namespace:id"), as a template overriding a built-in type saves it. A
+   * "default:" prefixed skIcon forces the built-in even when an override
+   * exists.
    * @param type Waypoint type
    * @param skIcon Optional skIcon override — may be "namespace:id" or "default:id".
    * @returns Icon object
@@ -421,15 +424,18 @@ export class MapImageRegistry {
   getWaypoint(type: string, skIcon?: string): Icon {
     type = !type ? 'default' : type;
     let wid = skIcon ?? type;
-    if (type === 'waypoint') {
-      if (wid.startsWith('default:')) {
-        // Forced built-in: strip the reserved prefix and skip override lookup.
-        wid = wid.slice('default:'.length);
-      } else if (Object.hasOwn(this.symbolDefs, wid)) {
-        if (!this.icons.symbols[wid]) {
-          this.buildIcon(this.icons.symbols, this.symbolDefs, wid);
-        }
-        return this.icons.symbols[wid] ?? this.icons.waypoints['default'];
+    if (wid.startsWith('default:')) {
+      // Forced built-in: strip the reserved prefix and skip override lookup.
+      wid = wid.slice('default:'.length);
+    } else if (
+      (type === 'waypoint' || wid.includes(':')) &&
+      Object.hasOwn(this.symbolDefs, wid)
+    ) {
+      if (!this.icons.symbols[wid]) {
+        this.buildIcon(this.icons.symbols, this.symbolDefs, wid);
+      }
+      if (this.icons.symbols[wid]) {
+        return this.icons.symbols[wid];
       }
     }
     if (!this.icons.waypoints[wid]) {

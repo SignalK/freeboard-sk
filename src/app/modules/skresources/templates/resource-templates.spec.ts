@@ -6,8 +6,10 @@ import {
   findTemplate,
   iconGlobMatch,
   iconMode,
+  ignoredRequiredFields,
   isReservedName,
   mergeTemplates,
+  overridesBuiltin,
   parseTemplateListing,
   templateFields
 } from './resource-templates';
@@ -308,5 +310,62 @@ describe('template icons', () => {
 
   it('allows nothing when a template does not limit its icons', () => {
     expect(allowedIcons(template('a'), ['marina'])).toEqual([]);
+  });
+});
+
+// A provider template with a built-in's bare id overrides that built-in
+// (#3407 §1.5, #1430). Every waypoint of that type shows under it, and for
+// `waypoint` every plain waypoint too, so none of its fields may block Save.
+describe('templates that override a built-in', () => {
+  const withRequired = (id: string) =>
+    template(id, {
+      schema: {
+        type: 'object',
+        properties: {
+          species: { type: 'string', title: 'Species' },
+          count: { type: 'integer', title: 'Count' }
+        },
+        required: ['species', 'count']
+      }
+    });
+
+  it("is an override when a provider's template has a built-in's id", () => {
+    expect(overridesBuiltin(withRequired('whale'))).toBe(true);
+    expect(overridesBuiltin(withRequired('waypoint'))).toBe(true);
+    expect(overridesBuiltin(withRequired('custom:whale'))).toBe(false);
+    expect(overridesBuiltin(BUILTIN_WAYPOINT_TEMPLATES[0])).toBe(false);
+    expect(
+      overridesBuiltin({ ...withRequired('whale'), resourceType: 'notes' })
+    ).toBe(false);
+    expect(overridesBuiltin(undefined)).toBe(false);
+  });
+
+  it('treats every field of an override as optional, of `waypoint` too', () => {
+    for (const id of ['whale', 'waypoint']) {
+      const fields = templateFields(withRequired(id));
+      expect(fields.map((f) => [f.key, f.required])).toEqual([
+        ['species', false],
+        ['count', false]
+      ]);
+    }
+  });
+
+  it("keeps a template's required fields when it overrides nothing", () => {
+    expect(
+      templateFields(withRequired('custom:whale')).map((f) => f.required)
+    ).toEqual([true, true]);
+  });
+
+  it('names the required fields an override declares, for the warning', () => {
+    expect(ignoredRequiredFields(withRequired('whale'))).toEqual([
+      'species',
+      'count'
+    ]);
+    expect(ignoredRequiredFields(withRequired('custom:whale'))).toEqual([]);
+    // Only fields the form shows: not a missing or a reserved name.
+    const odd = withRequired('pob');
+    odd.schema.required = ['count', 'missing', 'skIcon'];
+    expect(ignoredRequiredFields(odd)).toEqual(['count']);
+    expect(ignoredRequiredFields(template('pob'))).toEqual([]);
   });
 });
