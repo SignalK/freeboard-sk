@@ -269,10 +269,7 @@ export const getResourceIcon = (
   if (!wptDefs[wid]) {
     return {
       class: undefined,
-      svgIcon:
-        isGenericWaypoint || !wptType || !wptDefs[wptType]
-          ? 'waypoint'
-          : wptType,
+      svgIcon: isGenericWaypoint || !wptDefs[wptType] ? 'waypoint' : wptType,
       name: undefined
     };
   }

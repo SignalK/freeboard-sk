@@ -161,7 +161,7 @@ uses it.
 
 | Target | Reason |
 |--------|--------|
-| **Specialized waypoint types** (`start-pin`, `start-boat`, `whale`, `pob`, `pseudoaton`) | Only the `waypoint` category resolves overrides (its `type` is `waypoint`, missing, or a value Freeboard doesn't recognise — see `waypointCategory()`); these render their built-in icon, and their picker categories show built-ins only. |
+| **Specialized waypoint types** (`start-pin`, `start-boat`, `whale`, `pob`, `pseudoaton`) | Only the `waypoint` category resolves an override of a **bare** id (its `type` is `waypoint`, missing, or a value Freeboard doesn't recognise — see `waypointCategory()`); for these types a bare `skIcon` keeps its built-in icon. A provider symbol named in full (`namespace:id`) is drawn for any type, as a template overriding one of these types saves it (#1430). |
 | **Region polygons** (e.g. a `hazard` area) | Rendered as an OL area fill/stroke `Style`, not a point icon. Belongs to the future `mapStyles` resource provider. |
 | **Moored AIS vessels** | Rendered as a small colored `Circle` dot (`AIS_MOORED_STYLE_IDS`), not an icon. |
 
@@ -180,7 +180,8 @@ A symbol may declare a **`gpxSym`** (GPX `<sym>`) and **`gpxType`** (GPX
   (its `type` is `waypoint`, missing, or unrecognised) whose `skIcon` resolves to
   an external symbol writes that symbol's `gpxType` → `<type>` and `gpxSym` →
   `<sym>` (each only when present). Built-in icons, `default:` pins, and the other
-  categories export as before.
+  categories export as before, including a provider symbol a template overriding
+  one of those types allows: only the `waypoint` category writes a mapping.
 
 ## Implementation notes (for agents)
 
@@ -208,7 +209,9 @@ Consumption rules Freeboard follows (per the symbol resource contract):
   cannot be rendered.
 
 Key render/resolution paths: `getSymbol()` (note map marker), `getWaypoint()`
-(waypoint map marker — only the `waypoint` category resolves overrides),
+(waypoint map marker — only the `waypoint` category resolves an override of a
+bare id; any type draws a symbol named in full, and `default:` forces the built-in
+for any type),
 `resolveDisplayIcon()` (dialog/selector), and the shared `setRotation()` helper.
 
 ## Behavior without a provider

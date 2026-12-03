@@ -111,10 +111,19 @@ export const overridesBuiltin = (
  */
 export const ignoredRequiredFields = (
   template: ResourceTemplate | undefined
-): string[] =>
-  overridesBuiltin(template) && Array.isArray(template?.schema?.required)
-    ? template.schema.required.filter((k) => typeof k === 'string')
-    : [];
+): string[] => {
+  if (
+    !overridesBuiltin(template) ||
+    !Array.isArray(template?.schema?.required)
+  ) {
+    return [];
+  }
+  const required = new Set(template.schema.required);
+  // Only the fields the form shows: a name it never asks for isn't news.
+  return templateFields(template)
+    .map((f) => f.key)
+    .filter((k) => required.has(k));
+};
 
 /** The id of the template a waypoint with no matching `type` shows as. */
 export const PLAIN_WAYPOINT_TEMPLATE = 'waypoint';

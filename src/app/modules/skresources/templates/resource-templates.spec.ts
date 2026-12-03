@@ -362,6 +362,10 @@ describe('templates that override a built-in', () => {
       'count'
     ]);
     expect(ignoredRequiredFields(withRequired('custom:whale'))).toEqual([]);
+    // Only fields the form shows: not a missing or a reserved name.
+    const odd = withRequired('pob');
+    odd.schema.required = ['count', 'missing', 'skIcon'];
+    expect(ignoredRequiredFields(odd)).toEqual(['count']);
     expect(ignoredRequiredFields(template('pob'))).toEqual([]);
   });
 });

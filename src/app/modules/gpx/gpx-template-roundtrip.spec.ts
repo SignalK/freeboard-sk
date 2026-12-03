@@ -108,7 +108,9 @@ describe('GPX export of a templated waypoint', () => {
 });
 
 // A template overriding a built-in keeps the type's GPX behaviour (#1430):
-// a waypoint's symbol mapping is written for the `waypoint` type only.
+// a waypoint's symbol mapping is written for the `waypoint` type only. A
+// symbol on another type doesn't survive GPX; carrying skIcon itself in
+// <signalk> is a separate change.
 describe('GPX export under a template that overrides a built-in', () => {
   const override = (id: string): ResourceTemplate => ({
     resourceType: 'waypoints',
@@ -147,7 +149,7 @@ describe('GPX export under a template that overrides a built-in', () => {
     expect(xml).toContain('<notes>pod</notes>');
   });
 
-  it('writes none for another built-in type, as the built-in does', () => {
+  it('writes none for another built-in type', () => {
     const xml = exportWith('whale');
     expect(xml).not.toContain('<sym>');
     expect(xml).toContain('<template>whale</template>');
