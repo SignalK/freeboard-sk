@@ -67,7 +67,9 @@ import {
   maskAngle,
   namesDirection,
   parseAngle,
+  parsePosition,
   toUtm,
+  usesLetterO,
   withoutDirection
 } from 'src/app/lib/coord-entry';
 
@@ -86,6 +88,9 @@ const WHOLE_TEXT_INPUTS = [
   'insertFromDrop',
   'insertReplacementText'
 ];
+
+const LETTER_O_HINT =
+  'Give the longitude as E or W: O means east in some languages and west in others.';
 
 const angleValidator =
   (axis: CoordAxis): ValidatorFn =>
@@ -225,6 +230,23 @@ interface DialogData {
                       >
                     }
                   </mat-chip-listbox>
+
+                  @if (canReadClipboard) {
+                    <button
+                      mat-button
+                      type="button"
+                      matTooltip="Take the latitude and longitude of a position copied elsewhere"
+                      (click)="pastePosition()"
+                    >
+                      <mat-icon>content_paste</mat-icon>
+                      Paste from clipboard
+                    </button>
+                  }
+                  @if (pasteError()) {
+                    <div class="_ap-wpt-error" role="alert">
+                      {{ pasteError() }}
+                    </div>
+                  }
 
                   @if (entryFormat() === 'UTM') {
                     <div class="_ap-wpt-coords" [formGroup]="inpUtm">
@@ -640,6 +662,13 @@ export class WaypointDialog {
   });
   /** The current position lies outside the UTM latitude band. */
   protected utmUnavailable = signal(false);
+  // Browsers offer clipboard reading only to a secure context (HTTPS or
+  // localhost). Over plain HTTP the button is left out; pasting a whole
+  // position into either field still works there.
+  protected readonly canReadClipboard =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.clipboard?.readText === 'function';
+  protected pasteError = signal('');
 
   protected inpLat = new FormControl('', {
     nonNullable: true,
@@ -800,18 +829,26 @@ export class WaypointDialog {
     this.setEntryFormat(entryFormatFor(this.app.config.units.positionFormat));
 
     this.inpLat.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       this.wptLat = this.readAxis('lat') ?? this.wptLat;
     });
     this.inpLon.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
       this.wptLon = this.readAxis('lon') ?? this.wptLon;
     });
     this.inpLatHem.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
+      this.pasteError.set('');
       this.wptLat = this.withHemisphere('lat', this.wptLat);
     });
     this.inpLonHem.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
+      this.pasteError.set('');
       this.wptLon = this.withHemisphere('lon', this.wptLon);
     });
     this.inpUtm.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.positionEdits++;
+      this.pasteError.set('');
       const pos = utmOf(this.inpUtm);
       if (pos) {
         [this.wptLon, this.wptLat] = pos;
@@ -925,9 +962,28 @@ export class WaypointDialog {
 
     let text: string;
     let caret: number;
-    const pasted = WHOLE_TEXT_INPUTS.includes(kind)
-      ? parseAngle(raw, axis)
-      : null;
+    const whole = WHOLE_TEXT_INPUTS.includes(kind);
+    const pasted = whole ? parseAngle(raw, axis) : null;
+    // Any new entry makes an earlier paste message stale; a paste refused
+    // just now sets its own below.
+    this.pasteError.set('');
+    if (whole && pasted === null) {
+      // A whole position pasted into one field fills both.
+      const position = parsePosition(raw);
+      if (position) {
+        this.applyPosition(position);
+        input.value = this.shownText[axis];
+        return;
+      }
+      if (usesLetterO(raw)) {
+        // Refused: the field shows what it did before the paste, quietly, so
+        // the precise retained value is not replaced by its rounded text.
+        this.pasteError.set(LETTER_O_HINT);
+        control.setValue(this.shownText[axis], { emitEvent: false });
+        input.value = this.shownText[axis];
+        return;
+      }
+    }
     if (pasted !== null) {
       // The letter or sign as typed: the value alone loses it for 0 ("0 S").
       const named = maskAngle(raw, raw.length, format, axis).negative;
@@ -964,6 +1020,49 @@ export class WaypointDialog {
     control.setValue(text);
     input.value = text;
     input.setSelectionRange(caret, caret);
+  }
+
+  /** Fill in a position read from the clipboard, in the selected notation. */
+  protected async pastePosition() {
+    const edits = this.positionEdits;
+    let text: string;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      // Refused by the user or the browser's permission settings. An entry
+      // made meanwhile makes the refusal moot.
+      if (this.positionEdits === edits) {
+        this.pasteError.set('The browser did not allow reading the clipboard.');
+      }
+      return;
+    }
+    // The read may wait on a browser prompt; an entry made meanwhile is the
+    // newer one and stays, even while it is still incomplete or cleared.
+    if (this.positionEdits !== edits) {
+      return;
+    }
+    const position = parsePosition(text);
+    if (position) {
+      this.applyPosition(position);
+    } else {
+      this.pasteError.set(
+        usesLetterO(text)
+          ? LETTER_O_HINT
+          : 'No latitude and longitude found in the clipboard.'
+      );
+    }
+  }
+
+  // Counts edits of the position, including ones that leave it unreadable.
+  // Showing it in another notation writes the fields quietly and is no edit.
+  private positionEdits = 0;
+
+  private applyPosition([lon, lat]: [number, number]) {
+    this.positionEdits++;
+    this.wptLon = lon;
+    this.wptLat = lat;
+    this.pasteError.set('');
+    this.setEntryFormat(this.entryFormat());
   }
 
   /** On leaving a field, write a valid value out in full: `55°` becomes
