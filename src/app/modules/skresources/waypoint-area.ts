@@ -11,7 +11,7 @@ import type { FBRoute } from 'src/app/types/resources/freeboard';
  * A provider holding more waypoints than this is large. The probe asks for
  * one more, so a small provider's probe is its whole store.
  */
-export const LARGE_PROVIDER_COUNT = 1000;
+export const LARGE_PROVIDER_COUNT = 500;
 
 /**
  * The least distance (m) asked for around the centre. At a high zoom the view
