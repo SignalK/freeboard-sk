@@ -5,7 +5,9 @@ import {
   signal,
   output,
   inject,
-  DestroyRef
+  DestroyRef,
+  effect,
+  untracked
 } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -191,10 +193,16 @@ export class BuildRouteComponent {
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
 
-  constructor() {}
+  constructor() {
+    // The candidates follow the waypoint cache as it loads; the route being
+    // built is kept apart and left alone.
+    effect(() => {
+      this.skres.waypoints();
+      untracked(() => this.getWaypoints());
+    });
+  }
 
   ngAfterViewInit() {
-    this.getWaypoints();
     this.cdr.detectChanges();
   }
 

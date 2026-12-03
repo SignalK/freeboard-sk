@@ -152,6 +152,7 @@ import {
   type WaypointLoadMode,
   type WaypointLoadOverride,
   type WaypointProviderInfo,
+  type WaypointRead,
   type WaypointRefresh,
   type WaypointView
 } from './waypoint-area';
@@ -3141,6 +3142,13 @@ export class SKResourceService {
    */
   private waypointSeq = 0;
   private waypointDeltaSeq = new Map<string, number>();
+  /**
+   * A count of waypoint reads, and the read each cached waypoint last came
+   * from. Reads can answer out of order (two overlapping areas): an older
+   * read adds what it has, but never replaces a newer read's copy.
+   */
+  private waypointReads = 0;
+  private waypointReadAt = new Map<string, number>();
 
   private waypointsCompleteSignal = signal(false);
   /**
@@ -3295,7 +3303,7 @@ export class SKResourceService {
       override === 'full'
         ? `provider=${encodeURIComponent(id)}`
         : probeQuery(id);
-    const since = this.waypointSeq;
+    const at = this.startRead();
     let list: FBWaypoints;
     try {
       list = await this.listFromServer<FBWaypoint>('waypoints', query);
@@ -3324,7 +3332,7 @@ export class SKResourceService {
         return byArea();
       }
     }
-    this.replaceProviderWaypoints(id, list, since);
+    this.replaceProviderWaypoints(id, list, at);
     return {
       info: { id, detected: detected(), mode: 'full', count: list.length },
       ok: true,
@@ -3333,13 +3341,13 @@ export class SKResourceService {
   }
 
   /**
-   * A provider's whole store, listed by a load that started at `since`:
-   * merge it and drop what the provider no longer has.
+   * A provider's whole store, listed by a read started at `at`: merge it and
+   * drop what the provider no longer has.
    */
   private replaceProviderWaypoints(
     provider: string,
     list: FBWaypoints,
-    since: number
+    at: WaypointRead
   ) {
     const listed = new Set(list.map((w) => w[0]));
     // Not listed, and no delta since the list was asked for: deleted.
@@ -3349,30 +3357,45 @@ export class SKResourceService {
           ([id, p]) =>
             p === provider &&
             !listed.has(id) &&
-            (this.waypointDeltaSeq.get(id) ?? 0) <= since
+            (this.waypointDeltaSeq.get(id) ?? 0) <= at.since
         )
         .map(([id]) => id)
     );
-    const fresh = this.freshSince(list, since);
+    const fresh = this.freshSince(list, at);
     fresh.forEach((w) => this.waypointProviderOf.set(w[0], provider));
     if (fresh.length) {
       this.mergeWaypoints(fresh, true);
     }
   }
 
+  /** Mark the start of a read, for freshSince. */
+  private startRead(): WaypointRead {
+    return { since: this.waypointSeq, read: ++this.waypointReads };
+  }
+
   /**
-   * The waypoints of a load that started at `since`, less those a delta has
-   * changed since: the delta's copy is newer.
+   * The waypoints of a read started at `at`, less those that a delta, or a
+   * read started later, has given a newer copy of. Records the rest as
+   * coming from this read.
    */
-  private freshSince(list: FBWaypoints, since: number): FBWaypoints {
-    return list.filter((w) => (this.waypointDeltaSeq.get(w[0]) ?? 0) <= since);
+  private freshSince(list: FBWaypoints, at: WaypointRead): FBWaypoints {
+    const fresh = list.filter(
+      (w) =>
+        (this.waypointDeltaSeq.get(w[0]) ?? 0) <= at.since &&
+        (this.waypointReadAt.get(w[0]) ?? 0) < at.read
+    );
+    fresh.forEach((w) => this.waypointReadAt.set(w[0], at.read));
+    return fresh;
   }
 
   /**
    * @description Resolves once a waypoint refresh under way has finished.
    */
   public async waypointsSettled() {
-    await this.waypointRefresh;
+    // A refresh started meanwhile (a settings change) is waited for too.
+    while (this.waypointRefresh) {
+      await this.waypointRefresh;
+    }
   }
 
   /**
@@ -3413,7 +3436,7 @@ export class SKResourceService {
     }
     // Counted as asked while under way, so a move meanwhile does not ask again.
     requests.forEach((r) => this.waypointAreas.set(r.id, r.area));
-    const since = this.waypointSeq;
+    const at = this.startRead();
     const results = await Promise.allSettled(
       requests.map((r) =>
         this.listFromServer<FBWaypoint>('waypoints', areaQuery(r.id, r.area))
@@ -3436,7 +3459,7 @@ export class SKResourceService {
           return;
         }
         this.waypointAreasLoaded.set(id, area);
-        const fresh = this.freshSince(result.value, since);
+        const fresh = this.freshSince(result.value, at);
         fresh.forEach((w) => this.waypointProviderOf.set(w[0], id));
         loaded.push(...fresh);
         return;
@@ -3456,7 +3479,43 @@ export class SKResourceService {
     if (loaded.length) {
       this.mergeWaypoints(loaded, true);
     }
+    this.markAreaFailures(
+      new Set(
+        requests
+          .filter((_r, i) => results[i].status === 'rejected')
+          .map((r) => r.id)
+      ),
+      new Set(
+        requests
+          .filter((_r, i) => results[i].status === 'fulfilled')
+          .map((r) => r.id)
+      )
+    );
     return ok;
+  }
+
+  /** Show in settings which area providers' last read failed. */
+  private markAreaFailures(failed: Set<string>, loaded: Set<string>) {
+    const providers = untracked(() => this.waypointProviderSignal());
+    const changed = providers.some(
+      (p) =>
+        p.mode === 'area' &&
+        ((failed.has(p.id) && !p.failed) || (loaded.has(p.id) && p.failed))
+    );
+    if (!changed) {
+      return;
+    }
+    this.waypointProviderSignal.set(
+      providers.map((p) =>
+        p.mode !== 'area'
+          ? p
+          : failed.has(p.id)
+            ? { ...p, failed: true }
+            : loaded.has(p.id)
+              ? { id: p.id, detected: p.detected, mode: p.mode }
+              : p
+      )
+    );
   }
 
   /**
@@ -3495,7 +3554,7 @@ export class SKResourceService {
     try {
       for (let i = 0; i < wanted.length; i += BY_ID_BATCH) {
         const batch = wanted.slice(i, i + BY_ID_BATCH);
-        const since = this.waypointSeq;
+        const at = this.startRead();
         const results = await Promise.allSettled(
           batch.map((id) => this.fromServer('waypoints', id))
         );
@@ -3507,7 +3566,7 @@ export class SKResourceService {
             this.app.debug(`** loadWaypointsById(${batch[j]}):`, r.reason);
           }
         });
-        const fresh = this.freshSince(loaded, since);
+        const fresh = this.freshSince(loaded, at);
         if (fresh.length) {
           this.mergeWaypoints(fresh, true);
         }
@@ -3579,6 +3638,7 @@ export class SKResourceService {
     gone.forEach((id) => {
       this.waypointReasons.delete(id);
       this.waypointProviderOf.delete(id);
+      this.waypointReadAt.delete(id);
     });
     this.waypointCacheSignal.update((cache) =>
       cache.filter((w) => !gone.has(w[0]))
@@ -3590,11 +3650,12 @@ export class SKResourceService {
    * providers needs, or the waypoints a query selects.
    */
   private async listAllWaypoints(query?: string): Promise<WaypointRefresh> {
-    const since = this.waypointSeq;
+    const at = this.startRead();
+    const since = at.since;
     try {
       const wpts = this.freshSince(
         await this.listFromServer<FBWaypoint>('waypoints', query),
-        since
+        at
       );
       if (query) {
         // A filtered listing is part of the store: keep what it leaves out.
@@ -3623,9 +3684,16 @@ export class SKResourceService {
           this.hiddenUnloaded.set(id, reasons);
         }
       }
-      this.waypointReasons.clear();
+      // What a delta brought while the read was under way is kept.
+      const newer = untracked(() => this.waypointCacheSignal()).filter(
+        (w) => (this.waypointDeltaSeq.get(w[0]) ?? 0) > since
+      );
+      const kept = new Set(newer.map((w) => w[0]));
+      [...this.waypointReasons.keys()]
+        .filter((id) => !kept.has(id))
+        .forEach((id) => this.waypointReasons.delete(id));
       this.waypointProviderOf.clear();
-      this.waypointCacheSignal.set([]);
+      this.waypointCacheSignal.set(newer);
       return { ok: false, complete: false };
     }
   }

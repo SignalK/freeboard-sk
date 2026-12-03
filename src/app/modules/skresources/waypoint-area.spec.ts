@@ -138,7 +138,10 @@ describe('waypoint area loading', () => {
       expect(
         isWaypointValue({
           name: 'w',
-          feature: { geometry: { type: 'Point', coordinates: [1, 2] } }
+          feature: {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [1, 2] }
+          }
         })
       ).toBe(true);
     });
@@ -148,6 +151,11 @@ describe('waypoint area loading', () => {
         isWaypointValue({ feature: { geometry: { coordinates: [1, 2] } } })
       ).toBe(false);
       expect(isWaypointValue({ name: 'renamed' })).toBe(false);
+      expect(
+        isWaypointValue({
+          feature: { geometry: { type: 'Point', coordinates: [1, 2] } }
+        })
+      ).toBe(false);
       expect(isWaypointValue(null)).toBe(false);
     });
   });

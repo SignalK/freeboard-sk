@@ -105,6 +105,8 @@ describe('SKResourceService waypoint loading by area', () => {
   let probeGates: Map<string, Promise<void>>;
   /** When set, a list of every waypoint (no provider) waits for it. */
   let fullGate: Promise<void> | null;
+  /** A list of every waypoint fails. */
+  let fullFails: boolean;
 
   beforeEach(() => {
     appData = { activeWaypoint: null, activeRoute: null };
@@ -122,6 +124,7 @@ describe('SKResourceService waypoint loading by area', () => {
     probeGate = null;
     probeGates = new Map();
     fullGate = null;
+    fullFails = false;
     byIdGate = null;
     clock = 1_000_000;
     vi.spyOn(Date, 'now').mockImplementation(() => clock);
@@ -184,14 +187,20 @@ describe('SKResourceService waypoint loading by area', () => {
       if (fullGate && !params.get('provider')) {
         await fullGate;
       }
+      if (fullFails && !params.get('provider')) {
+        throw new Error('offline');
+      }
       if ((query ?? '').includes('position=')) {
         const provider = new URLSearchParams(query).get('provider') ?? '';
+        // The answer as the server has it when asked, delivered later.
+        const answer = listWaypoints(query ?? '');
         if (areaGate) {
           await areaGate;
         }
         if (areaFails.has(provider)) {
           throw new Error('503');
         }
+        return answer;
       }
       return listWaypoints(query ?? '');
     }) as never);
@@ -726,6 +735,63 @@ describe('SKResourceService waypoint loading by area', () => {
         ok: false,
         complete: false
       });
+    });
+
+    it('keeps a newer read of a waypoint when an older area answer arrives last', async () => {
+      await s.refreshWaypoints();
+      let openFirst!: () => void;
+      areaGate = new Promise((r) => (openFirst = r));
+      s.setWaypointView(VIEW_A);
+      await flush();
+
+      // Moved on the server; a by-id read, started later, answers first.
+      stores['posonly'] = [['posA', -79.9, 25.1], POSONLY[1]];
+      areaGate = null;
+      await s.loadWaypointsById(['posA'], true);
+      openFirst();
+      await flush();
+
+      const posA = s.waypoints().find((w) => w[0] === 'posA');
+      expect(posA?.[1].feature.geometry.coordinates).toEqual([-79.9, 25.1]);
+    });
+
+    it('shows in settings that an area source could not be read, until it can', async () => {
+      await s.refreshWaypoints();
+      areaFails.add('posonly');
+      s.setWaypointView(VIEW_A);
+      await flush();
+      expect(s.waypointProviders()).toContainEqual({
+        id: 'posonly',
+        detected: 'area',
+        mode: 'area',
+        failed: true
+      });
+
+      areaFails.clear();
+      clock += AREA_RETRY_MS;
+      s.setWaypointView({ ...VIEW_A, center: [-80, 25.01] });
+      await flush();
+      expect(s.waypointProviders()).toContainEqual({
+        id: 'posonly',
+        detected: 'area',
+        mode: 'area'
+      });
+    });
+
+    it('keeps what a delta brought when a full read on a server without providers fails', async () => {
+      providersAnswer = 'missing';
+      await s.refreshWaypoints();
+      let open!: () => void;
+      fullGate = new Promise((r) => (open = r));
+      fullFails = true;
+      const refresh = s.refreshWaypoints();
+      await flush();
+
+      delta('new1', toEntry(['new1', -80, 25])[1]);
+      open();
+      await refresh;
+
+      expect(cached()).toEqual(['new1']);
     });
 
     it('loads by id a few at a time', async () => {

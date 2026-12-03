@@ -262,7 +262,6 @@ export class ResourceGroupDialog implements OnInit {
   // set in ngOnInit, before the template first reads it
   protected gItem!: GroupItem;
   protected selTab = 0;
-  protected wpts: RListEntry[] = [];
   protected rtes: RListEntry[] = [];
   protected regions: RListEntry[] = [];
   protected charts: RListEntry[] = [];
@@ -447,8 +446,13 @@ export class ResourceGroupDialog implements OnInit {
     if (this.selTab === 2) {
       lTitle = 'Waypoints';
       icon = { name: 'location_on' };
+      // The waypoints loaded so far, as they are when the picker opens: a
+      // large source is never listed in full.
       const wptIds = this.gItem.waypoints.map((i) => i.id);
-      rList = this.wpts.filter((i) => !wptIds.includes(i.id));
+      rList = this.skres
+        .waypoints()
+        .map((w) => ({ id: w[0], name: w[1].name }))
+        .filter((i) => !wptIds.includes(i.id));
     }
     if (this.selTab === 3) {
       lTitle = 'Regions';
@@ -506,10 +510,6 @@ export class ResourceGroupDialog implements OnInit {
    * Background load resource lists
    */
   bgLoadResources() {
-    // The waypoints loaded so far: a large source is never listed in full.
-    this.wpts = this.skres
-      .waypoints()
-      .map((w) => ({ id: w[0], name: w[1].name }));
     ['routes', 'regions', 'charts'].forEach((g) => {
       this.skres.listFromServer(g as SKResourceType).then((entries) => {
         const l = entries.map((i) => {

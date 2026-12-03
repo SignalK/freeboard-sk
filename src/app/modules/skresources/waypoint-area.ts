@@ -51,6 +51,12 @@ export interface WaypointProviderInfo {
   failed?: boolean;
 }
 
+/** When a waypoint read started: the delta count, and its read number. */
+export interface WaypointRead {
+  since: number;
+  read: number;
+}
+
 /** The outcome of a waypoint refresh. */
 export interface WaypointRefresh {
   /** Every provider answered. */
@@ -148,15 +154,25 @@ export function areaToLoad(
 
 /**
  * Whether a delta value is a whole waypoint, rather than part of one (a
- * position alone, say): a Point geometry with its coordinates.
+ * position alone, say): a GeoJSON Feature with a Point geometry.
  */
 export function isWaypointValue(value: unknown): value is WaypointResource {
-  const geometry = (
+  const feature = (
     value as {
-      feature?: { geometry?: { type?: unknown; coordinates?: unknown } };
+      feature?: {
+        type?: unknown;
+        geometry?: { type?: unknown; coordinates?: unknown };
+      };
     } | null
-  )?.feature?.geometry;
-  return geometry?.type === 'Point' && Array.isArray(geometry.coordinates);
+  )?.feature;
+  const coords = feature?.geometry?.coordinates;
+  return (
+    feature?.type === 'Feature' &&
+    feature.geometry?.type === 'Point' &&
+    Array.isArray(coords) &&
+    Number.isFinite(coords[0]) &&
+    Number.isFinite(coords[1])
+  );
 }
 
 /** The waypoint id an href such as `/resources/waypoints/<id>` points at. */
