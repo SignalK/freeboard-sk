@@ -32,7 +32,11 @@ import { ResourceListBase } from '../resource-list-baseclass';
 import { SKResourceGroupService } from '../groups/groups.service';
 import { SingleSelectListDialog } from 'src/app/lib/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { waypointCategory } from 'src/app/modules/icons';
+import {
+  AppIconDef,
+  getResourceIcon,
+  symbolRegistryRevision
+} from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
 import { summaryLine } from '../../templates/template-display';
@@ -68,6 +72,16 @@ const DISTANCE_RECHECK_MS = 10_000;
         padding-top: 2px;
       }
 
+      /* The icon sits in the column of the action row's first icon:
+         actions are inset 8px + 6px inside a 36px button, the name row
+         16px + 5px. The summary moves with it to stay under the name. */
+      .wpt-icon {
+        vertical-align: middle;
+        width: 24px;
+        height: 24px;
+        margin-left: -7px;
+      }
+
       .search-chips {
         flex: 0 0 auto;
         padding: 2px 4px;
@@ -78,7 +92,7 @@ const DISTANCE_RECHECK_MS = 10_000;
       .wpt-summary {
         font-size: 9pt;
         line-height: 14px;
-        padding-left: 28px;
+        padding-left: 17px;
         opacity: 0.8;
         text-overflow: ellipsis;
         overflow: hidden;
@@ -113,7 +127,6 @@ export class WaypointListComponent extends ResourceListBase {
   protected override fullList: FBWaypoints = [];
   protected override filteredList = signal<FBWaypoints>([]);
   protected disableRefresh = false;
-  protected readonly category = waypointCategory;
 
   protected app = inject(AppFacade);
   private dialog = inject(MatDialog);
@@ -249,6 +262,15 @@ export class WaypointListComponent extends ResourceListBase {
       this.templates.formatNumber
     );
     return summary ? `${t.name} · ${summary}` : t.name;
+  }
+
+  /**
+   * The waypoint's own icon, as the map draws it. Reads the symbol
+   * registry's revision so rows redraw once provider symbols load.
+   */
+  protected iconOf(w: SKWaypoint): AppIconDef {
+    symbolRegistryRevision();
+    return getResourceIcon('waypoints', w);
   }
 
   protected override includeItem(item: FBWaypoint): boolean {

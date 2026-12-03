@@ -137,11 +137,13 @@
                   white-space: pre;
                 "
               >
-                <mat-icon
-                  [ngClass]="{'icon-warn': category(r[1].type) === 'pseudoaton'}"
+                @let icon = iconOf(r[1]); @if(icon.svgIcon) {
+                <mat-icon class="wpt-icon" [svgIcon]="icon.svgIcon"></mat-icon>
+                } @else {
+                <mat-icon class="wpt-icon" [ngClass]="icon.class ?? ''"
+                  >{{ icon.name }}</mat-icon
                 >
-                  room
-                </mat-icon>
+                }
                 <b>{{(r[1].name) ? r[1].name : 'Wpt-' + r[0].slice(-6)}}</b>
               </div>
               @if(summary) {
