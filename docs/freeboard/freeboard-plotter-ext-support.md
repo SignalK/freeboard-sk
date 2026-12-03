@@ -486,10 +486,13 @@ is not redrawn.
   or off, so a resource an extension hides from the map can still be found,
   edited and deleted there. The filter chip on the map says why something is
   missing.
-- **The active waypoint is never filtered out.** With a waypoint as the
-  destination, the bearing line draws no marker of its own and relies on the
-  waypoint layer, so hiding that waypoint would leave the line pointing at
-  nothing. `alwaysShownWaypoints` holds the ids a filter never hides.
+- **The active waypoint and route waypoints are never filtered out.** With a
+  waypoint as the destination, the bearing line draws no marker of its own and
+  relies on the waypoint layer, so hiding that waypoint would leave the line
+  pointing at nothing. The waypoints a displayed route links to by `href`
+  belong with the route the same way. `alwaysShownWaypoints` holds the ids a
+  filter never hides; it is the set `alwaysLoadedWaypointIds` gives, which is
+  also loaded wherever it is.
 
 The predicate (`passesFilter`: `ids`, then every `match` condition, inverted for
 `exclude`) and the condition evaluator live in `filter-condition.ts`, shared
@@ -565,12 +568,14 @@ property.
 - **One answer.** `SKResourceService.waypointShown` (the cached flag, or for a
   waypoint not loaded yet, what the choices make of it) drives both the map
   layer (`visibleWaypoints`) and the Waypoints list's checkboxes.
-  `alwaysShownWaypoints` (the active waypoint) is drawn whatever its flag, and
-  becoming the destination also shows it, as a tick does.
-- **A hide before the waypoint is loaded.** The Waypoints list holds the whole
-  store, the cache only what is loaded. Unticking a waypoint that is not loaded
-  yet is remembered for the session (`hiddenUnloaded`), so the waypoint enters
-  the cache hidden unless a rule made after the untick selects it. A failed
+  `alwaysShownWaypoints` (the active waypoint and the waypoints a displayed
+  route links to) is drawn whatever its flag. Becoming the destination also
+  shows a waypoint, as a tick does.
+- **A hide before the waypoint is loaded.** A large source is loaded by area,
+  so the cache holds only what has been loaded. A hide of a waypoint not
+  loaded yet (`resources.hide` by id) is remembered for the session
+  (`hiddenUnloaded`), so the waypoint enters the cache hidden unless a rule
+  made after the hide selects it. A failed
   refresh, which empties the cache, keeps the session's hides the same way.
 - **A short rule list.** Show rules with the same `match` are kept as one (the
   listed ids are merged, and a rule with no ids covers any listed subset), so
