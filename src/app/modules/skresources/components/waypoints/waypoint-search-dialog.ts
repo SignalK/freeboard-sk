@@ -287,6 +287,15 @@ export class WaypointSearchDialog {
   protected readonly templateId = signal('');
   protected readonly within = signal('');
   private readonly entries = signal<Record<string, FieldEntry>>({});
+  /**
+   * The limits the dialog opened with, by `<field>:min|max` or `distance`.
+   * An input left as it opened keeps its stored value exactly: the shown
+   * text is rounded, so re-reading it would change the search.
+   */
+  private readonly restored = new Map<
+    string,
+    { text: string; stored: number }
+  >();
 
   protected readonly fields = computed(() =>
     templateFields(this.templateList().find((t) => t.id === this.templateId()))
@@ -299,11 +308,11 @@ export class WaypointSearchDialog {
       this.entries.set(this.entriesOf(current));
       if (current.withinMetres !== undefined) {
         const du = this.distanceUnit();
-        this.within.set(
-          entryText(
-            du ? du.toDisplay(current.withinMetres) : current.withinMetres
-          )
+        const text = entryText(
+          du ? du.toDisplay(current.withinMetres) : current.withinMetres
         );
+        this.restored.set('distance', { text, stored: current.withinMetres });
+        this.within.set(text);
       }
     }
   }
@@ -323,6 +332,10 @@ export class WaypointSearchDialog {
     if (!text) {
       return undefined;
     }
+    const restored = this.restored.get('distance');
+    if (restored && restored.text === text) {
+      return restored.stored;
+    }
     const shown = parseEntryNumber(text);
     if (!Number.isFinite(shown) || shown < 0) {
       return NaN;
@@ -339,14 +352,17 @@ export class WaypointSearchDialog {
     return fieldUnit(f, this.templates.baseUnits(), this.app.config.units);
   }
 
+  // Own properties only: a field named `constructor` or `toString` must not
+  // read Object.prototype.
   protected entry(key: string): FieldEntry {
-    return this.entries()[key] ?? BLANK;
+    const all = this.entries();
+    return Object.hasOwn(all, key) ? all[key] : BLANK;
   }
 
   protected update(key: string, change: Partial<FieldEntry>) {
     this.entries.update((all) => ({
       ...all,
-      [key]: { ...(all[key] ?? BLANK), ...change }
+      [key]: { ...(Object.hasOwn(all, key) ? all[key] : BLANK), ...change }
     }));
   }
 
@@ -362,9 +378,18 @@ export class WaypointSearchDialog {
   }
 
   /** A limit in the stored unit: undefined when blank, NaN when not a number. */
-  private storedLimit(f: TemplateField, text: string): number | undefined {
+  private storedLimit(
+    f: TemplateField,
+    which: 'min' | 'max'
+  ): number | undefined {
+    const e = this.entry(f.key);
+    const text = which === 'min' ? e.min : e.max;
     if (!text.trim()) {
       return undefined;
+    }
+    const restored = this.restored.get(`${f.key}:${which}`);
+    if (restored && restored.text === text) {
+      return restored.stored;
     }
     const shown = parseEntryNumber(text);
     if (!Number.isFinite(shown)) {
@@ -375,8 +400,10 @@ export class WaypointSearchDialog {
   }
 
   protected limitError(f: TemplateField, which: 'min' | 'max'): string | null {
-    const e = this.entry(f.key);
-    const value = this.storedLimit(f, which === 'min' ? e.min : e.max);
+    if (f.kind !== 'number' && f.kind !== 'integer') {
+      return null;
+    }
+    const value = this.storedLimit(f, which);
     if (value === undefined) {
       return null;
     }
@@ -387,7 +414,7 @@ export class WaypointSearchDialog {
       return 'Enter a whole number';
     }
     if (which === 'max') {
-      const min = this.storedLimit(f, e.min);
+      const min = this.storedLimit(f, 'min');
       if (min !== undefined && !Number.isNaN(min) && value < min) {
         return 'Less than the lowest';
       }
@@ -411,8 +438,8 @@ export class WaypointSearchDialog {
           ? { key: f.key, kind: 'boolean', equals: e.yesNo === 'yes' }
           : null;
       default: {
-        const atLeast = this.storedLimit(f, e.min);
-        const atMost = this.storedLimit(f, e.max);
+        const atLeast = this.storedLimit(f, 'min');
+        const atMost = this.storedLimit(f, 'max');
         if (atLeast === undefined && atMost === undefined) {
           return null;
         }
@@ -474,10 +501,16 @@ export class WaypointSearchDialog {
         e.yesNo = c.equals ? 'yes' : 'no';
       } else {
         const unit = this.unitOf(f);
-        const shown = (v?: number) =>
-          v === undefined ? '' : entryText(unit ? unit.toDisplay(v) : v);
-        e.min = shown(c.atLeast);
-        e.max = shown(c.atMost);
+        const shown = (which: 'min' | 'max', v?: number) => {
+          if (v === undefined) {
+            return '';
+          }
+          const text = entryText(unit ? unit.toDisplay(v) : v);
+          this.restored.set(`${c.key}:${which}`, { text, stored: v });
+          return text;
+        };
+        e.min = shown('min', c.atLeast);
+        e.max = shown('max', c.atMost);
       }
       all[c.key] = e;
     }

@@ -38,6 +38,7 @@
           <button
             mat-icon-button
             [class.icon-primary]="!!searchChips()"
+            aria-label="Search waypoints"
             (click)="openSearch()"
             matTooltip="Search by template and fields"
             matTooltipPosition="below"
@@ -82,21 +83,29 @@
         @if (d.noFix) {
         <mat-icon matChipAvatar class="icon-warn">gps_off</mat-icon>
         } {{ d.label }}{{ d.noFix ? ' (no position)' : '' }}
-        <button matChipRemove [attr.aria-label]="'Remove ' + d.label">
+        <button
+          matChipRemove
+          [tabIndex]="0"
+          [attr.aria-label]="'Remove ' + d.label"
+        >
           <mat-icon>cancel</mat-icon>
         </button>
       </mat-chip>
       } @if (chips.template; as t) {
       <mat-chip (click)="openSearch()" (removed)="removeTemplate()">
         {{ t }}
-        <button matChipRemove [attr.aria-label]="'Remove ' + t">
+        <button matChipRemove [tabIndex]="0" [attr.aria-label]="'Remove ' + t">
           <mat-icon>cancel</mat-icon>
         </button>
       </mat-chip>
       } @for (c of chips.criteria; track c.key) {
       <mat-chip (click)="openSearch()" (removed)="removeCriterion(c.key)">
         {{ c.label }}
-        <button matChipRemove [attr.aria-label]="'Remove ' + c.label">
+        <button
+          matChipRemove
+          [tabIndex]="0"
+          [attr.aria-label]="'Remove ' + c.label"
+        >
           <mat-icon>cancel</mat-icon>
         </button>
       </mat-chip>

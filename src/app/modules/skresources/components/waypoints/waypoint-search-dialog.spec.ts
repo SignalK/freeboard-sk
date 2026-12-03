@@ -30,7 +30,8 @@ const marina: ResourceTemplate = {
       fuel: { type: 'string', title: 'Fuel', enum: ['Diesel', 'Gas'] },
       diesel: { type: 'boolean', title: 'Diesel' },
       depth: { type: 'number', title: 'Depth', 'x-sk-category': 'depth' },
-      slips: { type: 'integer', title: 'Slips' }
+      slips: { type: 'integer', title: 'Slips' },
+      constructor: { type: 'boolean', title: 'Under construction' }
     }
   }
 };
@@ -131,7 +132,14 @@ describe('WaypointSearchDialog', () => {
     const keys = Array.from(host(fixture).querySelectorAll(fieldRows)).map(
       (e) => e.getAttribute('data-field')
     );
-    expect(keys).toEqual(['vhf', 'fuel', 'diesel', 'depth', 'slips']);
+    expect(keys).toEqual([
+      'vhf',
+      'fuel',
+      'diesel',
+      'depth',
+      'slips',
+      'constructor'
+    ]);
     // A depth is entered in the user's unit; a whole number in its base.
     expect(
       host(fixture).querySelector('[data-field="depth"]')?.textContent
@@ -256,5 +264,26 @@ describe('WaypointSearchDialog', () => {
     templates.set(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, []));
     expect(counts().get('custom:marina')).toBeUndefined();
     expect(counts().get('waypoint')).toBe(3);
+  });
+
+  it('keeps exact limits when reopened and searched unchanged', async () => {
+    const { fixture, close } = await open({
+      templateId: 'custom:marina',
+      criteria: [{ key: 'depth', kind: 'number', atLeast: 1.23456789 }],
+      withinMetres: 1234.56789
+    });
+    dialog(fixture).search();
+    const search = close.mock.calls[0][0]?.search;
+    expect(search?.criteria).toEqual([
+      { key: 'depth', kind: 'number', atLeast: 1.23456789 }
+    ]);
+    expect(search?.withinMetres).toBe(1234.56789);
+  });
+
+  it('searches a template with a field named like an Object member', async () => {
+    const { fixture, close } = await open();
+    await chooseMarina(fixture);
+    expect(() => dialog(fixture).search()).not.toThrow();
+    expect(close.mock.calls[0][0]?.search?.criteria).toEqual([]);
   });
 });
