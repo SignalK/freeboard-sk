@@ -18,7 +18,7 @@
     <mat-card-content>
       <div style="display: flex">
         <div style="flex: 1 1 auto; padding-left: 3px">
-          <mat-form-field floatLabel="always" style="width: 180px">
+          <mat-form-field floatLabel="always" style="width: 140px">
             <mat-label>Type to filter list</mat-label>
             <input
               #ftext
@@ -37,6 +37,17 @@
         <div>
           <button
             mat-icon-button
+            [class.icon-primary]="!!searchChips()"
+            (click)="openSearch()"
+            matTooltip="Search by template and fields"
+            matTooltipPosition="below"
+          >
+            <mat-icon>manage_search</mat-icon>
+          </button>
+        </div>
+        <div>
+          <button
+            mat-icon-button
             [disabled]="disableRefresh"
             (click)="reload()"
             matTooltip="Reload Waypoints"
@@ -48,7 +59,7 @@
         <div>
           <mat-checkbox
             #selall
-            [disabled]="fullList.length === 0 || disableRefresh"
+            [disabled]="filteredList().length === 0 || disableRefresh"
             [checked]="allSel"
             [indeterminate]="someSel"
             (change)="toggleAll($event.checked)"
@@ -64,21 +75,53 @@
   <div class="resources waypoints">
     @if(this.app.sIsFetching()) {
     <mat-progress-bar mode="query"></mat-progress-bar>
-    } @if(skres.waypointsLoadedByArea()) {
+    } @if(searchChips(); as chips) {
+    <mat-chip-set class="search-chips" aria-label="Waypoint search">
+      @if (chips.distance; as d) {
+      <mat-chip (click)="openSearch()" (removed)="removeDistance()">
+        @if (d.noFix) {
+        <mat-icon matChipAvatar class="icon-warn">gps_off</mat-icon>
+        } {{ d.label }}{{ d.noFix ? ' (no position)' : '' }}
+        <button matChipRemove [attr.aria-label]="'Remove ' + d.label">
+          <mat-icon>cancel</mat-icon>
+        </button>
+      </mat-chip>
+      } @if (chips.template; as t) {
+      <mat-chip (click)="openSearch()" (removed)="removeTemplate()">
+        {{ t }}
+        <button matChipRemove [attr.aria-label]="'Remove ' + t">
+          <mat-icon>cancel</mat-icon>
+        </button>
+      </mat-chip>
+      } @for (c of chips.criteria; track c.key) {
+      <mat-chip (click)="openSearch()" (removed)="removeCriterion(c.key)">
+        {{ c.label }}
+        <button matChipRemove [attr.aria-label]="'Remove ' + c.label">
+          <mat-icon>cancel</mat-icon>
+        </button>
+      </mat-chip>
+      }
+    </mat-chip-set>
+    } @if(searchChips() || skres.waypointsLoadedByArea()) {
     <div
       class="filter-hint"
-      matTooltip="A large waypoint source is loaded as the map moves. Move the map to load more."
+      [matTooltip]="
+        skres.waypointsLoadedByArea()
+          ? 'A large waypoint source is loaded as the map moves. Move the map to load more.'
+          : ''
+      "
       matTooltipPosition="below"
     >
-      <mat-icon>travel_explore</mat-icon>
-      Waypoints loaded so far
+      <mat-icon
+        >{{ skres.waypointsLoadedByArea() ? 'travel_explore' : 'manage_search'
+        }}</mat-icon
+      >
+      @if(searchChips()) { {{ filteredList().length }} of {{ fullList.length }}
+      {{ skres.waypointsLoadedByArea() ? 'loaded so far match' : 'match' }} }
+      @else { Waypoints loaded so far }
     </div>
     }
-    <cdk-virtual-scroll-viewport
-      class="vscroller"
-      [class.hinted]="skres.waypointsLoadedByArea()"
-      itemSize="90"
-    >
+    <cdk-virtual-scroll-viewport class="vscroller" itemSize="90">
       <mat-card
         *cdkVirtualFor="let r of filteredList(); let i= index;"
         style="border-bottom: silver 1px outset; border-radius: unset"

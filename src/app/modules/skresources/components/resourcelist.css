@@ -160,7 +160,19 @@
     border-bottom: silver 1px outset;
 }
 
-.resourcelist .resources.vessels .vscroller.hinted,
-.resourcelist .resources.waypoints .vscroller.hinted {
+.resourcelist .resources.vessels .vscroller.hinted {
     top: 28px;
+}
+
+/* Waypoint list: the search chips (which may wrap) and the caption stack
+   above the scroller, which takes whatever height is left. */
+.resourcelist .resources.waypoints {
+    display: flex;
+    flex-direction: column;
+}
+
+.resourcelist .resources.waypoints .vscroller {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
 }

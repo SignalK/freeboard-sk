@@ -35,6 +35,11 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
     this.doFilter();
   }
 
+  /** Whether an entry is listed, beyond the name filter. A list's search. */
+  protected includeItem(_item: T): boolean {
+    return true;
+  }
+
   /**
    * filter & sort resource entries
    */
@@ -42,16 +47,12 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
     const sortList = () => {
       fl.sort((a, b) => (a[1].name ?? '').localeCompare(b[1].name ?? ''));
     };
-    let fl: Array<T>;
-    if (this.filterText.length === 0) {
-      fl = this.fullList.slice(0);
-    } else {
-      fl = this.fullList.filter((item) => {
-        return item[1].name
-          ?.toLowerCase()
-          .includes(this.filterText?.toLowerCase());
-      });
-    }
+    const text = this.filterText.toLowerCase();
+    const fl: Array<T> = this.fullList.filter(
+      (item) =>
+        this.includeItem(item) &&
+        (text.length === 0 || !!item[1].name?.toLowerCase().includes(text))
+    );
     sortList();
     this.filteredList.update(() => fl.slice(0));
     this.alignSelections();
