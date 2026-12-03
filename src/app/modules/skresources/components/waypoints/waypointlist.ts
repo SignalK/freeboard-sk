@@ -7,6 +7,7 @@ import {
   inject,
   input,
   DestroyRef,
+  computed,
   untracked
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -21,6 +22,7 @@ import { MatInputModule } from '@angular/material/input';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
+import { MatChipsModule } from '@angular/material/chips';
 
 import { AppFacade } from 'src/app/app.facade';
 import { Position } from 'src/app/types';
@@ -30,10 +32,31 @@ import { ResourceListBase } from '../resource-list-baseclass';
 import { SKResourceGroupService } from '../groups/groups.service';
 import { SingleSelectListDialog } from 'src/app/lib/components';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { waypointCategory } from 'src/app/modules/icons';
+import {
+  AppIconDef,
+  getResourceIcon,
+  symbolRegistryRevision
+} from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
 import { summaryLine } from '../../templates/template-display';
+import { templateFields } from '../../templates/resource-templates';
+import { fieldUnit } from '../../templates/template-units';
+import {
+  criterionLabel,
+  distanceLabel,
+  matchesSearch
+} from '../../templates/waypoint-search';
+import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
+import { WaypointSearchService } from '../../templates/waypoint-search.service';
+import {
+  WaypointSearchDialog,
+  WaypointSearchDialogData,
+  WaypointSearchDialogResult
+} from './waypoint-search-dialog';
+
+/** How often a distance search is checked again as the boat moves. */
+const DISTANCE_RECHECK_MS = 10_000;
 
 @Component({
   selector: 'waypoint-list',
@@ -48,10 +71,27 @@ import { summaryLine } from '../../templates/template-display';
         padding-top: 2px;
       }
 
+      /* The icon sits in the column of the action row's first icon:
+         actions are inset 8px + 6px inside a 36px button, the name row
+         16px + 5px. The summary moves with it to stay under the name. */
+      .wpt-icon {
+        vertical-align: middle;
+        width: 24px;
+        height: 24px;
+        margin-left: -7px;
+      }
+
+      .search-chips {
+        flex: 0 0 auto;
+        padding: 2px 4px;
+        background: var(--mat-app-background-color);
+        border-bottom: silver 1px outset;
+      }
+
       .wpt-summary {
         font-size: 9pt;
         line-height: 14px;
-        padding-left: 28px;
+        padding-left: 17px;
         opacity: 0.8;
         text-overflow: ellipsis;
         overflow: hidden;
@@ -69,7 +109,8 @@ import { summaryLine } from '../../templates/template-display';
     FormsModule,
     MatInputModule,
     ScrollingModule,
-    MatProgressBarModule
+    MatProgressBarModule,
+    MatChipsModule
   ]
 })
 export class WaypointListComponent extends ResourceListBase {
@@ -85,13 +126,69 @@ export class WaypointListComponent extends ResourceListBase {
   protected override fullList: FBWaypoints = [];
   protected override filteredList = signal<FBWaypoints>([]);
   protected disableRefresh = false;
-  protected readonly category = waypointCategory;
 
   protected app = inject(AppFacade);
   private dialog = inject(MatDialog);
   private skgroups = inject(SKResourceGroupService);
   private destroyRef = inject(DestroyRef);
   private templates = inject(ResourceTemplatesService);
+  protected searchSvc = inject(WaypointSearchService);
+  private skstream = inject(SKStreamFacade);
+  /** Where the vessel was when the list was last filtered by distance. */
+  private vesselAt: Position | null = null;
+  /** Bumped by each distance re-check, so the chips re-read the position
+   *  fix, which is not a signal. */
+  private readonly recheck = signal(0);
+
+  /** The search's chips: the template, then one per field condition. */
+  protected readonly searchChips = computed(() => {
+    const search = this.searchSvc.active();
+    if (!search) {
+      return null;
+    }
+    this.recheck();
+    const template = this.templates
+      .waypointTemplates()
+      .find((t) => t.id === search.templateId);
+    const fields = new Map(templateFields(template).map((f) => [f.key, f]));
+    const baseUnits = this.templates.baseUnits();
+    const distance =
+      search.withinMetres === undefined
+        ? null
+        : {
+            label: distanceLabel(
+              search.withinMetres,
+              fieldUnit(
+                { kind: 'number', category: 'distance' },
+                baseUnits,
+                this.app.config.units
+              )
+            ),
+            noFix: !this.vesselPosition()
+          };
+    return {
+      template:
+        search.templateId === null
+          ? null
+          : (template?.name ?? search.templateId),
+      distance,
+      criteria: search.criteria.flatMap((c) => {
+        const f = fields.get(c.key);
+        return f
+          ? [
+              {
+                key: c.key,
+                label: criterionLabel(
+                  c,
+                  f,
+                  fieldUnit(f, baseUnits, this.app.config.units)
+                )
+              }
+            ]
+          : [];
+      })
+    };
+  });
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -100,6 +197,42 @@ export class WaypointListComponent extends ResourceListBase {
       const cache = this.skres.waypoints();
       untracked(() => this.listCache(cache));
     });
+    // A search change re-filters, and so does a template change (a new
+    // template can change which template a loaded waypoint has) and the
+    // vessel's position fix coming or going.
+    effect(() => {
+      this.searchSvc.active();
+      this.templates.waypointTemplates();
+      this.skstream.selfPositionStale();
+      untracked(() => this.doFilter());
+    });
+    // A distance search follows the boat, re-checked now and then rather
+    // than on every position update, so rows don't flicker at the limit.
+    const timer = setInterval(() => {
+      if (this.searchSvc.active()?.withinMetres !== undefined) {
+        this.doFilter();
+        this.recheck.update((n) => n + 1);
+      }
+    }, DISTANCE_RECHECK_MS);
+    this.destroyRef.onDestroy(() => clearInterval(timer));
+  }
+
+  protected override doFilter() {
+    this.vesselAt =
+      this.searchSvc.active()?.withinMetres !== undefined
+        ? this.vesselPosition()
+        : null;
+    super.doFilter();
+  }
+
+  /** The vessel's position, or null without a current fix. */
+  private vesselPosition(): Position | null {
+    const self = this.app.data.vessels.self;
+    return self.positionReceived &&
+      self.position &&
+      !this.skstream.selfPositionStale()
+      ? self.position
+      : null;
   }
 
   ngOnInit() {
@@ -135,6 +268,65 @@ export class WaypointListComponent extends ResourceListBase {
       this.templates.formatNumber
     );
     return summary ? `${t.name} · ${summary}` : t.name;
+  }
+
+  /**
+   * The waypoint's own icon, as the map draws it. Reads the symbol
+   * registry's revision so rows redraw once provider symbols load.
+   */
+  protected iconOf(w: SKWaypoint): AppIconDef {
+    symbolRegistryRevision();
+    return getResourceIcon('waypoints', w);
+  }
+
+  protected override includeItem(item: FBWaypoint): boolean {
+    const search = this.searchSvc.active();
+    return (
+      !search ||
+      matchesSearch(
+        search,
+        this.templates.waypointTemplates(),
+        item[1],
+        this.vesselAt
+      )
+    );
+  }
+
+  /** Whether the list shows only some of the loaded waypoints. */
+  protected isNarrowed(): boolean {
+    return this.filterText.length > 0 || !!this.searchSvc.active();
+  }
+
+  /** Open the search form; a chip opens it too, to change the search. */
+  protected openSearch() {
+    this.templates.refresh();
+    const data: WaypointSearchDialogData = {
+      waypoints: this.fullList.map((w) => w[1]),
+      loadedByArea: this.skres.waypointsLoadedByArea(),
+      total: this.fullList.length,
+      hasFix: !!this.vesselPosition()
+    };
+    this.dialog
+      .open(WaypointSearchDialog, { data })
+      .afterClosed()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((r?: WaypointSearchDialogResult) => {
+        if (r) {
+          this.searchSvc.set(r.search);
+        }
+      });
+  }
+
+  protected removeTemplate() {
+    this.searchSvc.removeTemplate();
+  }
+
+  protected removeDistance() {
+    this.searchSvc.removeDistance();
+  }
+
+  protected removeCriterion(key: string) {
+    this.searchSvc.removeCriterion(key);
   }
 
   /**
@@ -202,8 +394,28 @@ export class WaypointListComponent extends ResourceListBase {
    * @param checked Determines if all checkboxes are checked or unchecked
    */
   protected override toggleAll(checked: boolean) {
-    this.markAll(checked);
-    this.skres.setAllStoredVisible('waypoints', checked);
+    if (!this.isNarrowed()) {
+      this.markAll(checked);
+      this.skres.setAllStoredVisible('waypoints', checked);
+      return;
+    }
+    // A narrowed list: only the listed rows, as ticking each one would. The
+    // destination stays shown, as its own row's checkbox does.
+    const active = this.activeWaypoint();
+    const ids = this.filteredList()
+      .map((w) => w[0])
+      .filter((id) => checked || id !== active);
+    const listed = new Set(ids);
+    this.filteredList.update((fl) => {
+      fl.forEach((w) => {
+        if (listed.has(w[0])) {
+          w[2] = checked;
+        }
+      });
+      return fl;
+    });
+    this.alignSelections();
+    this.skres.setWaypointsShown(ids, checked);
   }
 
   /**
