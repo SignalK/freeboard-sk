@@ -23,7 +23,9 @@ const MOORING: ResourceTemplate = {
       uuid: { type: 'string' },
       template: { type: 'string' },
       // not an XML element name
-      'max depth': { type: 'number' }
+      'max depth': { type: 'number' },
+      // non-ASCII letters are XML name characters
+      profundidad_mínima: { type: 'number' }
     }
   }
 };
@@ -82,6 +84,12 @@ describe('templateExtensions (export)', () => {
     expect(ext).toEqual({ template: 'mooring' });
   });
 
+  it('writes a field whose key has non-ASCII letters', () => {
+    expect(
+      templateExtensions('mooring', { profundidad_mínima: 2.5 }, MOORING)
+    ).toEqual({ template: 'mooring', profundidad_mínima: '2.5' });
+  });
+
   it('writes only the template when the template is unknown', () => {
     expect(templateExtensions('acme:fuel', { depth: 3 }, undefined)).toEqual({
       template: 'acme:fuel'
@@ -127,13 +135,38 @@ describe('readTemplateExtensions (import)', () => {
   it('keeps text that does not parse as its declared type', () => {
     expect(
       readTemplateExtensions(
-        { template: 'mooring', depth: 'deep', buoys: '2.5', free: 'yes' },
+        { template: 'mooring', depth: 'deep', buoys: 'three', free: 'yes' },
         lookup
       ).fields
-    ).toStrictEqual({ depth: 'deep', buoys: '2.5', free: 'yes' });
+    ).toStrictEqual({ depth: 'deep', buoys: 'three', free: 'yes' });
     expect(
       readTemplateExtensions({ template: 'mooring', depth: '' }, lookup).fields
     ).toStrictEqual({ depth: '' });
+  });
+
+  it('reads a fraction in an integer field back as the number stored', () => {
+    expect(
+      readTemplateExtensions({ template: 'mooring', buoys: '2.5' }, lookup)
+        .fields
+    ).toStrictEqual({ buoys: 2.5 });
+  });
+
+  it('trims a padded template id before looking it up', () => {
+    const r = readTemplateExtensions(
+      { template: '\n  mooring\n', depth: '4' },
+      lookup
+    );
+    expect(r.type).toBe('mooring');
+    expect(r.fields).toStrictEqual({ depth: 4 });
+  });
+
+  it('reads back a field whose key has non-ASCII letters', () => {
+    expect(
+      readTemplateExtensions(
+        { template: 'mooring', profundidad_mínima: '2.5' },
+        lookup
+      ).fields
+    ).toStrictEqual({ profundidad_mínima: 2.5 });
   });
 
   it('keeps every field as a string when the template is unknown', () => {

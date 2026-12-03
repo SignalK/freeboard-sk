@@ -25,9 +25,11 @@ export type TemplateFieldValue = string | number | boolean;
 const SIGNALK_KEYS = new Set(['uuid', 'template']);
 
 /** Whether a key can name an XML element: no namespace prefix, and not one
- *  of the names XML reserves. */
+ *  of the names XML reserves. Letters may be any script's, so a key such as
+ *  `profundidad_mínima` is kept; the classes are a subset of XML's name
+ *  characters. */
 const isElementName = (key: string) =>
-  /^[A-Za-z_][\w.-]*$/.test(key) && !/^xml/i.test(key);
+  /^[\p{L}_][\p{L}\p{M}\p{Nd}_.-]*$/u.test(key) && !/^xml/i.test(key);
 
 const isFieldName = (key: string) =>
   !SIGNALK_KEYS.has(key) && isElementName(key) && !isReservedName(key);
@@ -66,7 +68,8 @@ export const templateExtensions = (
 };
 
 /** A field's text as the JSON type its schema declares; text that does not
- *  parse as that type is kept as written. */
+ *  parse as that type is kept as written. An integer field holding a
+ *  fraction stays a number, as it was stored: the form validates it. */
 const typedValue = (
   text: string,
   kind: FieldKind | undefined
@@ -75,10 +78,7 @@ const typedValue = (
     case 'number':
     case 'integer': {
       const n = text.trim() === '' ? NaN : Number(text);
-      if (!Number.isFinite(n) || (kind === 'integer' && !Number.isInteger(n))) {
-        return text;
-      }
-      return n;
+      return Number.isFinite(n) ? n : text;
     }
     case 'boolean': {
       // xsd:boolean spellings
@@ -104,8 +104,10 @@ export const readTemplateExtensions = (
   templateOf: TemplateLookup
 ): { type?: string; fields: Record<string, TemplateFieldValue> } => {
   const fields: Record<string, TemplateFieldValue> = {};
-  const type = signalk?.['template'];
-  if (!signalk || typeof type !== 'string' || type === '') {
+  const raw = signalk?.['template'];
+  // a hand-edited or pretty-printed file may pad the id
+  const type = typeof raw === 'string' ? raw.trim() : '';
+  if (!signalk || type === '') {
     return { fields };
   }
   const kinds = new Map(
