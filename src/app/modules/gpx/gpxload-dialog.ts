@@ -20,6 +20,8 @@ import { SignalKClient } from 'signalk-client-angular';
 import { SKResourceService } from 'src/app/modules';
 import { coordTimesOf } from 'src/app/modules/skresources/track-store';
 import { SymbolService } from 'src/app/modules/icons';
+import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
+import { readTemplateExtensions } from './gpx-template-fields';
 import {
   GPX,
   GPXRoute,
@@ -112,6 +114,7 @@ export class GPXImportDialog implements OnInit {
   private skres = inject(SKResourceService);
   private signalk = inject(SignalKClient);
   private symbols = inject(SymbolService);
+  private templates = inject(ResourceTemplatesService);
 
   constructor(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -328,6 +331,8 @@ export class GPXImportDialog implements OnInit {
     this.app.sIsFetching.set(true);
     this.errorCount = 0;
     this.subCount = 0;
+    // the templates that type the imported waypoints' fields
+    await this.templates.refresh();
 
     for (let i = 0; i < res.rte.selected.length; i++) {
       if (res.rte.selected[i]) {
@@ -492,6 +497,16 @@ export class GPXImportDialog implements OnInit {
         wpt.type = 'waypoint';
         properties['skIcon'] = ref;
       }
+    }
+    // A template written by a Freeboard export restores the root `type`
+    // over the GPX <type> and a symbol match. Its fields go in last, so a
+    // field sharing a GPX core name keeps its JSON type.
+    const restored = readTemplateExtensions(pt.extensions?.['signalk'], (t) =>
+      this.templates.waypointTemplate(t)
+    );
+    if (restored.type) {
+      wpt.type = restored.type;
+      Object.assign(properties, restored.fields);
     }
 
     this.subCount++;
