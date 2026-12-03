@@ -31,8 +31,17 @@ const SIGNALK_KEYS = new Set(['uuid', 'template']);
 const isElementName = (key: string) =>
   /^[\p{L}_][\p{L}\p{M}\p{Nd}_.-]*$/u.test(key) && !/^xml/i.test(key);
 
+/** Names xml2js cannot read back as an element: `_` is where it keeps an
+ *  element's text, so a child of that name fails the whole file, and it
+ *  tests names with `in`, so one inherited from Object (`constructor`,
+ *  `toString`) parses as that function rather than the value. */
+const isParserName = (key: string) => key === '_' || key in Object.prototype;
+
 const isFieldName = (key: string) =>
-  !SIGNALK_KEYS.has(key) && isElementName(key) && !isReservedName(key);
+  !SIGNALK_KEYS.has(key) &&
+  isElementName(key) &&
+  !isParserName(key) &&
+  !isReservedName(key);
 
 /**
  * The `<signalk>` children for a waypoint: `template` when it has a root

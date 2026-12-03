@@ -25,7 +25,11 @@ const MOORING: ResourceTemplate = {
       // not an XML element name
       'max depth': { type: 'number' },
       // non-ASCII letters are XML name characters
-      profundidad_mínima: { type: 'number' }
+      profundidad_mínima: { type: 'number' },
+      // names xml2js cannot read back
+      _: { type: 'string' },
+      constructor: { type: 'string' },
+      toString: { type: 'string' }
     }
   }
 };
@@ -82,6 +86,16 @@ describe('templateExtensions (export)', () => {
       MOORING
     );
     expect(ext).toEqual({ template: 'mooring' });
+  });
+
+  it('never writes a field whose name xml2js cannot read back', () => {
+    expect(
+      templateExtensions(
+        'mooring',
+        { _: 'a', constructor: 'b', toString: 'c' },
+        MOORING
+      )
+    ).toEqual({ template: 'mooring' });
   });
 
   it('writes a field whose key has non-ASCII letters', () => {
@@ -198,6 +212,7 @@ describe('readTemplateExtensions (import)', () => {
           template: 'mooring',
           skIcon: 'marina',
           readOnly: 'true',
+          constructor: 'b',
           notes: { _: 'text', $: { lang: 'en' } }
         },
         lookup

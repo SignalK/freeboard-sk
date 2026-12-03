@@ -108,6 +108,27 @@ describe('GPX export of a templated waypoint', () => {
 });
 
 describe('GPX round trip of a templated waypoint', () => {
+  it('still imports a file whose template has fields xml2js cannot name', async () => {
+    const awkward: ResourceTemplate = {
+      ...MOORING,
+      schema: {
+        type: 'object',
+        properties: {
+          ...MOORING.schema.properties,
+          _: { type: 'string' },
+          constructor: { type: 'string' }
+        }
+      }
+    };
+    const sk2gpx = new SK2GPX(() => awkward);
+    sk2gpx.setWaypoints({
+      'wpt-1': waypoint('mooring', { ...FIELDS, _: 'x', constructor: 'y' })
+    });
+    const gpx = new GPX();
+    expect(await gpx.parse(sk2gpx.toXML())).toBe(true);
+    expect(gpx.wpt[0].extensions['signalk']['buoys']).toBe('3');
+  });
+
   it('reads back the template and fields as written', async () => {
     const gpx = new GPX();
     expect(
