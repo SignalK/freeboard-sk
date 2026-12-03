@@ -13,6 +13,7 @@ import {
   SKRoute,
   SKWaypoint
 } from 'src/app/modules/skresources/resource-classes';
+import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
 
 /** Resources listed in the GPX save dialog. */
 export interface GPXResourceData {
@@ -33,6 +34,8 @@ export class GPXSaveFacade {
   // *******************************************************
 
   private signalk = inject(SignalKClient);
+  private templates = inject(ResourceTemplatesService);
+  private templatesLoaded: Promise<void> = Promise.resolve();
 
   constructor() {
     this.resultSource = new Subject<number>();
@@ -48,6 +51,8 @@ export class GPXSaveFacade {
   // ** prepare resource data
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   prepData(data: { [key: string]: any }): GPXResourceData {
+    // so a template added since startup has its fields written
+    this.templatesLoaded = this.templates.refresh();
     const resData: GPXResourceData = {
       routes: [],
       waypoints: [],
@@ -74,10 +79,17 @@ export class GPXSaveFacade {
     return resData;
   }
 
+  /** Settles when the template refresh prepData() started is done (it
+   * never rejects). Saving before then could write a new template's id
+   * without its fields. */
+  templatesReady(): Promise<void> {
+    return this.templatesLoaded;
+  }
+
   // ** save selected resources to GPX file **
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   saveToFile(res: any, selections: any) {
-    const sk2gpx = new SK2GPX();
+    const sk2gpx = new SK2GPX((type) => this.templates.waypointTemplate(type));
     this.sk2gpx = sk2gpx;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

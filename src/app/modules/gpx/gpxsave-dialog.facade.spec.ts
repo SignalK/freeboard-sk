@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { SignalKClient } from 'signalk-client-angular';
 import { GPXSaveFacade } from './gpxsave-dialog.facade';
+import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
 import type { GpxTrackData } from './track-export';
 
 const NOTHING = {
@@ -16,7 +17,11 @@ function facadeWithPickerError(name: string) {
     Promise.reject(new DOMException('picker refused', name))
   );
   TestBed.configureTestingModule({
-    providers: [GPXSaveFacade, { provide: SignalKClient, useValue: {} }]
+    providers: [
+      GPXSaveFacade,
+      { provide: SignalKClient, useValue: {} },
+      { provide: ResourceTemplatesService, useValue: {} }
+    ]
   });
   const facade = TestBed.inject(GPXSaveFacade);
   facade.hasFSA = true;

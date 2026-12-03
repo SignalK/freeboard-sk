@@ -49,6 +49,7 @@ function setup(opts: {
   historyShown?: boolean;
   initialChoice?: TrackExportChoice;
   get?: ReturnType<typeof vi.fn>;
+  templatesReady?: Promise<void>;
 }) {
   const saveToFile = vi.fn();
   const showAlert = vi.fn();
@@ -88,6 +89,7 @@ function setup(opts: {
             tracks: d.tracks
           }),
           saveToFile,
+          templatesReady: () => opts.templatesReady ?? Promise.resolve(),
           clear: (): void => undefined
         }
       },
@@ -123,6 +125,18 @@ describe('GPXExportDialog track export', () => {
     expect(get).not.toHaveBeenCalled();
     expect(savedTracks()).toHaveLength(1);
     expect(savedTracks()[0].lines).toEqual([displayedLine]);
+  });
+
+  it('waits for the template refresh before writing the file', async () => {
+    let loaded!: () => void;
+    const templatesReady = new Promise<void>((r) => (loaded = r));
+    const { dialog, saveToFile } = setup({ templatesReady });
+    const saving = dialog.save();
+    await Promise.resolve();
+    expect(saveToFile).not.toHaveBeenCalled();
+    loaded();
+    await saving;
+    expect(saveToFile).toHaveBeenCalledTimes(1);
   });
 
   it('fetches a range and saves what the server recorded', async () => {

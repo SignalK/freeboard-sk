@@ -10,12 +10,15 @@ import {
 } from './gpxlib';
 import { getSymbolGpxMapping, waypointCategory } from 'src/app/modules/icons';
 import type { Position } from 'src/app/types';
+import { TemplateLookup, templateExtensions } from './gpx-template-fields';
 
 export class SK2GPX {
   // set by init(), which the constructor calls
   public gpx!: GPX;
 
-  constructor() {
+  /** @param templateOf finds the template a waypoint's `type` names, so
+   * its fields can be written */
+  constructor(private templateOf: TemplateLookup = () => undefined) {
     this.init();
   }
 
@@ -105,6 +108,10 @@ export class SK2GPX {
     wpt.extensions = wpt.extensions || {};
     wpt.extensions['signalk'] = {};
     wpt.extensions['signalk']['uuid'] = uuid;
+    Object.assign(
+      wpt.extensions['signalk'],
+      templateExtensions(w.type, w.feature.properties, this.templateOf(w.type))
+    );
     // ** waypoint properties **
     wpt.name = w.name || '';
     wpt.desc = w.description || '';

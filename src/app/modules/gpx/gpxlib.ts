@@ -300,7 +300,8 @@ export class GPX {
       let es = ``;
       if (ext.signalk) {
         Object.keys(ext.signalk).forEach((k) => {
-          es += `${pad}\t\t<${k}>${ext.signalk[k]}</${k}>\r\n`;
+          // template fields carry free text
+          es += `${pad}\t\t<${k}>${xmlText(ext.signalk[k])}</${k}>\r\n`;
         });
       }
       xml +=
