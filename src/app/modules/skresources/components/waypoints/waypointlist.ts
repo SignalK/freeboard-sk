@@ -45,8 +45,7 @@ import { fieldUnit } from '../../templates/template-units';
 import {
   criterionLabel,
   distanceLabel,
-  matchesSearch,
-  templateCounts
+  matchesSearch
 } from '../../templates/waypoint-search';
 import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
@@ -137,6 +136,9 @@ export class WaypointListComponent extends ResourceListBase {
   private skstream = inject(SKStreamFacade);
   /** Where the vessel was when the list was last filtered by distance. */
   private vesselAt: Position | null = null;
+  /** Bumped by each distance re-check, so the chips re-read the position
+   *  fix, which is not a signal. */
+  private readonly recheck = signal(0);
 
   /** The search's chips: the template, then one per field condition. */
   protected readonly searchChips = computed(() => {
@@ -144,6 +146,7 @@ export class WaypointListComponent extends ResourceListBase {
     if (!search) {
       return null;
     }
+    this.recheck();
     const template = this.templates
       .waypointTemplates()
       .find((t) => t.id === search.templateId);
@@ -194,10 +197,12 @@ export class WaypointListComponent extends ResourceListBase {
       const cache = this.skres.waypoints();
       untracked(() => this.listCache(cache));
     });
-    // A search change (or a template change that alters it) re-filters, and
-    // so does the vessel's position fix coming or going.
+    // A search change re-filters, and so does a template change (a new
+    // template can change which template a loaded waypoint has) and the
+    // vessel's position fix coming or going.
     effect(() => {
       this.searchSvc.active();
+      this.templates.waypointTemplates();
       this.skstream.selfPositionStale();
       untracked(() => this.doFilter());
     });
@@ -206,6 +211,7 @@ export class WaypointListComponent extends ResourceListBase {
     const timer = setInterval(() => {
       if (this.searchSvc.active()?.withinMetres !== undefined) {
         this.doFilter();
+        this.recheck.update((n) => n + 1);
       }
     }, DISTANCE_RECHECK_MS);
     this.destroyRef.onDestroy(() => clearInterval(timer));
@@ -295,10 +301,7 @@ export class WaypointListComponent extends ResourceListBase {
   protected openSearch() {
     this.templates.refresh();
     const data: WaypointSearchDialogData = {
-      counts: templateCounts(
-        this.templates.waypointTemplates(),
-        this.fullList.map((w) => w[1])
-      ),
+      waypoints: this.fullList.map((w) => w[1]),
       loadedByArea: this.skres.waypointsLoadedByArea(),
       total: this.fullList.length,
       hasFix: !!this.vesselPosition()

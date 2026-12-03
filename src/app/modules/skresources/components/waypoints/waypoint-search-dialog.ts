@@ -24,13 +24,15 @@ import {
 } from '../../templates/template-units';
 import {
   FieldCriterion,
-  WaypointSearch
+  SearchableWaypoint,
+  WaypointSearch,
+  templateCounts
 } from '../../templates/waypoint-search';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
 
 export interface WaypointSearchDialogData {
-  /** How many loaded waypoints have each template, by template id. */
-  counts: Map<string, number>;
+  /** The loaded waypoints, to count per template. */
+  waypoints: SearchableWaypoint[];
   /** Whether the waypoints are loaded by area, so not all are searched. */
   loadedByArea: boolean;
   /** How many waypoints are loaded in all. */
@@ -111,7 +113,7 @@ const BLANK: FieldEntry = { text: '', choice: '', yesNo: '', min: '', max: '' };
           <mat-option value="">Any template ({{ data.total }})</mat-option>
           @for (t of templateList(); track t.id) {
             <mat-option [value]="t.id"
-              >{{ t.name }} ({{ data.counts.get(t.id) ?? 0 }})</mat-option
+              >{{ t.name }} ({{ counts().get(t.id) ?? 0 }})</mat-option
             >
           }
         </mat-select>
@@ -277,6 +279,11 @@ export class WaypointSearchDialog {
   private searchSvc = inject(WaypointSearchService);
 
   protected readonly templateList = this.templates.waypointTemplates;
+  /** Counted against the live templates: the list's refresh may still be
+   *  bringing in a new one when the dialog opens. */
+  protected readonly counts = computed(() =>
+    templateCounts(this.templateList(), this.data.waypoints)
+  );
   protected readonly templateId = signal('');
   protected readonly within = signal('');
   private readonly entries = signal<Record<string, FieldEntry>>({});

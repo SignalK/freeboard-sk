@@ -173,7 +173,11 @@ export const templateCounts = (
   return counts;
 };
 
-/** A number limit as entered: in the field's entry unit, with its symbol. */
+/**
+ * A number limit as entered: in the field's entry unit, with its symbol. A
+ * chip repeats what the user typed, so this uses the entry unit rather than
+ * the display funnel, as the waypoint dialog does (see template-details.ts).
+ */
 export const limitText = (stored: number, unit: FieldUnit | null): string => {
   const shown = entryText(unit ? unit.toDisplay(stored) : stored);
   return unit?.symbol ? `${shown} ${unit.symbol}` : shown;

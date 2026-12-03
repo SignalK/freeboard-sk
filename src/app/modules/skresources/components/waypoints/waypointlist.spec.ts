@@ -52,6 +52,7 @@ describe('WaypointListComponent', () => {
   let alerts: string[];
   let self: { position: [number, number] | null; positionReceived: boolean };
   let stale: ReturnType<typeof signal<boolean>>;
+  let templates: ReturnType<typeof signal<ResourceTemplate[]>>;
 
   beforeEach(() => {
     complete = signal(false);
@@ -59,6 +60,7 @@ describe('WaypointListComponent', () => {
     alerts = [];
     self = { position: [-80.45, 25.0], positionReceived: true };
     stale = signal(false);
+    templates = signal(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina]));
     skres = {
       waypoints: signal([entry('w1')]),
       waypointsComplete: complete,
@@ -89,9 +91,7 @@ describe('WaypointListComponent', () => {
           provide: ResourceTemplatesService,
           useValue: {
             refresh: () => {},
-            waypointTemplates: signal(
-              mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina])
-            ),
+            waypointTemplates: templates,
             baseUnits: signal(FALLBACK_BASE_UNITS)
           }
         }
@@ -229,6 +229,42 @@ describe('WaypointListComponent', () => {
         true
       );
       expect(skres.setWaypointsShown).not.toHaveBeenCalled();
+    });
+
+    it('re-filters as the search changes, a chip removal widening it', () => {
+      const list = create();
+      list.ngOnInit();
+      const search = TestBed.inject(WaypointSearchService);
+      search.set({
+        templateId: 'custom:marina',
+        criteria: [{ key: 'diesel', kind: 'boolean', equals: true }]
+      });
+      TestBed.tick();
+      expect(listed(list)).toEqual(['m1']);
+      search.removeCriterion('diesel');
+      TestBed.tick();
+      expect(listed(list)).toEqual(['m1', 'm2']);
+    });
+
+    it('re-filters when a template arrives that a loaded waypoint names', () => {
+      skres.waypoints.set([typed('w1', undefined), typed('d1', 'custom:dock')]);
+      const list = create();
+      list.ngOnInit();
+      TestBed.inject(WaypointSearchService).set({
+        templateId: 'waypoint',
+        criteria: []
+      });
+      TestBed.tick();
+      // No dock template yet, so d1 counts as a plain waypoint.
+      expect(listed(list)).toEqual(['d1', 'w1']);
+      templates.set(
+        mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+          marina,
+          { ...marina, id: 'custom:dock', name: 'Dock' }
+        ])
+      );
+      TestBed.tick();
+      expect(listed(list)).toEqual(['w1']);
     });
 
     describe('by distance', () => {

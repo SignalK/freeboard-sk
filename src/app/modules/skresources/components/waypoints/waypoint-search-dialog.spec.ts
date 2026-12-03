@@ -37,8 +37,11 @@ const marina: ResourceTemplate = {
 
 const FOOT = 0.3048;
 
+let templates: ReturnType<typeof signal<ResourceTemplate[]>>;
+
 async function open(current: WaypointSearch | null = null) {
   const close = vi.fn<(r?: WaypointSearchDialogResult) => void>();
+  templates = signal(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina]));
   TestBed.configureTestingModule({
     imports: [WaypointSearchDialog],
     providers: [
@@ -60,9 +63,7 @@ async function open(current: WaypointSearch | null = null) {
       {
         provide: ResourceTemplatesService,
         useValue: {
-          waypointTemplates: signal(
-            mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina])
-          ),
+          waypointTemplates: templates,
           baseUnits: signal(FALLBACK_BASE_UNITS)
         }
       },
@@ -70,7 +71,11 @@ async function open(current: WaypointSearch | null = null) {
       {
         provide: MAT_DIALOG_DATA,
         useValue: {
-          counts: new Map([['custom:marina', 3]]),
+          waypoints: [
+            { type: 'custom:marina' },
+            { type: 'custom:marina' },
+            { type: 'custom:marina' }
+          ],
           loadedByArea: false,
           total: 7,
           hasFix: true
@@ -236,5 +241,20 @@ describe('WaypointSearchDialog', () => {
       'input[data-field="distance"]'
     ) as HTMLInputElement;
     expect(input.value).toBe('2');
+  });
+
+  it('counts each template against the templates there are now', async () => {
+    const { fixture } = await open();
+    const counts = () =>
+      (
+        fixture.componentInstance as unknown as {
+          counts(): Map<string, number>;
+        }
+      ).counts();
+    expect(counts().get('custom:marina')).toBe(3);
+    // The list's refresh lands after the dialog opened: no marina template.
+    templates.set(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, []));
+    expect(counts().get('custom:marina')).toBeUndefined();
+    expect(counts().get('waypoint')).toBe(3);
   });
 });
