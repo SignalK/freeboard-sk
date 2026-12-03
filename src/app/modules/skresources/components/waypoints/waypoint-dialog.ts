@@ -838,14 +838,17 @@ export class WaypointDialog {
     });
     this.inpLatHem.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.positionEdits++;
+      this.pasteError.set('');
       this.wptLat = this.withHemisphere('lat', this.wptLat);
     });
     this.inpLonHem.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.positionEdits++;
+      this.pasteError.set('');
       this.wptLon = this.withHemisphere('lon', this.wptLon);
     });
     this.inpUtm.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       this.positionEdits++;
+      this.pasteError.set('');
       const pos = utmOf(this.inpUtm);
       if (pos) {
         [this.wptLon, this.wptLat] = pos;
@@ -961,9 +964,9 @@ export class WaypointDialog {
     let caret: number;
     const whole = WHOLE_TEXT_INPUTS.includes(kind);
     const pasted = whole ? parseAngle(raw, axis) : null;
-    if (whole) {
-      this.pasteError.set('');
-    }
+    // Any new entry makes an earlier paste message stale; a paste refused
+    // just now sets its own below.
+    this.pasteError.set('');
     if (whole && pasted === null) {
       // A whole position pasted into one field fills both.
       const position = parsePosition(raw);

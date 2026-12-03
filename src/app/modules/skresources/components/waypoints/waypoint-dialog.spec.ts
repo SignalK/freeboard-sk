@@ -1242,6 +1242,37 @@ describe('waypoint dialog pasted position', () => {
     expect(save(fixture, close)).toEqual([-3.5, 47.6375]);
   });
 
+  describe('drops an earlier paste message once the position is edited', () => {
+    const MESSAGE = 'No latitude and longitude found in the clipboard.';
+
+    it('by typing a value', async () => {
+      clipboardHolds(() => Promise.resolve('a shopping list'));
+      const { fixture } = await open([0, 0]);
+      await clickPaste(fixture);
+      const [lat] = positionInputs(fixture);
+      type(fixture, lat, '12');
+      expect(el(fixture).textContent).not.toContain(MESSAGE);
+    });
+
+    it('by choosing a hemisphere', async () => {
+      clipboardHolds(() => Promise.resolve('a shopping list'));
+      const { fixture } = await open([0, 10]);
+      await clickPaste(fixture);
+      await pick(fixture, 0, 'S');
+      expect(el(fixture).textContent).not.toContain(MESSAGE);
+    });
+
+    it('by typing a UTM value', async () => {
+      clipboardHolds(() => Promise.resolve('a shopping list'));
+      const { fixture } = await open([0, 0]);
+      await choose(fixture, 'UTM');
+      await clickPaste(fixture);
+      const [zone] = positionInputs(fixture);
+      type(fixture, zone, '31');
+      expect(el(fixture).textContent).not.toContain(MESSAGE);
+    });
+  });
+
   it('refuses O as a hemisphere, which means east or west by language', async () => {
     clipboardHolds(() => Promise.resolve(`47°38.250'N 3°30.000'O`));
     const { fixture, close } = await open([-3.5, 47.6375]);
