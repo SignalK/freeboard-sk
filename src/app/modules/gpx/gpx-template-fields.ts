@@ -138,8 +138,11 @@ export const readTemplateExtensions = (
  * symbols with a GPX mapping, so this is what brings back a custom or
  * provider symbol.
  */
-export const iconExtension = (skIcon: unknown): Record<string, string> =>
-  typeof skIcon === 'string' && skIcon.trim() !== '' ? { skIcon } : {};
+export const iconExtension = (skIcon: unknown): Record<string, string> => {
+  // trimmed as import trims it, so the round trip returns the same value
+  const icon = typeof skIcon === 'string' ? skIcon.trim() : '';
+  return icon === '' ? {} : { skIcon: icon };
+};
 
 /** The icon a waypoint's `<signalk>` extension restores, or undefined when
  *  it has none, so a file without one imports as before. */

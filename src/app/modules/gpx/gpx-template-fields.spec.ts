@@ -229,6 +229,10 @@ describe('iconExtension (export)', () => {
     expect(iconExtension('marina')).toEqual({ skIcon: 'marina' });
   });
 
+  it('writes the icon trimmed, as import reads it', () => {
+    expect(iconExtension(' custom:orca\n')).toEqual({ skIcon: 'custom:orca' });
+  });
+
   it('writes nothing for a missing, blank or non-text icon', () => {
     expect(iconExtension(undefined)).toEqual({});
     expect(iconExtension('  ')).toEqual({});

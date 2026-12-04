@@ -359,6 +359,14 @@ describe('GPX import of a waypoint icon', () => {
     expect(saved.feature.properties).toStrictEqual({ skIcon: 'custom:buoy' });
   });
 
+  it('restores a provider symbol on a built-in type, which writes no <sym>', async () => {
+    const [saved] = await importDialog().importAll(
+      exportGpx({ 'wpt-1': waypoint('whale', { skIcon: 'custom:orca' }) })
+    );
+    expect(saved.type).toBe('whale');
+    expect(saved.feature.properties).toStrictEqual({ skIcon: 'custom:orca' });
+  });
+
   it('prefers <skIcon> over the symbol matched from <sym>', async () => {
     const [saved] = await importDialog(matchAnchor).importAll(
       file('<skIcon>custom:buoy</skIcon>')
