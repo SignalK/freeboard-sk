@@ -30,11 +30,6 @@
     top: 160px;
 }
 
-/* The waypoint list's header has a second row: the Include dropdown. */
-.resourcelist .resources.waypoints {
-    top: 160px;
-}
-
 /* Vessel filter: inline "Filter: [Ship Type] [IMO Only]" by default. When the
    buddy-list plugin adds a third toggle, the row is stacked (label above the
    toggles) so all three fit; the list then starts lower to clear the taller
@@ -150,10 +145,8 @@
 }
 
 /* Vessel list: names how many vessels the chart draws while a filter hides
-   some. Waypoint list: says it holds the waypoints loaded so far. The
-   scroller is inset below it. */
-.resourcelist .resources.vessels .filter-hint,
-.resourcelist .resources.waypoints .filter-hint {
+   some. The scroller is inset below it. */
+.resourcelist .resources.vessels .filter-hint {
     height: 28px;
     display: flex;
     align-items: center;
@@ -169,9 +162,23 @@
     top: 28px;
 }
 
-/* Waypoint list: the search chips (which may wrap) and the caption stack
-   above the scroller, which takes whatever height is left. */
+/* Waypoint list: the header grows with its Filter box, whose chips wrap,
+   so the list takes whatever height is left below it rather than sitting at
+   a fixed offset. */
+.resourcelist.wpt-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.resourcelist.wpt-list > mat-card {
+    flex: 0 0 auto;
+}
+
 .resourcelist .resources.waypoints {
+    position: relative;
+    top: auto;
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
 }
