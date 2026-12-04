@@ -24,12 +24,16 @@ formatValueForDisplay(
     category?: string;  // 'depth' | 'length' disambiguation for metre values
     noSymbol?: boolean; // return the number only, no unit symbol
     precision?: number; // decimal places (default 1)
+    unit?: SI_BASE_UNIT | TARGET_UNIT; // show in this unit, not the user's
   }
 ): string
 ```
 
 **Resolution order:**
 
+0. **Explicit unit** — `options.unit` wins over both of the below. It is for a
+   value whose author named a unit, such as a template view's `{{depth|ft}}`;
+   pass only a unit `Convert.targetUnits(sourceUnit)` lists, or the source unit.
 1. **Per-path override** — if `options.path` is given *and* the server has published a
    per-path display unit for it (`meta.displayUnits`, cached on the facade), that unit
    wins. This is what lets two paths in the same category display differently (e.g.

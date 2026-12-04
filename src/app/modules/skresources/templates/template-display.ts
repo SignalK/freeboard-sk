@@ -134,7 +134,9 @@ export const viewUnit = (
   unit: string
 ): SI_BASE_UNIT | TARGET_UNIT | undefined => {
   if (unit === baseUnit || (baseUnit === 'm' && unit === 'meter')) {
-    return baseUnit;
+    // A ratio has no symbol to show: the user's display (a percentage)
+    // says more than "0.9ratio".
+    return baseUnit === 'ratio' ? undefined : baseUnit;
   }
   const targets = Convert.targetUnits(baseUnit);
   const abbreviated = Object.hasOwn(UNIT_ABBREVIATIONS, unit)

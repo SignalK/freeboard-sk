@@ -83,6 +83,11 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
         padding-left: 5px;
       }
 
+      .wpt-description {
+        display: block;
+        padding-bottom: 8px;
+      }
+
       .wpt-view {
         display: block;
         font-size: 10pt;
