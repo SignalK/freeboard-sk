@@ -4028,13 +4028,14 @@ export class SKResourceService {
         if (result && result.ok) {
           try {
             await this.deleteFromServer('waypoints', id);
-            // Only here is a waypoint known to be gone rather than unloaded.
-            this.selectionRemove('waypoints', id);
             if (result.checked) {
               notes.forEach((note: FBNote) => {
                 this.deleteFromServer('notes', note[0]);
               });
             }
+            // Only here is a waypoint known to be gone rather than unloaded.
+            // Last, so a failed config save cannot stop the notes' delete.
+            this.selectionRemove('waypoints', id);
           } catch (err) {
             this.app.parseHttpErrorResponse(err);
           }

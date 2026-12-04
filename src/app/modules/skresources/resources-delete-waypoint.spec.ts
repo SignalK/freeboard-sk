@@ -20,8 +20,9 @@ function svcWithWaypoints(confirm: boolean, deleteResult: Promise<void>) {
   };
   (svc as unknown as { fetchRelatedNotes: unknown }).fetchRelatedNotes =
     async () => [];
-  svc.deleteFromServer = vi.fn(() => deleteResult);
-  return { svc, selections, parseHttpErrorResponse };
+  const deleteFromServer = vi.fn(() => deleteResult);
+  svc.deleteFromServer = deleteFromServer;
+  return { svc, selections, parseHttpErrorResponse, deleteFromServer };
 }
 
 const settled = () => new Promise((resolve) => setTimeout(resolve));
@@ -56,5 +57,21 @@ describe('deleteWaypoint', () => {
     await settled();
 
     expect(selections.waypoints).toEqual(['w1', 'w2']);
+  });
+
+  it('deletes the attached notes even when saving the config fails', async () => {
+    const { svc, deleteFromServer } = svcWithWaypoints(true, Promise.resolve());
+    const app = (svc as unknown as { app: Record<string, unknown> }).app;
+    app.showConfirm = () => of({ ok: true, checked: true });
+    app.saveConfig = () => {
+      throw new Error('QuotaExceededError');
+    };
+    (svc as unknown as { fetchRelatedNotes: unknown }).fetchRelatedNotes =
+      async () => [['n1', {}]];
+
+    await svc.deleteWaypoint('w1');
+    await settled();
+
+    expect(deleteFromServer).toHaveBeenCalledWith('notes', 'n1');
   });
 });
