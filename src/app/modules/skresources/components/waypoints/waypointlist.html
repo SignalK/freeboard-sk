@@ -60,7 +60,7 @@
       </div>
     </mat-card-content>
     <div class="show-row">
-      <span>Include</span>
+      <span id="wpt-include-label">Include</span>
       <mat-form-field
         class="show-mode"
         appearance="outline"
@@ -71,7 +71,7 @@
           [disabled]="disableRefresh"
           (valueChange)="setShowMode($event)"
           panelWidth=""
-          aria-label="Show on map"
+          aria-labelledby="wpt-include-label"
         >
           <mat-option value="all">All waypoints</mat-option>
           <mat-option value="none">Only checked</mat-option>
