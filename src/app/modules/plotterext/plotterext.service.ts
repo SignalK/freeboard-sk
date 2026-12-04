@@ -85,6 +85,8 @@ import {
   PanelContribution,
   PlacedWidget,
   PlotterExtensionManifest,
+  HostResourceFilter,
+  ResourceFilterEntry,
   ResourceFilterSpec,
   WIDGET_CELL_GAP,
   WidgetCandidate,
@@ -201,6 +203,17 @@ const FILTERABLE_TYPES = ['notes', 'waypoints'] as const;
 type FilterableResourceType = (typeof FILTERABLE_TYPES)[number];
 const isFilterable = (type: string): type is FilterableResourceType =>
   (FILTERABLE_TYPES as readonly string[]).includes(type);
+
+/**
+ * The display-filter source of Freeboard's own filter. No extension may have
+ * this id: a manifest under it is ignored.
+ */
+export const HOST_FILTER_SOURCE = 'freeboard:list';
+
+const isHostFilter = (
+  entry: ResourceFilterEntry
+): entry is HostResourceFilter =>
+  typeof (entry as HostResourceFilter).test === 'function';
 
 /** `setVisibility` choices: extension id → item id → shown. */
 type VisibilityChoices = Record<string, Record<string, boolean>>;
@@ -1369,9 +1382,12 @@ export class PlotterExtensionService {
 
   // ---------- resource display filters ----------
 
-  /** type -> extension id -> filter */
+  /**
+   * type -> source -> filter. A source is an extension id, or
+   * `HOST_FILTER_SOURCE` for Freeboard's own filter.
+   */
   readonly resourceFilters = signal<
-    Record<string, Record<string, ResourceFilterSpec>>
+    Record<string, Record<string, ResourceFilterEntry>>
   >({});
 
   /** Notes to display: the resource cache with active filters applied. */
@@ -1442,11 +1458,16 @@ export class PlotterExtensionService {
   ): T[] {
     const filters = this.resourceFilters()[type];
     if (!filters || !Object.keys(filters).length) return items;
-    const specs = Object.values(filters);
+    const entries = Object.values(filters);
     const kept = keep?.();
     return items.filter(
       ([id, resource]) =>
-        kept?.has(id) || specs.every((spec) => passesFilter(spec, id, resource))
+        kept?.has(id) ||
+        entries.every((entry) =>
+          isHostFilter(entry)
+            ? entry.test(id, resource)
+            : passesFilter(entry, id, resource)
+        )
     );
   }
 
@@ -1458,13 +1479,14 @@ export class PlotterExtensionService {
       label: string;
     }> = [];
     for (const [type, byExt] of Object.entries(this.resourceFilters())) {
-      for (const [extension, spec] of Object.entries(byExt)) {
+      for (const [extension, entry] of Object.entries(byExt)) {
         chips.push({
           type,
           extension,
-          label:
-            spec.label ??
-            `${this.manifests()[extension]?.name ?? extension} ${type} filter`
+          label: isHostFilter(entry)
+            ? entry.label()
+            : (entry.label ??
+              `${this.manifests()[extension]?.name ?? extension} ${type} filter`)
         });
       }
     }
@@ -1486,10 +1508,48 @@ export class PlotterExtensionService {
     });
   }
 
+  /**
+   * Clear one source's filter: an extension's (which is told), or
+   * Freeboard's own, which is then also cleared where it was set.
+   */
   clearResourceFilter(extension: string, type: string) {
+    if (extension === HOST_FILTER_SOURCE) {
+      const entry = this.resourceFilters()[type]?.[HOST_FILTER_SOURCE];
+      this.removeResourceFilter(extension, type);
+      if (entry && isHostFilter(entry)) {
+        entry.onClear();
+      }
+      return;
+    }
+    this.removeResourceFilter(extension, type);
+    this.publishToExtension(extension, 'filters.changed', {
+      type,
+      active: false
+    });
+  }
+
+  /**
+   * Set or remove Freeboard's own display filter for a type. It stacks with
+   * the extensions' filters, and no extension is told of it.
+   */
+  setHostResourceFilter(type: string, filter: HostResourceFilter | null) {
+    if (!filter) {
+      this.removeResourceFilter(HOST_FILTER_SOURCE, type);
+      return;
+    }
+    this.resourceFilters.update((all) => ({
+      ...all,
+      [type]: { ...(all[type] ?? {}), [HOST_FILTER_SOURCE]: filter }
+    }));
+  }
+
+  private removeResourceFilter(source: string, type: string) {
+    if (!this.resourceFilters()[type]?.[source]) {
+      return;
+    }
     this.resourceFilters.update((all) => {
       const byExt = { ...(all[type] ?? {}) };
-      delete byExt[extension];
+      delete byExt[source];
       const next = { ...all };
       if (Object.keys(byExt).length) {
         next[type] = byExt;
@@ -1497,10 +1557,6 @@ export class PlotterExtensionService {
         delete next[type];
       }
       return next;
-    });
-    this.publishToExtension(extension, 'filters.changed', {
-      type,
-      active: false
     });
   }
 
@@ -2390,7 +2446,9 @@ export class PlotterExtensionService {
         for (const [id, value] of Object.entries(
           response as Record<string, unknown>
         )) {
-          if (this.isManifest(value)) {
+          // The reserved id would let an extension's filter replace, or
+          // clear, Freeboard's own.
+          if (id !== HOST_FILTER_SOURCE && this.isManifest(value)) {
             manifests[id] = value as PlotterExtensionManifest;
           }
         }

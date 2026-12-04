@@ -1,17 +1,31 @@
 import { TestBed } from '@angular/core/testing';
 import { effect, signal, type Provider } from '@angular/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 import { SignalKClient } from 'signalk-client-angular';
 import type { MethodHandler, RpcError } from 'signalk-plotterext-bus/host';
 
-import { PlotterExtensionService } from './plotterext.service';
+import {
+  HOST_FILTER_SOURCE,
+  PlotterExtensionService
+} from './plotterext.service';
 import { RouteBufferRegistry } from './route-buffer.registry';
 import { AppFacade } from '../../app.facade';
 import { SKResourceService } from '../skresources/resources.service';
 import { CourseService } from '../course/course.service';
 import { MapService } from '../map/ol/lib/map.service';
 import { SKStreamFacade } from '../skstream/skstream.facade';
+import { ResourceTemplatesService } from '../skresources/templates/resource-templates.service';
+import {
+  MAP_NAME_DELAY_MS,
+  WaypointSearchService
+} from '../skresources/templates/waypoint-search.service';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  ResourceTemplate,
+  mergeTemplates
+} from '../skresources/templates/resource-templates';
+import { FALLBACK_BASE_UNITS } from '../skresources/templates/template-units';
 import type {
   FBNote,
   FBNotes,
@@ -56,6 +70,16 @@ const WAYPOINTS: FBWaypoints = [
   waypoint('wpt-c', 'custom:marina', { diesel: true, minDepth: 1.8 }),
   waypoint('wpt-d', 'anchorage')
 ];
+
+const MARINA_TEMPLATE: ResourceTemplate = {
+  resourceType: 'waypoints',
+  id: 'custom:marina',
+  name: 'Marina',
+  schema: {
+    type: 'object',
+    properties: { diesel: { type: 'boolean', title: 'Diesel' } }
+  }
+};
 
 const MARINAS_WITH_DIESEL = {
   mode: 'include',
@@ -111,6 +135,15 @@ describe('PlotterExtensionService resource display filters', () => {
         },
         course,
         { provide: MapService, useValue: {} },
+        {
+          provide: ResourceTemplatesService,
+          useValue: {
+            waypointTemplates: signal(
+              mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [MARINA_TEMPLATE])
+            ),
+            baseUnits: signal(FALLBACK_BASE_UNITS)
+          }
+        },
         {
           provide: SKStreamFacade,
           useValue: {
@@ -363,5 +396,144 @@ describe('PlotterExtensionService resource display filters', () => {
       })
     );
     expect(err?.reason).toBe('INVALID_FILTER');
+  });
+  describe("the Waypoints list's filter (#1461)", () => {
+    let search: WaypointSearchService;
+    const DIESEL_MARINAS = {
+      templateId: 'custom:marina',
+      criteria: [{ key: 'diesel', kind: 'boolean' as const, equals: true }]
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      search = TestBed.inject(WaypointSearchService);
+    });
+    afterEach(() => vi.useRealTimers());
+
+    /** Type a name into the list, and let the map catch up. */
+    const typeName = (name: string) => {
+      search.setName(name);
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS);
+      TestBed.tick();
+    };
+
+    it('filters the map as it filters the list, with a chip and no extension told', () => {
+      const publish = vi.spyOn(
+        service as unknown as { publishToExtension: () => void },
+        'publishToExtension'
+      );
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-c']);
+      expect(service.filterChips()).toEqual([
+        {
+          type: 'waypoints',
+          extension: HOST_FILTER_SOURCE,
+          label: 'Waypoints: Marina, Diesel: yes'
+        }
+      ]);
+      expect(publish).not.toHaveBeenCalled();
+    });
+
+    it('follows a change to the filter, its name filter included', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      const entry = service.resourceFilters()['waypoints'][HOST_FILTER_SOURCE];
+
+      typeName('WPT-C');
+      expect(shownWaypoints()).toEqual(['wpt-c']);
+      expect(service.filterChips()[0].label).toBe(
+        'Waypoints: Marina, Diesel: yes, "WPT-C"'
+      );
+
+      search.removeCriterion('diesel');
+      search.setName('');
+      TestBed.tick();
+      expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-b', 'wpt-c']);
+      // Followed through its signals, not by replacing the entry.
+      expect(service.resourceFilters()['waypoints'][HOST_FILTER_SOURCE]).toBe(
+        entry
+      );
+    });
+
+    it('filters by name alone', () => {
+      typeName('b');
+      expect(shownWaypoints()).toEqual(['wpt-b']);
+      expect(service.filterChips()[0].label).toBe('Waypoints: "b"');
+    });
+
+    it('redraws the map once a typed name settles, not on every key', () => {
+      search.setName('w');
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS - 1);
+      search.setName('wpt-');
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS - 1);
+      search.setName('wpt-d');
+      TestBed.tick();
+      expect(service.visibleWaypoints()).toBe(waypoints());
+      expect(service.filterChips()).toEqual([]);
+
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS);
+      TestBed.tick();
+      expect(shownWaypoints()).toEqual(['wpt-d']);
+
+      // Clearing the name reaches the map at once.
+      search.setName('');
+      TestBed.tick();
+      expect(service.visibleWaypoints()).toBe(waypoints());
+    });
+
+    it("stacks with an extension's filter and never hides the active waypoint", async () => {
+      await call('ext-a', 'resources.setFilter', {
+        type: 'waypoints',
+        filter: { mode: 'exclude', ids: ['wpt-a'] }
+      });
+      search.set({ templateId: 'custom:marina', criteria: [] });
+      TestBed.tick();
+      expect(shownWaypoints()).toEqual(['wpt-b', 'wpt-c']);
+      expect(service.filterChips().map((c) => c.extension)).toEqual([
+        'ext-a',
+        HOST_FILTER_SOURCE
+      ]);
+
+      appData.activeWaypoint = 'wpt-d';
+      courseData.set({});
+      expect(shownWaypoints()).toEqual(['wpt-b', 'wpt-c', 'wpt-d']);
+    });
+
+    it('filters waypoints loaded later', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      waypoints.update((list) => [
+        ...list,
+        waypoint('wpt-e', 'custom:marina', { diesel: true }),
+        waypoint('wpt-f', 'custom:marina', { diesel: false })
+      ]);
+      expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-c', 'wpt-e']);
+    });
+
+    it("clears the list's filter from the chip's ✕, and can be set again", () => {
+      search.set(DIESEL_MARINAS);
+      typeName('wpt');
+
+      service.clearResourceFilter(HOST_FILTER_SOURCE, 'waypoints');
+      expect(search.filtering()).toBe(false);
+      expect(search.name()).toBe('');
+      expect(service.filterChips()).toEqual([]);
+      expect(service.visibleWaypoints()).toBe(waypoints());
+
+      // Filtering again before the effects run still reaches the map.
+      search.set({ templateId: 'custom:marina', criteria: [] });
+      TestBed.tick();
+      expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-b', 'wpt-c']);
+    });
+
+    it('removes the chip when the list clears its filter', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      search.clear();
+      TestBed.tick();
+      expect(service.filterChips()).toEqual([]);
+      expect(service.visibleWaypoints()).toBe(waypoints());
+    });
   });
 });
