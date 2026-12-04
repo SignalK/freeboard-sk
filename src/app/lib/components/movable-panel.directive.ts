@@ -180,15 +180,17 @@ export class MovablePanelDirective implements OnDestroy {
     if (e.pointerType === 'mouse' && e.button !== 0) {
       return;
     }
-    const control = (e.target as Element | null)?.closest(CONTROLS);
-    if (control && this.el.contains(control)) {
+    const target = e.target as Element | null;
+    // A handle may be styled as a button: it moves the panel all the same.
+    const handle = !!target?.closest(MOVE_HANDLE);
+    const control = target?.closest(CONTROLS);
+    if (!handle && control && this.el.contains(control)) {
       return;
     }
     if (this.onScrollbar(e)) {
       return;
     }
     const touch = e.pointerType === 'touch';
-    const handle = !!(e.target as Element | null)?.closest(MOVE_HANDLE);
     this.gesture = {
       state: touch && !handle ? 'pressing' : 'pending',
       pointerId: e.pointerId,
