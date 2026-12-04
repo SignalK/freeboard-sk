@@ -722,7 +722,7 @@ describe('cleanConfig() for sections saved before a setting existed', () => {
     };
     const choices: IAppConfig['selections']['waypointDisplay'][] = [
       { baseline: 'none', rules: [] },
-      { baseline: { ids: ['a1'] }, rules: [marinas] }
+      { baseline: 'all', rules: [marinas] }
     ];
     for (const saved of choices) {
       const cfg = defaultConfig();
