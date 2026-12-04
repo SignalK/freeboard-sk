@@ -14,7 +14,7 @@ export interface DisplaySelection {
 
 /**
  * What the last reset displays: every waypoint, none, or exactly a selection.
- * Before any reset it is `none`.
+ * Before any reset it is `all`.
  */
 export type DisplayBaseline = 'none' | 'all' | DisplaySelection;
 
