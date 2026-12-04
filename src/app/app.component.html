@@ -861,8 +861,13 @@
 
           <!-- *** Nav data panel ***-->
           <!-- Hidden while a widget is moved: it sits above the widget overlay
-               and would cover drop targets. -->
-          @if (!isInteracting() && !plotterExt.movingWidget()) {
+               and would cover drop targets. Hidden by the user, a left toolbar
+               button brings it back. -->
+          @if (
+            !isInteracting() &&
+            !plotterExt.movingWidget() &&
+            navDataMode() !== 'hidden'
+          ) {
             <div
               class="navdataPanel"
               [class.navdataBesideToolbar]="navDataBesideToolbar()"
@@ -882,145 +887,239 @@
               (clearance)="navDataBottom.set($event)"
               (besideLeftToolbar)="navDataBesideToolbar.set($event)"
             >
-              @if (navDataPanel().nextPointCtrl) {
-                <route-nextpoint
-                  [index]="course.courseData().pointIndex"
-                  [total]="course.courseData().pointTotal"
-                  [circular]="app.data.activeRouteCircular"
-                  (selected)="routeNextPoint($event)"
-                >
-                </route-nextpoint>
-              }
-              @if (app.config.ui.showCourseData && navDataPanel().show) {
-                <div style="display: flex; flex-wrap: nowrap">
-                  <div class="mat-app-background" style="display: flex">
-                    <div style="width: 40px">
+              @if (navDataHasContent()) {
+                <div class="mat-app-background navdataSide">
+                  @switch (navDataMode()) {
+                    @case ('full') {
                       <button
                         mat-icon-button
-                        matTooltip="Course Settings"
-                        (click)="openCourseSettings()"
+                        matTooltip="Simple view"
+                        aria-label="Simple view"
+                        (click)="cycleNavDataMode()"
                       >
-                        <mat-icon
-                          class="ob"
-                          svgIcon="navigation-route"
-                        ></mat-icon>
+                        <mat-icon>close_fullscreen</mat-icon>
                       </button>
-                      <br />
+                    }
+                    @case ('simple') {
                       <button
                         mat-icon-button
-                        matTooltip="Autopilot Console"
-                        matTooltipPosition="above"
-                        [disabled]="
-                          !app.featureFlags().autopilotApi ||
-                          !app.data.vessels.self.autopilot.default
-                        "
-                        matTooltip="Engage Autopilot"
-                        (click)="autopilot.engage()"
+                        matTooltip="Hide panel"
+                        aria-label="Hide panel"
+                        (click)="cycleNavDataMode()"
                       >
-                        <mat-icon
-                          class="ob"
-                          svgIcon="command-autopilot"
-                          [color]="navDataPanel().apModeColor"
-                        >
-                        </mat-icon>
+                        <mat-icon>visibility_off</mat-icon>
                       </button>
-                    </div>
-                    <div>
-                      <button
-                        mat-icon-button
-                        matTooltip="Restart XTE"
-                        (click)="course.courseRestart()"
-                      >
-                        <mat-icon>replay</mat-icon>
-                      </button>
-                      <br />
-                      <button
-                        mat-icon-button
-                        matTooltip="Reverse route direction"
-                        matTooltipPosition="above"
-                        [disabled]="!app.data.activeRoute"
-                        (click)="course.courseReverse()"
-                      >
-                        <mat-icon
-                          [color]="
-                            app.data.activeRouteReversed ? 'primary' : 'none'
-                          "
-                        >
-                          multiple_stop
-                        </mat-icon>
-                      </button>
-                    </div>
+                    }
+                  }
+                  <!-- Not a button: a press here moves the panel. -->
+                  <div
+                    class="navdataMoveHandle"
+                    data-fb-move-handle
+                    matTooltip="Drag to move"
+                    matTooltipTouchGestures="off"
+                  >
+                    <mat-icon>open_with</mat-icon>
                   </div>
-                  <!-- Shown at a VMG of 0 too, so the bar keeps its width as
+                  @if (navDataMode() === 'full' && pager.overflows()) {
+                    <button
+                      class="navdataBack"
+                      mat-icon-button
+                      matTooltip="Scroll back"
+                      aria-label="Scroll back"
+                      [disabled]="!pager.canBack()"
+                      (click)="pager.page(-1)"
+                    >
+                      <mat-icon>chevron_left</mat-icon>
+                    </button>
+                  }
+                </div>
+              }
+              <div
+                class="navdataScroll"
+                [class.navdataFixed]="navDataMode() !== 'full'"
+                fbScrollPager
+                #pager="fbScrollPager"
+              >
+                @if (
+                  navDataPanel().nextPointCtrl && navDataMode() !== 'hidden'
+                ) {
+                  <route-nextpoint
+                    [index]="course.courseData().pointIndex"
+                    [total]="course.courseData().pointTotal"
+                    [circular]="app.data.activeRouteCircular"
+                    (selected)="routeNextPoint($event)"
+                  >
+                  </route-nextpoint>
+                }
+                @if (
+                  app.config.ui.showCourseData &&
+                  navDataPanel().show &&
+                  navDataMode() !== 'hidden'
+                ) {
+                  <div style="display: flex; flex-wrap: nowrap">
+                    <div class="mat-app-background" style="display: flex">
+                      <div style="width: 40px">
+                        <button
+                          mat-icon-button
+                          matTooltip="Course Settings"
+                          (click)="openCourseSettings()"
+                        >
+                          <mat-icon
+                            class="ob"
+                            svgIcon="navigation-route"
+                          ></mat-icon>
+                        </button>
+                        <br />
+                        <button
+                          mat-icon-button
+                          matTooltip="Autopilot Console"
+                          matTooltipPosition="above"
+                          [disabled]="
+                            !app.featureFlags().autopilotApi ||
+                            !app.data.vessels.self.autopilot.default
+                          "
+                          matTooltip="Engage Autopilot"
+                          (click)="autopilot.engage()"
+                        >
+                          <mat-icon
+                            class="ob"
+                            svgIcon="command-autopilot"
+                            [color]="navDataPanel().apModeColor"
+                          >
+                          </mat-icon>
+                        </button>
+                      </div>
+                      @if (navDataMode() === 'full') {
+                        <div>
+                          <button
+                            mat-icon-button
+                            matTooltip="Restart XTE"
+                            (click)="course.courseRestart()"
+                          >
+                            <mat-icon>replay</mat-icon>
+                          </button>
+                          <br />
+                          <button
+                            mat-icon-button
+                            matTooltip="Reverse route direction"
+                            matTooltipPosition="above"
+                            [disabled]="!app.data.activeRoute"
+                            (click)="course.courseReverse()"
+                          >
+                            <mat-icon
+                              [color]="
+                                app.data.activeRouteReversed
+                                  ? 'primary'
+                                  : 'none'
+                              "
+                            >
+                              multiple_stop
+                            </mat-icon>
+                          </button>
+                        </div>
+                      }
+                    </div>
+                    <!-- Shown at a VMG of 0 too, so the bar keeps its width as
                        VMG crosses zero. -->
-                  @if (course.courseData().vmg !== null) {
-                    <ap-dial-text
-                      [title]="'VMG'"
-                      [value]="app.formatSpeed(course.courseData().vmg, true)"
-                      [units]="app.formattedSpeedUnits"
-                    >
-                    </ap-dial-text>
-                  }
-                  @if (course.courseData().bearing.value; as brg) {
-                    <ap-dial-text
-                      [title]="'BRG'"
-                      [value]="brg.toFixed(1)"
-                      [units]="
-                        course.courseData().bearing.type === 'M'
-                          ? 'deg (M)'
-                          : 'deg (T)'
-                      "
-                    >
-                    </ap-dial-text>
-                  }
-                  @if (course.courseData().xte; as xte) {
-                    <ap-dial-text
-                      [title]="'XTE'"
-                      [value]="xte > 10 ? xte.toFixed(1) : xte.toFixed(3)"
-                      [units]="convert.getSymbol(app.config.units.distance)"
-                    >
-                    </ap-dial-text>
-                  }
-                  @if (app.data.activeRoute) {
-                    @if (course.courseData().route.dtg; as dtg) {
+                    @if (
+                      navDataMode() === 'full' &&
+                      course.courseData().vmg !== null
+                    ) {
+                      <ap-dial-text
+                        [title]="'VMG'"
+                        [value]="app.formatSpeed(course.courseData().vmg, true)"
+                        [units]="app.formattedSpeedUnits"
+                      >
+                      </ap-dial-text>
+                    }
+                    @if (
+                      navDataMode() === 'full' &&
+                        course.courseData().bearing.value;
+                      as brg
+                    ) {
+                      <ap-dial-text
+                        [title]="'BRG'"
+                        [value]="brg.toFixed(1)"
+                        [units]="
+                          course.courseData().bearing.type === 'M'
+                            ? 'deg (M)'
+                            : 'deg (T)'
+                        "
+                      >
+                      </ap-dial-text>
+                    }
+                    @if (
+                      navDataMode() === 'full' && course.courseData().xte;
+                      as xte
+                    ) {
+                      <ap-dial-text
+                        [title]="'XTE'"
+                        [value]="xte > 10 ? xte.toFixed(1) : xte.toFixed(3)"
+                        [units]="convert.getSymbol(app.config.units.distance)"
+                      >
+                      </ap-dial-text>
+                    }
+                    @if (navDataMode() === 'full' && app.data.activeRoute) {
+                      @if (course.courseData().route.dtg; as dtg) {
+                        <ap-dial-text
+                          [title]="'DTG'"
+                          subTitle="RT"
+                          [value]="dtg.toFixed(1)"
+                          [units]="convert.getSymbol(app.config.units.distance)"
+                        >
+                        </ap-dial-text>
+                      }
+                      <!-- TTG and ETA stay in place, showing '--' while VMG <= 0,
+                         so the bar's width, and its height above the widgets
+                         under it, holds steady. -->
+                      <ap-dial-ttg
+                        subTitle="RT"
+                        [value]="course.courseData().route.ttg"
+                      >
+                      </ap-dial-ttg>
+                      <ap-dial-eta
+                        [title]="'ETA'"
+                        subTitle="RT"
+                        [value]="course.courseData().route.eta"
+                      >
+                      </ap-dial-eta>
+                    }
+                    @if (
+                      navDataMode() === 'full' && course.courseData().dtg;
+                      as dtg
+                    ) {
                       <ap-dial-text
                         [title]="'DTG'"
-                        subTitle="RT"
                         [value]="dtg.toFixed(1)"
                         [units]="convert.getSymbol(app.config.units.distance)"
                       >
                       </ap-dial-text>
                     }
-                    <!-- TTG and ETA stay in place, showing '--' while VMG <= 0,
-                         so the bar's width, and its height above the widgets
-                         under it, holds steady. -->
-                    <ap-dial-ttg
-                      subTitle="RT"
-                      [value]="course.courseData().route.ttg"
-                    >
-                    </ap-dial-ttg>
-                    <ap-dial-eta
-                      [title]="'ETA'"
-                      subTitle="RT"
-                      [value]="course.courseData().route.eta"
-                    >
-                    </ap-dial-eta>
-                  }
-                  @if (course.courseData().dtg; as dtg) {
-                    <ap-dial-text
-                      [title]="'DTG'"
-                      [value]="dtg.toFixed(1)"
-                      [units]="convert.getSymbol(app.config.units.distance)"
-                    >
-                    </ap-dial-text>
-                  }
-                  <ap-dial-ttg [value]="course.courseData().ttg"> </ap-dial-ttg>
-                  <ap-dial-eta
-                    [title]="'ETA'"
-                    [value]="course.courseData().eta"
-                  >
-                  </ap-dial-eta>
-                </div>
+                    @if (navDataMode() === 'full') {
+                      <ap-dial-ttg [value]="course.courseData().ttg">
+                      </ap-dial-ttg>
+                      <ap-dial-eta
+                        [title]="'ETA'"
+                        [value]="course.courseData().eta"
+                      >
+                      </ap-dial-eta>
+                    }
+                  </div>
+                }
+              </div>
+              <!-- Floats over the values' bottom right corner, so the values
+                   still reach the panel's right edge above it. -->
+              @if (navDataMode() === 'full' && pager.overflows()) {
+                <button
+                  class="navdataForward mat-app-background"
+                  mat-icon-button
+                  matTooltip="Scroll forward"
+                  aria-label="Scroll forward"
+                  [disabled]="!pager.canForward()"
+                  (click)="pager.page(1)"
+                >
+                  <mat-icon>chevron_right</mat-icon>
+                </button>
               }
             </div>
           }
