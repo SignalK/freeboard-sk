@@ -111,7 +111,9 @@ describe('SKResourceService waypoint display choices', () => {
 
     s.setWaypointsShown(['a1'], false);
     expect(shown()).toEqual(['a2', 'm1', 'm2']);
-    // Nothing saved: the next load shows it again.
+    await s.refreshWaypoints();
+    expect(shown()).toEqual(['a2', 'm1', 'm2']);
+    // Nothing saved: an app reload shows it again.
     expect(config.selections.waypointDisplay).toEqual({
       baseline: 'all',
       rules: []

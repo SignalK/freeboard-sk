@@ -548,7 +548,9 @@ property.
 - **Show rules and baseline.** `selections.waypointDisplay` holds the show rules
   made by `resources.show({ match })` (each a `{ ids?, match }` selection,
   deduplicated) and the baseline set by the last reset: `'all'`, `'none'`, or the
-  selection of an `exclusive` show. Before any reset the baseline is `'none'`.
+  selection of an `exclusive` show. Before any reset the baseline is `'all'`, so
+  every loaded waypoint is shown; a config saved without `waypointDisplay` gets
+  that default too.
 - **The cache and its flag.** The waypoint cache holds every loaded waypoint,
   shown or not, and `[2]` is whether it is shown. It is decided once, when the
   waypoint first enters the cache (`mergeWaypoints`, the one way in): shown if
@@ -583,7 +585,8 @@ property.
 
 **Known deviation: an untick under a rule does not survive a reload.** Because
 hides are never saved, a waypoint the user unticks is shown again after a
-reload if a show rule or the baseline selects it. The spec's *Persistence* rule
+reload if a show rule or the baseline selects it, which under the default
+baseline of `'all'` is every waypoint. The spec's *Persistence* rule
 (a call lasts as long as the same change made by the user would) still holds:
 an untick only removes from the explicit shows, and that is what is saved.
 
