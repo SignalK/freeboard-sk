@@ -12,7 +12,8 @@ import {
   parseTemplateListing
 } from './resource-templates';
 import { FALLBACK_BASE_UNITS } from './template-units';
-import { formatTemplateNumber } from './template-display';
+import { Formatters } from 'signalk-template-views';
+import { formatTemplateNumber, viewFormatters } from './template-display';
 
 const isNotFound = (err: unknown) =>
   (err as { status?: number })?.status === 404;
@@ -51,6 +52,14 @@ export class ResourceTemplatesService {
     formatTemplateNumber(value, field, this.baseUnits(), (v, unit, options) =>
       this.app.formatValueForDisplay(v, unit, options)
     );
+
+  /** Number, date-time and position formatting for template views. */
+  readonly viewFormatters: Formatters = viewFormatters({
+    baseUnits: () => this.baseUnits(),
+    funnel: (v, unit, options) =>
+      this.app.formatValueForDisplay(v, unit, options),
+    positionFormat: () => this.app.config.units.positionFormat
+  });
 
   /**
    * Fetch the templates and unit categories again. Cheap enough to run each

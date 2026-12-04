@@ -93,49 +93,63 @@
     </div>
 
     <mat-divider></mat-divider>
-
-    <div
-      style="
-        display: flex;
-        flex-direction: column;
-        padding-left: 5px;
-        padding-top: 15px;
-      "
-    >
-      <div style="font-weight: bold; font-size: larger; padding-bottom: 5px">
-        {{_waypoint().name}}
-      </div>
-      @if(template()) {
-      <div class="wpt-template-fields">
-        @for(f of fields(); track f.key) {
-        <div class="wpt-field-title">{{f.title}}</div>
-        <div class="wpt-field-value">{{f.value}}</div>
-        } @if(_waypoint().$source) {
-        <div class="wpt-field-title">Source</div>
-        <div class="wpt-field-value wpt-source">{{_waypoint().$source}}</div>
-        }
-      </div>
-      }
-    </div>
   </div>
 
-  <remark
-    [processor]="mdProcessor"
-    [markdown]="_waypoint().description"
-    style="flex: 2 1 auto; overflow-y: auto; padding-left: 5px"
-  >
-    <ng-template remarkTemplate="heading" let-node>
-      @if(node.depth === 1) {
-      <h1 [remarkNode]="node" style="font-size: 14pt"></h1>
-      } @if(node.depth === 2) {
-      <h2 [remarkNode]="node" style="font-size: 12pt"></h2>
-      } @if(node.depth === 3) {
-      <h3 [remarkNode]="node" style="font-size: 10pt"></h3>
-      } @if(node.depth === 4) {
-      <h4 [remarkNode]="node" style="font-size: 8pt"></h4>
+  <div class="wpt-details">
+    <div
+      style="
+        font-weight: bold;
+        font-size: larger;
+        padding-top: 15px;
+        padding-bottom: 5px;
+      "
+    >
+      {{_waypoint().name}}
+    </div>
+    @let view = detail(); @let desc = description(view); @if(desc) {
+    <remark class="wpt-description" [processor]="mdProcessor" [markdown]="desc">
+      <ng-template remarkTemplate="heading" let-node>
+        @if(node.depth === 1) {
+        <h1 [remarkNode]="node" style="font-size: 14pt"></h1>
+        } @if(node.depth === 2) {
+        <h2 [remarkNode]="node" style="font-size: 12pt"></h2>
+        } @if(node.depth === 3) {
+        <h3 [remarkNode]="node" style="font-size: 10pt"></h3>
+        } @if(node.depth === 4) {
+        <h4 [remarkNode]="node" style="font-size: 8pt"></h4>
+        }
+      </ng-template>
+    </remark>
+    } @if(template()) { @if(view) {
+    <remark
+      class="wpt-view"
+      [processor]="mdProcessor"
+      [markdown]="view.markdown"
+    >
+      <ng-template remarkTemplate="heading" let-node>
+        @if(node.depth === 1) {
+        <h1 [remarkNode]="node" style="font-size: 14pt"></h1>
+        } @if(node.depth === 2) {
+        <h2 [remarkNode]="node" style="font-size: 12pt"></h2>
+        } @if(node.depth === 3) {
+        <h3 [remarkNode]="node" style="font-size: 10pt"></h3>
+        } @if(node.depth === 4) {
+        <h4 [remarkNode]="node" style="font-size: 8pt"></h4>
+        }
+      </ng-template>
+    </remark>
+    } @if(!view || _waypoint().$source) {
+    <div class="wpt-template-fields">
+      @if(!view) { @for(f of fields(); track f.key) {
+      <div class="wpt-field-title">{{f.title}}</div>
+      <div class="wpt-field-value">{{f.value}}</div>
+      } } @if(_waypoint().$source) {
+      <div class="wpt-field-title">Source</div>
+      <div class="wpt-field-value wpt-source">{{_waypoint().$source}}</div>
       }
-    </ng-template>
-  </remark>
+    </div>
+    } }
+  </div>
 
   <mat-divider></mat-divider>
   <mat-accordion>

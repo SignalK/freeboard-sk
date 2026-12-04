@@ -1614,12 +1614,25 @@ export class AppFacade extends InfoService {
       category?: string;
       noSymbol?: boolean;
       precision?: number;
+      /** Show in this unit instead of the user's preference, as a template
+       * view's `{{depth|foot}}` asks. Callers pass only a unit
+       * `Convert.targetUnits(sourceUnit)` lists, or the source unit. */
+      unit?: SI_BASE_UNIT | TARGET_UNIT;
     }
   ): string {
     if (typeof value === 'number') {
       const precision = options?.precision ?? 1;
       let symbol = '';
       let nv: string;
+
+      if (options?.unit) {
+        nv = this.formatNumericDisplay(
+          Convert.transform(value, sourceUnit, options.unit as TARGET_UNIT),
+          precision
+        );
+        symbol = Convert.getSymbol(options.unit);
+        return `${nv}${options.noSymbol ? '' : symbol}`;
+      }
 
       const displayUnits = options?.path
         ? this.getPathDisplayUnits(options.path)

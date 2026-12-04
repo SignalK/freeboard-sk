@@ -3,7 +3,20 @@
  * waypoint list's summary line and the waypoint panel (#3077 §2.1 step 5).
  */
 
-import { SI_BASE_UNIT } from 'src/app/lib/convert';
+import {
+  Formatters,
+  NumberFormatRequest,
+  Position,
+  Resource,
+  ResourceTemplate as ViewTemplate,
+  getView,
+  renderSummary,
+  renderView,
+  usesDescription
+} from 'signalk-template-views';
+import { Convert, SI_BASE_UNIT, TARGET_UNIT } from 'src/app/lib/convert';
+import { CoordsPipe } from 'src/app/lib/pipes';
+import { markdownProcessor } from 'src/app/lib/markdown';
 import {
   ResourceTemplate,
   TemplateField,
@@ -16,7 +29,11 @@ import { formatDateTime } from './template-datetime';
 export type DisplayFunnel = (
   value: number,
   sourceUnit: SI_BASE_UNIT,
-  options?: { category?: string }
+  options?: {
+    category?: string;
+    noSymbol?: boolean;
+    unit?: SI_BASE_UNIT | TARGET_UNIT;
+  }
 ) => string;
 
 /**
@@ -50,23 +67,24 @@ export const formatTemplateNumber = (
   value: number,
   field: Pick<TemplateField, 'kind' | 'category'>,
   baseUnits: Readonly<Record<string, string>>,
-  funnel: DisplayFunnel
+  funnel: DisplayFunnel,
+  symbol = true
 ): string => {
   const category = field.category;
-  // Own properties only: a category named `constructor` must not reach
-  // Object.prototype.
-  const funnelled =
-    category && Object.hasOwn(FUNNELLED, category)
-      ? FUNNELLED[category]
-      : undefined;
+  const funnelled = funnelledAs(category);
   if (funnelled) {
+    const options = {
+      ...(funnelled.category ? { category: funnelled.category } : {}),
+      ...(symbol ? {} : { noSymbol: true })
+    };
     return funnel(
       value,
       funnelled.unit,
-      funnelled.category ? { category: funnelled.category } : undefined
+      Object.keys(options).length ? options : undefined
     );
   }
   const unit =
+    symbol &&
     category &&
     !NON_QUANTITY_CATEGORIES.has(category) &&
     Object.hasOwn(baseUnits, category)
@@ -74,6 +92,120 @@ export const formatTemplateNumber = (
       : '';
   return `${entryText(value)}${unit}`;
 };
+
+// Own properties only: a category named `constructor` must not reach
+// Object.prototype.
+const funnelledAs = (category: string | undefined) =>
+  category && Object.hasOwn(FUNNELLED, category)
+    ? FUNNELLED[category]
+    : undefined;
+
+/**
+ * Common abbreviations a view may use for a unit. Checked after the unit
+ * names and the symbols Freeboard shows, because the server's Unit
+ * Preferences can replace those symbols (`foot` for `ft`).
+ */
+const UNIT_ABBREVIATIONS: Readonly<Record<string, TARGET_UNIT>> = {
+  ft: 'foot',
+  fm: 'fathom',
+  yd: 'yard',
+  mi: 'mile',
+  km: 'kilometer',
+  nmi: 'naut-mile',
+  NM: 'naut-mile',
+  kt: 'kn',
+  kts: 'kn',
+  kph: 'km/h',
+  '°C': 'C',
+  '°F': 'F',
+  '°': 'degree',
+  deg: 'degree',
+  '%': 'percent'
+};
+
+/**
+ * The unit a view's `{{depth|<unit>}}` names, if Freeboard can show the
+ * base unit in it: a Unit Preferences unit name (`foot`, `kn`,
+ * `naut-mile`), the symbol Freeboard shows, or a common abbreviation
+ * (`ft`, `nmi`).
+ */
+export const viewUnit = (
+  baseUnit: SI_BASE_UNIT,
+  unit: string
+): SI_BASE_UNIT | TARGET_UNIT | undefined => {
+  if (unit === baseUnit || (baseUnit === 'm' && unit === 'meter')) {
+    return baseUnit;
+  }
+  const targets = Convert.targetUnits(baseUnit);
+  const abbreviated = Object.hasOwn(UNIT_ABBREVIATIONS, unit)
+    ? UNIT_ABBREVIATIONS[unit]
+    : undefined;
+  return (
+    targets.find((u) => u === unit) ??
+    targets.find((u) => Convert.getSymbol(u) === unit) ??
+    targets.find((u) => u === abbreviated)
+  );
+};
+
+/**
+ * The views' number formatter (signalk-template-views): the funnel, so a
+ * view follows the same unit settings as the rest of Freeboard. Null for a
+ * unit Freeboard can't convert to: the view then shows the usual value.
+ */
+export const formatViewNumber = (
+  value: number,
+  request: NumberFormatRequest,
+  baseUnits: Readonly<Record<string, string>>,
+  funnel: DisplayFunnel
+): string | null => {
+  if (request.unit === undefined) {
+    return formatTemplateNumber(
+      value,
+      { kind: 'number', category: request.category },
+      baseUnits,
+      funnel,
+      request.symbol
+    );
+  }
+  const funnelled = funnelledAs(request.category);
+  const unit = funnelled && viewUnit(funnelled.unit, request.unit);
+  if (!funnelled || !unit) {
+    return null;
+  }
+  return funnel(value, funnelled.unit, {
+    unit,
+    ...(request.symbol ? {} : { noSymbol: true })
+  });
+};
+
+/** A view's `@position`, `@latitude` or `@longitude`, in the user's format. */
+export const formatViewPosition = (
+  position: Position,
+  part: 'position' | 'latitude' | 'longitude',
+  positionFormat: string
+): string => {
+  const coords = new CoordsPipe();
+  const lat = coords.transform(position.latitude, positionFormat, true);
+  const lon = coords.transform(position.longitude, positionFormat, false);
+  return part === 'latitude'
+    ? lat
+    : part === 'longitude'
+      ? lon
+      : `${lat}, ${lon}`;
+};
+
+/** The view formatters Freeboard supplies, from the user's settings. */
+export const viewFormatters = (settings: {
+  baseUnits: () => Readonly<Record<string, string>>;
+  funnel: DisplayFunnel;
+  positionFormat: () => string;
+}): Formatters => ({
+  number: (value, request) =>
+    formatViewNumber(value, request, settings.baseUnits(), settings.funnel),
+  dateTime: (value) => formatDateTime(value),
+  position: (position, part) =>
+    formatViewPosition(position, part, settings.positionFormat())
+});
 
 export type NumberFormatter = (value: number, field: TemplateField) => string;
 
@@ -114,30 +246,112 @@ export const displayFields = (
     return value === null ? [] : [{ key: f.key, title: f.title, value }];
   });
 
+/** A templated resource's `detail` view, rendered as Markdown. */
+export interface DetailView {
+  markdown: string;
+  /** The view prints the description, so the panel doesn't show it again. */
+  placesDescription: boolean;
+}
+
 /**
- * The template's `summary` fields as one compact line, e.g.
- * `Diesel · 2.1m`. A yes/no field shows its title when it is yes and is left
- * out when it is no: a bare "Yes" in a list row would not say what it means.
+ * The template's `detail` view for a resource, or null when the panel
+ * shows its own field display instead: no view, a format other than
+ * Markdown, or text that doesn't render (#3407 §1.7).
  */
-export const summaryLine = (
+export const detailView = (
   template: ResourceTemplate | undefined,
-  bag: Readonly<Record<string, unknown>> | undefined,
-  formatNumber: NumberFormatter
-): string => {
-  const summary = Array.isArray(template?.summary) ? template.summary : [];
-  const fields = new Map(templateFields(template).map((f) => [f.key, f]));
-  return summary
-    .flatMap((key) => {
-      const f = fields.get(key);
-      const value = bag?.[key];
-      if (!f) {
-        return [];
+  resource: object,
+  formatters: Formatters
+): DetailView | null => {
+  const viewTemplate = template as ViewTemplate | undefined;
+  const result = renderView(viewTemplate, resource as Resource, 'detail', {
+    formatters
+  });
+  return result.ok
+    ? {
+        markdown: result.markdown,
+        placesDescription: usesDescription(getView(viewTemplate, 'detail'))
       }
-      if (f.kind === 'boolean') {
-        return value === true ? [f.title] : [];
-      }
-      const text = valueText(f, value, formatNumber);
-      return text === null ? [] : [text];
-    })
-    .join(' · ');
+    : null;
 };
+
+/** Longest summary a list row keeps; the row itself shows far less. */
+const SUMMARY_MAX = 200;
+
+const plainCache = new Map<string, string>();
+
+interface MdNode {
+  type: string;
+  value?: string;
+  alt?: string;
+  children?: MdNode[];
+}
+
+/** Nodes whose children run on in one line of text. */
+const PHRASING = new Set([
+  'paragraph',
+  'heading',
+  'emphasis',
+  'strong',
+  'delete',
+  'link',
+  'linkReference',
+  'tableCell'
+]);
+
+const nodeText = (node: MdNode): string => {
+  switch (node.type) {
+    case 'text':
+    case 'inlineCode':
+      return node.value ?? '';
+    case 'image':
+      return node.alt ?? '';
+    case 'html':
+      // Raw HTML is markup, not words.
+      return '';
+    case 'break':
+      return ' ';
+    default:
+      return (node.children ?? [])
+        .map(nodeText)
+        .join(PHRASING.has(node.type) ? '' : ' ');
+  }
+};
+
+/**
+ * Markdown as one line of plain text, cut off with "…" past SUMMARY_MAX.
+ * Rows redraw often and their summaries rarely change, so answers are
+ * cached.
+ */
+export const markdownLine = (markdown: string): string => {
+  const cached = plainCache.get(markdown);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const tree = markdownProcessor.parse(markdown) as unknown as MdNode;
+  let text = nodeText(tree).replace(/\s+/g, ' ').trim();
+  if (text.length > SUMMARY_MAX) {
+    text = `${text.slice(0, SUMMARY_MAX - 1).trimEnd()}…`;
+  }
+  if (plainCache.size >= 1000) {
+    plainCache.clear();
+  }
+  plainCache.set(markdown, text);
+  return text;
+};
+
+/**
+ * A templated resource's one-line summary for a list row, as plain text:
+ * the template's `summary` view, or else its `summary` field list, e.g.
+ * `Diesel · 2.1m` (#3407 §1.7).
+ */
+export const summaryText = (
+  template: ResourceTemplate | undefined,
+  resource: object,
+  formatters: Formatters
+): string =>
+  markdownLine(
+    renderSummary(template as ViewTemplate | undefined, resource as Resource, {
+      formatters
+    }).markdown
+  );

@@ -52,6 +52,17 @@ describe('AppFacade.formatValueForDisplay', () => {
     }
   });
 
+  it('shows a value in an explicitly requested unit', () => {
+    expect(app.formatValueForDisplay(2, 'm', { unit: 'foot' })).toBe('6.6ft');
+    expect(
+      app.formatValueForDisplay(2, 'm', { unit: 'foot', noSymbol: true })
+    ).toBe('6.6');
+    expect(app.formatValueForDisplay(2.25, 'm', { unit: 'm' })).toBe('2.3m');
+    expect(
+      app.formatValueForDisplay(1, 'm/s', { unit: 'kn', precision: 2 })
+    ).toBe('1.94kn');
+  });
+
   it('uses the category preset when no path is supplied (speed → kn)', () => {
     expect(app.formatValueForDisplay(1, 'm/s', { precision: 2 })).toBe(
       '1.94kn'
