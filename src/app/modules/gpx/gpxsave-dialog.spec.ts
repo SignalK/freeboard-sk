@@ -179,7 +179,10 @@ function setup(opts: {
 }
 
 describe('GPXExportDialog track export', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
 
   it('saves the displayed track without asking the server', async () => {
     const { dialog, get, savedTracks } = setup({});

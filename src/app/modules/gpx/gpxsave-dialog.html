@@ -77,7 +77,14 @@
               </button>
             </mat-chip>
             } @if (wptCanAdd()) {
-            <mat-chip class="wpt-filter-add" (click)="addWptFilter()">
+            <mat-chip
+              class="wpt-filter-add"
+              role="button"
+              tabindex="0"
+              (click)="addWptFilter()"
+              (keydown.enter)="addWptFilter()"
+              (keydown.space)="$event.preventDefault(); addWptFilter()"
+            >
               <mat-icon matChipAvatar>add</mat-icon>Add filter
             </mat-chip>
             }
@@ -102,7 +109,7 @@
           } @empty {
           <div class="wpt-filter-hint">
             {{ wptChips().length === 0 ? 'Add a filter to list waypoints.' : 'No
-            waypoints of these templates.' }}
+            waypoints of these types.' }}
           </div>
           }
         </div>
