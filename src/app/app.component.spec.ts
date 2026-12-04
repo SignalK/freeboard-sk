@@ -22,6 +22,7 @@ import { CourseService } from './modules/course/course.service';
 import { SKVessel } from './modules/skresources';
 import { AutopilotService } from './modules/autopilot';
 import { MatTooltip } from '@angular/material/tooltip';
+import { NAVDATA_MODE_KEY } from './lib/navdata-panel-mode';
 
 /** The type of the item the info panel shows. */
 function shownType(infoPanel: InfoPanelFacade) {
@@ -803,6 +804,150 @@ describe('AppComponent', () => {
         stack.remove();
         globalThis.ResizeObserver = Original;
       }
+    });
+  });
+
+  // Full, simple or hidden: the screen width picks until the user does, on
+  // this device.
+  describe('the route bar modes', () => {
+    afterEach(() => {
+      localStorage.removeItem(NAVDATA_MODE_KEY);
+      vi.unstubAllGlobals();
+    });
+    const setup = () => {
+      const fixture = TestBed.createComponent(AppComponent);
+      const app = TestBed.inject(AppFacade);
+      app.data.activeRoute = 'route-1';
+      (
+        fixture.componentInstance as unknown as {
+          navDataPanel: WritableSignal<{
+            show: boolean;
+            nextPointCtrl: boolean;
+            apModeColor: string;
+            apModeText: string;
+          }>;
+        }
+      ).navDataPanel.set({
+        show: true,
+        nextPointCtrl: true,
+        apModeColor: '',
+        apModeText: ''
+      });
+      TestBed.inject(CourseService).parseSelf({
+        courseCalcs: {
+          crossTrackError: 25,
+          bearingTrue: 1,
+          velocityMadeGood: 2.5,
+          distance: 5000,
+          'route.distance': 12000,
+          timeToGo: 3600,
+          estimatedTimeOfArrival: '2026-11-22T18:16:00Z',
+          'route.timeToGo': 9000,
+          'route.estimatedTimeOfArrival': '2026-11-22T19:46:00Z'
+        }
+      } as SKVessel);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const el = (fixture: ComponentFixture<AppComponent>) =>
+      fixture.nativeElement as HTMLElement;
+    const titles = (fixture: ComponentFixture<AppComponent>) =>
+      Array.from(
+        el(fixture).querySelectorAll('.navdataPanel .dial-text-title'),
+        (t) => t.textContent!.replace(/\s+/g, ' ').trim()
+      );
+    const modeButton = (fixture: ComponentFixture<AppComponent>) =>
+      el(fixture).querySelector(
+        '.navdataPanel .navdataSide button'
+      ) as HTMLButtonElement;
+    const has = (fixture: ComponentFixture<AppComponent>, sel: string) =>
+      el(fixture).querySelector(`.navdataPanel ${sel}`) !== null;
+    const press = (fixture: ComponentFixture<AppComponent>) => {
+      modeButton(fixture).click();
+      fixture.detectChanges();
+    };
+    const narrowScreen = (matches: boolean) =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches,
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined
+      }));
+
+    it('shows everything on a wide screen', () => {
+      narrowScreen(false);
+      const fixture = setup();
+      expect(titles(fixture)).toContain('VMG');
+      expect(titles(fixture)).toContain('XTE');
+      expect(titles(fixture)).toContain('ETA (RT)');
+      expect(has(fixture, 'route-nextpoint')).toBe(true);
+      expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(true);
+    });
+
+    it('opens simple on a narrow screen: just the point, course and autopilot controls', () => {
+      narrowScreen(true);
+      const fixture = setup();
+      expect(titles(fixture)).toEqual([]);
+      expect(has(fixture, '[svgicon="command-autopilot"]')).toBe(true);
+      expect(has(fixture, 'route-nextpoint')).toBe(true);
+      expect(has(fixture, '[mattooltip="Course Settings"]')).toBe(true);
+      expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(false);
+    });
+
+    it('steps full, simple, hidden and back with its button', () => {
+      narrowScreen(false);
+      const fixture = setup();
+      const full = titles(fixture);
+
+      press(fixture);
+      expect(titles(fixture)).toEqual([]);
+      expect(has(fixture, 'route-nextpoint')).toBe(true);
+
+      press(fixture);
+      expect(el(fixture).querySelector('.navdataPanel')).toBeNull();
+      const showButton = () =>
+        el(fixture).querySelector(
+          'fb-map-toolbar [data-toolbar-item="routePanel"]'
+        ) as HTMLButtonElement | null;
+      expect(showButton()).not.toBeNull();
+
+      showButton()!.click();
+      fixture.detectChanges();
+      expect(titles(fixture)).toEqual(full);
+      expect(showButton()).toBeNull();
+    });
+
+    it('puts the way back to a hidden panel under Person Overboard', () => {
+      narrowScreen(false);
+      const fixture = setup();
+      press(fixture);
+      press(fixture);
+      const ids = Array.from(
+        el(fixture).querySelectorAll(
+          'fb-map-toolbar[side="left"] [data-toolbar-item]'
+        ),
+        (b) => b.getAttribute('data-toolbar-item')
+      );
+      expect(ids.slice(-2)).toEqual(['mob', 'routePanel']);
+    });
+
+    it('has a move handle under the mode button', () => {
+      narrowScreen(true);
+      const fixture = setup();
+      const side = el(fixture).querySelector('.navdataPanel .navdataSide')!;
+      expect(side.children[0].tagName).toBe('BUTTON');
+      expect(side.children[1].hasAttribute('data-fb-move-handle')).toBe(true);
+    });
+
+    it('opens next time in the mode picked on this device, whatever the width', () => {
+      narrowScreen(false);
+      press(setup());
+      expect(localStorage.getItem(NAVDATA_MODE_KEY)).toBe('simple');
+
+      narrowScreen(false);
+      const reopened = setup();
+      expect(titles(reopened)).toEqual([]);
+      expect(has(reopened, 'route-nextpoint')).toBe(true);
     });
   });
 
