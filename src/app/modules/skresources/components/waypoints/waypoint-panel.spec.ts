@@ -42,13 +42,21 @@ const marina: ResourceTemplate = {
   }
 };
 
+/** The panel the last render() made, for its outputs. */
+let lastPanel: WaypointPanel;
+
 function render(
   type: string,
   properties: Record<string, unknown>,
-  $source?: string
+  $source?: string,
+  extra: {
+    description?: string;
+    template?: ResourceTemplate;
+    canMove?: boolean;
+  } = {}
 ) {
   const waypoints = signal(
-    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina])
+    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [extra.template ?? marina])
   );
   TestBed.configureTestingModule({
     imports: [WaypointPanel],
@@ -67,12 +75,16 @@ function render(
         useValue: {
           waypointTemplate: (t?: string) => findTemplate(waypoints(), t),
           // The funnel's job; a stand-in that marks what went through it.
-          formatNumber: (v: number) => `${v}<u>`
+          formatNumber: (v: number) => `${v}<u>`,
+          viewFormatters: { number: (v: number) => `${v}<u>` }
         }
       },
       {
         provide: SKResourceService,
-        useValue: { getRelatedNotes: vi.fn(async () => []) }
+        useValue: {
+          getRelatedNotes: vi.fn(async () => []),
+          canMoveWaypoint: () => extra.canMove ?? false
+        }
       },
       {
         provide: SKResourceGroupService,
@@ -83,9 +95,13 @@ function render(
     ]
   });
   const fixture = TestBed.createComponent(WaypointPanel);
+  lastPanel = fixture.componentInstance;
   const w = new SKWaypoint({
     name: 'Boot Key',
     type,
+    ...(extra.description !== undefined
+      ? { description: extra.description }
+      : {}),
     feature: {
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [-81.09, 24.7] },
@@ -139,5 +155,156 @@ describe('waypoint panel templates', () => {
     const el = render('pseudoaton', {}, 'resources-provider');
     expect(el.textContent).toContain('pseudoaton');
     expect(el.querySelector('.wpt-template-fields')).toBeNull();
+  });
+});
+
+describe('waypoint panel views and description', () => {
+  const withViews = (detail?: string, format?: string): ResourceTemplate => ({
+    ...marina,
+    ...(detail !== undefined
+      ? { views: { detail: { text: detail, ...(format ? { format } : {}) } } }
+      : {})
+  });
+  const table =
+    '| | |\n|---|---|\n{{#minDepth}}| Depth | {{minDepth}} |\n{{/minDepth}}| Fuel | {{fuel}} |';
+  const bag = { fuel: 'diesel', minDepth: 2.1 };
+  const cells = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('.wpt-view td')).map((d) =>
+      d.textContent?.trim()
+    );
+  /** The panel's details, in display order: description, view, fields. */
+  const order = (el: HTMLElement) =>
+    Array.from(
+      el.querySelectorAll('.wpt-description, .wpt-view, .wpt-template-fields')
+    ).map((e) => e.className.split(' ')[0]);
+
+  it('shows the detail view in place of the fields, and keeps the source', () => {
+    const el = render('custom:marina', bag, 'ac', {
+      template: withViews(table)
+    });
+    expect(cells(el)).toEqual(['Depth', '2.1<u>', 'Fuel', 'diesel']);
+    expect(fieldRows(el)).toEqual(['Source', 'ac']);
+    expect(el.textContent).toContain('Boot Key');
+  });
+
+  it('shows the description before the view', () => {
+    const el = render('custom:marina', bag, 'ac', {
+      template: withViews(table),
+      description: 'Call ahead on *16*'
+    });
+    expect(order(el)).toEqual([
+      'wpt-description',
+      'wpt-view',
+      'wpt-template-fields'
+    ]);
+    expect(el.querySelector('.wpt-description em')?.textContent).toBe('16');
+  });
+
+  it('shows the description before the fields when there is no view', () => {
+    const el = render('custom:marina', bag, undefined, {
+      description: 'Call ahead'
+    });
+    expect(order(el)).toEqual(['wpt-description', 'wpt-template-fields']);
+  });
+
+  it('leaves the description to a view that prints it', () => {
+    const el = render('custom:marina', bag, undefined, {
+      template: withViews('Fuel: {{fuel}}\n\n{{{@description}}}'),
+      description: 'Call *ahead*'
+    });
+    expect(el.querySelector('.wpt-description')).toBeNull();
+    expect(el.querySelector('.wpt-view em')?.textContent).toBe('ahead');
+  });
+
+  it('shows nothing for a blank description', () => {
+    for (const description of ['', '  \n\t ']) {
+      TestBed.resetTestingModule();
+      const el = render('custom:marina', bag, undefined, { description });
+      expect(el.querySelector('.wpt-description')).toBeNull();
+    }
+  });
+
+  it('shows the description of a plain waypoint', () => {
+    const el = render('custom:unknown', {}, undefined, {
+      description: 'Anchorage'
+    });
+    expect(el.querySelector('.wpt-description')?.textContent).toContain(
+      'Anchorage'
+    );
+  });
+
+  it('falls back to the fields, quietly, when the view does not render', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const template of [
+        withViews('{{#fuel}}unclosed'),
+        withViews('{{fuel}}', 'text/html')
+      ]) {
+        TestBed.resetTestingModule();
+        const el = render('custom:marina', bag, undefined, { template });
+        expect(el.querySelector('.wpt-view')).toBeNull();
+        expect(fieldRows(el)).toEqual([
+          'Fuel',
+          'diesel',
+          'Minimum depth',
+          '2.1<u>'
+        ]);
+      }
+      // The test bed has no icon registry; that complaint is not ours.
+      const ours = errors.mock.calls.filter(
+        (args) => !String(args[1]).includes('Error retrieving icon')
+      );
+      expect(ours).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
+  it('renders every heading level in the description and the view', () => {
+    const el = render('custom:marina', bag, undefined, {
+      template: withViews('##### Five\n\n###### Six'),
+      description: '##### Desc five\n\n###### Desc six'
+    });
+    expect(el.querySelector('.wpt-view h5')?.textContent).toBe('Five');
+    expect(el.querySelector('.wpt-view h6')?.textContent).toBe('Six');
+    expect(el.querySelector('.wpt-description h5')?.textContent).toBe(
+      'Desc five'
+    );
+    expect(el.querySelector('.wpt-description h6')?.textContent).toBe(
+      'Desc six'
+    );
+  });
+
+  it('keeps raw HTML in a view sanitized', () => {
+    const el = render('custom:marina', bag, undefined, {
+      template: withViews('<img src="x" onerror="alert(1)"> {{fuel}}')
+    });
+    const img = el.querySelector('.wpt-view img');
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute('onerror')).toBeNull();
+  });
+});
+
+describe('waypoint panel Move', () => {
+  const moveButton = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('MOVE')
+    );
+
+  it('offers Move after a click on the map, and emits it', () => {
+    TestBed.resetTestingModule();
+    const el = render('custom:marina', {}, undefined, { canMove: true });
+    const moved: string[] = [];
+    lastPanel.move.subscribe((id) => moved.push(id));
+    const button = moveButton(el);
+    expect(button?.disabled).toBe(false);
+    button?.click();
+    expect(moved).toEqual(['abc']);
+  });
+
+  it('offers no Move when opened from a list', () => {
+    TestBed.resetTestingModule();
+    const el = render('custom:marina', {}, undefined, { canMove: false });
+    expect(moveButton(el)).toBeUndefined();
   });
 });

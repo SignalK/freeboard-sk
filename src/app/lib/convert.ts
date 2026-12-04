@@ -188,6 +188,11 @@ export class Convert {
     return (value - b) / a;
   }
 
+  /** The units `transform()` converts a base unit to. */
+  static targetUnits(baseUnit: SI_BASE_UNIT): TARGET_UNIT[] {
+    return Object.keys(siBaseFn[baseUnit] ?? {}) as TARGET_UNIT[];
+  }
+
   static setSymbol(unit: TARGET_UNIT, symbol: string) {
     const entry = symbolMap[unit];
     if (entry) {

@@ -21,6 +21,7 @@ import { markdownProcessor } from '../../../lib/markdown';
 import { SKRoute, SKWaypoint, SKNote, SKRegion } from 'src/app/modules';
 import { FBNote, FBRegion, FBRoute, FBWaypoint } from 'src/app/types';
 import { AppIconDef, getResourceIcon } from 'src/app/modules/icons';
+import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
 
 interface PopoverCtrl {
   showInfoButton: boolean;
@@ -57,6 +58,18 @@ type PopoverProperty =
     CoordsPipe,
     RemarkModule
   ],
+  styles: [
+    `
+      .popover-summary {
+        font-size: 9pt;
+        opacity: 0.8;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    `
+  ],
   template: `
     <ap-popover
       [title]="_title()"
@@ -64,6 +77,9 @@ type PopoverProperty =
       [canClose]="canClose()"
       (closed)="handleClose()"
     >
+      @if (summary(); as line) {
+        <div class="popover-summary" [attr.title]="line">{{ line }}</div>
+      }
       @if (hasMarkdown()) {
         <remark
           [processor]="mdProcessor"
@@ -373,7 +389,15 @@ export class ResourcePopoverComponent {
   protected hasMarkdown = signal<boolean>(false);
   protected icon?: AppIconDef;
   protected app = inject(AppFacade);
-
+  private templates = inject(ResourceTemplatesService);
+  /** A templated waypoint's one-line summary, as its list row shows it.
+   * It reads the templates signal, so it redraws once they load. */
+  protected summary(): string {
+    const r = this.resource();
+    return this.type() === 'waypoint' && r
+      ? this.templates.waypointSummary(r[1] as SKWaypoint)
+      : '';
+  }
   constructor() {
     effect(() => this.computeControls());
   }

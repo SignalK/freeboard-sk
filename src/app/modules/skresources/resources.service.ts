@@ -32,6 +32,11 @@ import {
   TrackDialog,
   ChartPropertiesDialog
 } from '.';
+import {
+  WaypointInfoDialog,
+  WaypointInfoDialogData,
+  WaypointInfoDialogResult
+} from './components/waypoints/waypoint-info-dialog';
 import { processUrlTokens } from 'src/app/app.config';
 import {
   chartFromOverlay,
@@ -756,7 +761,7 @@ export class SKResourceService {
   resourceProperties(r: { id: string; type: string }) {
     switch (r.type) {
       case 'waypoint':
-        this.editWaypointInfo(r.id);
+        this.showWaypointInfo(r.id);
         break;
       case 'route':
         this.editRouteInfo(r.id);
@@ -3969,6 +3974,58 @@ export class SKResourceService {
   }
 
   /**
+   * @description Fetch Waypoint with supplied id and show its details, read
+   * only, in a dialog: what the info panel shows, for when it isn't used.
+   * Edit there opens the edit dialog.
+   * @param id waypoint identifier
+   */
+  public async showWaypointInfo(id: string) {
+    if (!id) {
+      return;
+    }
+    let wpt: SKWaypoint;
+    try {
+      this.app.sIsFetching.set(true);
+      wpt = await this.fromServer('waypoints', id);
+      this.app.sIsFetching.set(false);
+    } catch (err) {
+      this.app.sIsFetching.set(false);
+      this.app.parseHttpErrorResponse(err);
+      return;
+    }
+    this.dialog
+      .open<
+        WaypointInfoDialog,
+        WaypointInfoDialogData,
+        WaypointInfoDialogResult
+      >(WaypointInfoDialog, {
+        // Sized like Note Details (#462): it grows to fit a wide view, up to
+        // 90% of the screen. A phone gets the whole width.
+        width: 'fit-content',
+        minWidth: 'min(350px, 100vw)',
+        maxWidth: this.app.isNarrowScreen() ? '100vw' : '90vw',
+        maxHeight: '100vh',
+        data: { id, waypoint: wpt, canMove: this.canMoveWaypoint(id) }
+      })
+      .afterClosed()
+      .subscribe((r) => {
+        if (r === 'edit') {
+          this.editWaypointInfo(id);
+        } else if (r === 'move') {
+          this.startWaypointModify(id);
+        } else if (r === 'delete') {
+          this.deleteWaypoint(id);
+        } else if (r === 'notes') {
+          this.showRelatedNotes(
+            id,
+            'waypoint',
+            !!wpt.feature.properties?.readOnly
+          );
+        }
+      });
+  }
+
+  /**
    * @description Fetch Waypoint with supplied id and display edit dialog
    * @param id waypoint identifier
    */
@@ -4410,6 +4467,47 @@ export class SKResourceService {
     // Restrict the interaction to the target note feature.
     this.mapInteract.draw.features = new Collection([target]);
     this.mapInteract.startModifying({ type: 'note' });
+  }
+
+  /** The waypoint's map feature as the map click that opened its details
+   * loaded it into the draw collection, or undefined when the details were
+   * reached another way (from a list). */
+  private clickedWaypoint(id: string): Feature | undefined {
+    const features = this.mapInteract.draw.features as Collection<Feature>;
+    return features
+      ?.getArray?.()
+      .find((f: Feature) => f.getId() === 'waypoint.' + id);
+  }
+
+  /**
+   * Whether Move can start for this waypoint: it is the one the last map tap
+   * opened, and that tap's feature is still loaded. Not after opening it from
+   * a list, nor once a later tap has picked something else.
+   */
+  public canMoveWaypoint(id: string): boolean {
+    return (
+      this.mapInteract.tapped() === 'waypoint.' + id &&
+      !!this.clickedWaypoint(id)
+    );
+  }
+
+  /**
+   * @description Move a Waypoint on the map from its details (info panel or
+   * dialog). The map runs the popover's Move on the tapped feature, with its
+   * world-copy and split-view handling. A no-op unless canMoveWaypoint().
+   * Only the waypoint is edited, whatever else the tap loaded.
+   * @param id Waypoint identifier
+   */
+  public startWaypointModify(id: string) {
+    const target = this.clickedWaypoint(id);
+    if (!target || !this.canMoveWaypoint(id)) {
+      return;
+    }
+    // The tap may also have loaded features it didn't list, such as a trail
+    // under the waypoint: Move edits only the waypoint, as a pick from the
+    // feature list does.
+    this.mapInteract.draw.features = new Collection([target]);
+    this.mapInteract.moveTapped.next();
   }
 
   /**

@@ -116,6 +116,7 @@ describe('WaypointListComponent', () => {
           useValue: {
             refresh: () => {},
             waypointTemplates: templates,
+            waypointSummary: (w: { type?: string }) => `summary of ${w.type}`,
             baseUnits: signal(FALLBACK_BASE_UNITS)
           }
         }
@@ -138,8 +139,14 @@ describe('WaypointListComponent', () => {
           showMode(): DisplayBaseline;
           setShowMode(mode: DisplayBaseline): void;
           filteredList(): FBWaypoint[];
+          summaryOf(w: unknown): string;
         }
     );
+
+  it('shows the template summary in the row', () => {
+    const w = { type: 'custom:marina' };
+    expect(create().summaryOf(w)).toBe('summary of custom:marina');
+  });
 
   it('cleans explicit shows on opening only after a complete refresh', () => {
     create().ngOnInit();

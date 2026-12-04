@@ -44,7 +44,6 @@ import {
 } from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
-import { summaryLine } from '../../templates/template-display';
 import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
 import {
@@ -337,22 +336,9 @@ export class WaypointListComponent
     }
   }
 
-  /**
-   * The template name and summary fields of a templated waypoint, e.g.
-   * `Marina · Diesel · 2.1m`. Empty for a plain waypoint or a built-in
-   * template, whose rows are unchanged.
-   */
+  /** The row's summary line: see ResourceTemplatesService.waypointSummary. */
   protected summaryOf(w: SKWaypoint): string {
-    const t = this.templates.waypointTemplate(w.type);
-    if (!t || t.builtin) {
-      return '';
-    }
-    const summary = summaryLine(
-      t,
-      w.feature.properties ?? undefined,
-      this.templates.formatNumber
-    );
-    return summary ? `${t.name} · ${summary}` : t.name;
+    return this.templates.waypointSummary(w);
   }
 
   /**

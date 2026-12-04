@@ -12,7 +12,12 @@ import {
   parseTemplateListing
 } from './resource-templates';
 import { FALLBACK_BASE_UNITS } from './template-units';
-import { formatTemplateNumber } from './template-display';
+import { Formatters } from 'signalk-template-views';
+import {
+  formatTemplateNumber,
+  summaryText,
+  viewFormatters
+} from './template-display';
 
 const isNotFound = (err: unknown) =>
   (err as { status?: number })?.status === 404;
@@ -51,6 +56,29 @@ export class ResourceTemplatesService {
     formatTemplateNumber(value, field, this.baseUnits(), (v, unit, options) =>
       this.app.formatValueForDisplay(v, unit, options)
     );
+
+  /** Number, date-time and position formatting for template views. */
+  readonly viewFormatters: Formatters = viewFormatters({
+    baseUnits: () => this.baseUnits(),
+    funnel: (v, unit, options) =>
+      this.app.formatValueForDisplay(v, unit, options),
+    positionFormat: () => this.app.config.units.positionFormat
+  });
+
+  /**
+   * A templated waypoint's one-line summary for a list row or a popover,
+   * e.g. `Marina · Diesel · 2.1m`: the template's name, then its summary
+   * view as plain text, or else its summary fields. Empty for a plain
+   * waypoint or a built-in template.
+   */
+  waypointSummary(waypoint: { type?: string }): string {
+    const t = this.waypointTemplate(waypoint.type);
+    if (!t || t.builtin) {
+      return '';
+    }
+    const summary = summaryText(t, waypoint, this.viewFormatters);
+    return summary ? `${t.name} · ${summary}` : t.name;
+  }
 
   /**
    * Fetch the templates and unit categories again. Cheap enough to run each

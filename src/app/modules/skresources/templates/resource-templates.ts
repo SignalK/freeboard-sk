@@ -40,6 +40,9 @@ export interface ResourceTemplate {
     [keyword: string]: unknown;
   };
   summary?: string[];
+  /** Rendered displays by name, `detail` and `summary` (#3407 §1.7).
+   *  Rendered by signalk-template-views, which tolerates malformed ones. */
+  views?: Record<string, { text: string; format?: string }>;
   /** Whether data entry offers the resource's root `description`
    *  (#3407 §1.5). Only `true` offers it. */
   includeDescription?: boolean;

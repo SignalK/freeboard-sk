@@ -49,7 +49,17 @@
           <mat-icon>edit</mat-icon>
           EDIT
         </button>
-        &nbsp; @if(this.app.data.activeWaypoint !== id()) {
+        &nbsp; @if(canMove()) {
+        <button
+          mat-button
+          [disabled]="_waypoint().feature.properties?.readOnly || interacting()"
+          (click)="onMove()"
+          matTooltip="Move Waypoint"
+        >
+          <mat-icon>touch_app</mat-icon>
+          MOVE
+        </button>
+        } &nbsp; @if(this.app.data.activeWaypoint !== id()) {
         <button
           mat-button
           [disabled]="interacting()"
@@ -93,49 +103,11 @@
     </div>
 
     <mat-divider></mat-divider>
-
-    <div
-      style="
-        display: flex;
-        flex-direction: column;
-        padding-left: 5px;
-        padding-top: 15px;
-      "
-    >
-      <div style="font-weight: bold; font-size: larger; padding-bottom: 5px">
-        {{_waypoint().name}}
-      </div>
-      @if(template()) {
-      <div class="wpt-template-fields">
-        @for(f of fields(); track f.key) {
-        <div class="wpt-field-title">{{f.title}}</div>
-        <div class="wpt-field-value">{{f.value}}</div>
-        } @if(_waypoint().$source) {
-        <div class="wpt-field-title">Source</div>
-        <div class="wpt-field-value wpt-source">{{_waypoint().$source}}</div>
-        }
-      </div>
-      }
-    </div>
   </div>
 
-  <remark
-    [processor]="mdProcessor"
-    [markdown]="_waypoint().description"
-    style="flex: 2 1 auto; overflow-y: auto; padding-left: 5px"
-  >
-    <ng-template remarkTemplate="heading" let-node>
-      @if(node.depth === 1) {
-      <h1 [remarkNode]="node" style="font-size: 14pt"></h1>
-      } @if(node.depth === 2) {
-      <h2 [remarkNode]="node" style="font-size: 12pt"></h2>
-      } @if(node.depth === 3) {
-      <h3 [remarkNode]="node" style="font-size: 10pt"></h3>
-      } @if(node.depth === 4) {
-      <h4 [remarkNode]="node" style="font-size: 8pt"></h4>
-      }
-    </ng-template>
-  </remark>
+  <div class="wpt-details">
+    <waypoint-details [waypoint]="_waypoint()" />
+  </div>
 
   <mat-divider></mat-divider>
   <mat-accordion>

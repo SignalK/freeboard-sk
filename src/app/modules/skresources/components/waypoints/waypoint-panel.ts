@@ -19,15 +19,12 @@ import { MatListModule } from '@angular/material/list';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatDialog } from '@angular/material/dialog';
 
-import { RemarkModule } from 'ngx-remark';
-import { markdownProcessor } from '../../../../lib/markdown';
-
 import { AppFacade } from 'src/app/app.facade';
 import { AppIconDef, getResourceIcon } from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { SKResourceService } from '../../resources.service';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
-import { displayFields } from '../../templates/template-display';
+import { WaypointDetails } from './waypoint-details';
 import { FBNotes, Position } from 'src/app/types';
 import {
   FBResourceGroups,
@@ -48,35 +45,20 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     MatListModule,
     MatExpansionModule,
     CoordsPipe,
-    RemarkModule
+    WaypointDetails
   ],
   templateUrl: `waypoint-panel.html`,
   styles: [
     `
-      .wpt-template-fields {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 2px 10px;
-        font-size: 10pt;
-        padding-bottom: 8px;
-      }
-
-      .wpt-field-title {
-        font-weight: bold;
-      }
-
-      .wpt-field-value {
-        overflow-wrap: anywhere;
-      }
-
-      .wpt-source {
-        font-style: italic;
+      .wpt-details {
+        flex: 2 1 auto;
+        overflow-y: auto;
+        padding-left: 5px;
       }
     `
   ]
 })
 export class WaypointPanel {
-  protected readonly mdProcessor = markdownProcessor;
   waypoint = input<SKWaypoint>(new SKWaypoint());
   id = input<string>('');
   related = input<string>('');
@@ -93,19 +75,12 @@ export class WaypointPanel {
   protected typeLabel = computed(
     () => this.template()?.name ?? (this._waypoint().type || 'waypoint')
   );
-  /** A method, not a computed: the values follow the unit settings, which
-   * are not a signal, so they are formatted again on each check. */
-  protected fields() {
-    return displayFields(
-      this.template(),
-      this._waypoint().feature.properties ?? undefined,
-      this.templates.formatNumber
-    );
-  }
   protected notes = signal<FBNotes>([]);
   protected groups = signal<FBResourceGroups>([]);
 
   edit = output<string>();
+  /** Move the waypoint on the map, as the popover's Move does. */
+  move = output<string>();
   panTo = output<{
     center: Position;
     zoomLevel: number;
@@ -157,6 +132,16 @@ export class WaypointPanel {
 
   protected onEdit() {
     this.edit.emit(this.id());
+  }
+
+  /** Move needs the feature the map click loaded: none when the panel was
+   * opened from a list. A method: that click isn't a signal. */
+  protected canMove(): boolean {
+    return this.skres.canMoveWaypoint(this.id());
+  }
+
+  protected onMove() {
+    this.move.emit(this.id());
   }
 
   protected onGoto(clear?: boolean) {

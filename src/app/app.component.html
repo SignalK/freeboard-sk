@@ -393,6 +393,7 @@
                   [related]="infoPanel.related()"
                   [interacting]="isInteracting()"
                   (edit)="skres.editWaypointInfo($event)"
+                  (move)="onWaypointMove($event)"
                   (panTo)="centerAndZoom($event.center, $event.zoomLevel)"
                 />
               }

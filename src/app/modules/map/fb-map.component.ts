@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   Component,
   OnInit,
@@ -819,6 +820,18 @@ export class FBMapComponent implements OnInit, OnDestroy {
   );
 
   constructor() {
+    // Move from a resource's details runs the popover's Move, with its
+    // world-copy and split-view handling, on the tapped feature (#1468).
+    effect(() => {
+      const { id, type } = this.overlay();
+      untracked(() =>
+        this.mapInteract.tapped.set(id && type ? `${type}.${id}` : null)
+      );
+    });
+    this.mapInteract.moveTapped.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.modifyFeature();
+      this.popoverClosed();
+    });
     effect(() => {
       if (this.scaleUnits()) {
         this.setScaleUnits();
@@ -3361,7 +3374,13 @@ export class FBMapComponent implements OnInit, OnDestroy {
         poData.title = 'Waypoint';
         poData.show = true;
         poData.readOnly = item[1]?.feature?.properties?.readOnly ?? false;
-        if (this.infoPanel.opened()) {
+        // Single-click-to-details, as for notes: skip the options popover and
+        // open the details surface (info panel or dialog) straight away.
+        if (this.app.config.display.singleClickWaypointDetails) {
+          poData.show = false;
+          this.showPopover(poData);
+          this.popoverInfo();
+        } else if (this.infoPanel.opened()) {
           this.showPopover(poData);
           this.popoverInfo();
         }

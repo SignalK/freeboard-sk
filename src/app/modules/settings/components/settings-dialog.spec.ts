@@ -193,6 +193,28 @@ describe('settings dialog — note details option placement', () => {
     expect(applied).toBeGreaterThan(before);
   });
 
+  it('offers Single Click for Waypoint Details under Waypoints, on by default', async () => {
+    await selectTab('Resources');
+
+    const waypoints = dialog.querySelector('#sectWaypoints') as HTMLElement;
+    const boxes = checkboxesByLabel(
+      waypoints,
+      'Single Click for Waypoint Details'
+    );
+    expect(boxes).toHaveLength(1);
+    const input = boxes[0].querySelector('input') as HTMLInputElement;
+    expect(settings.display.singleClickWaypointDetails).toBe(true);
+    expect(input.checked).toBe(true);
+
+    const before = applied;
+    input.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(settings.display.singleClickWaypointDetails).toBe(false);
+    expect(applied).toBeGreaterThan(before);
+  });
+
   describe('waypoint providers (#1439)', () => {
     const providerRows = () =>
       Array.from(
