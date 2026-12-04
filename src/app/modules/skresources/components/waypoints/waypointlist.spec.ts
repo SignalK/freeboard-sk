@@ -1,6 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
+import { By } from '@angular/platform-browser';
+import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WaypointListComponent } from './waypointlist';
@@ -20,6 +23,10 @@ import { WaypointSearchService } from '../../templates/waypoint-search.service';
 import { PlotterExtensionService } from '../../../plotterext/plotterext.service';
 import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
 import type { DisplayChoices, DisplayBaseline } from '../../waypoint-display';
+import {
+  WaypointSearchDialog,
+  WaypointSearchDialogResult
+} from './waypoint-search-dialog';
 
 const marina: ResourceTemplate = {
   resourceType: 'waypoints',
@@ -81,6 +88,8 @@ describe('WaypointListComponent', () => {
           provide: AppFacade,
           useValue: {
             sIsFetching: signal(false),
+            activePaneFollows: signal(false),
+            featureFlags: signal({}),
             showAlert: (_title: string, message: string) =>
               alerts.push(message),
             debug: () => {},
@@ -375,6 +384,217 @@ describe('WaypointListComponent', () => {
         TestBed.tick();
         expect(listed(list)).toEqual(['m2']);
       });
+    });
+  });
+
+  /**
+   * Filtering is one captioned Filter box (#1463): the name field, the
+   * condition chips and Add condition. The Include dropdown and Reload are
+   * not filters, so they sit outside it.
+   */
+  describe('the Filter box', () => {
+    let dialogResult: WaypointSearchDialogResult | undefined;
+    let open: ReturnType<typeof vi.fn>;
+
+    beforeEach(() => {
+      skres.waypoints.set([]);
+      dialogResult = undefined;
+      open = vi.fn(() => ({ afterClosed: () => of(dialogResult) }));
+      TestBed.overrideProvider(MatDialog, { useValue: { open } });
+    });
+
+    const render = () => {
+      const fixture = TestBed.createComponent(WaypointListComponent);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const box = (el: HTMLElement) =>
+      el.querySelector('fieldset.filter-box') as HTMLElement;
+    const texts = (el: Element, selector: string) =>
+      Array.from(el.querySelectorAll(selector)).map((e) =>
+        e.textContent?.replace(/\s+/g, ' ').trim()
+      );
+    const addCondition = (el: HTMLElement) =>
+      box(el).querySelector('button.add-condition') as HTMLButtonElement;
+
+    it('holds the name field and Add condition, with no filter set', () => {
+      const el: HTMLElement = render().nativeElement;
+      expect(box(el).querySelector('legend')?.textContent?.trim()).toBe(
+        'Filter'
+      );
+      expect(
+        box(el).querySelector('input[aria-label="Filter by name"]')
+      ).not.toBeNull();
+      expect(texts(box(el), 'mat-chip')).toEqual([]);
+      // The icon is aria-hidden, so the label alone names the button.
+      expect(addCondition(el).querySelector('span')?.textContent).toBe(
+        'Add condition'
+      );
+      expect(
+        addCondition(el).querySelector('mat-icon')?.getAttribute('aria-hidden')
+      ).toBe('true');
+      expect(texts(box(el), '.filter-actions button')).toEqual([]);
+      expect(box(el).querySelector('.filter-hint')).toBeNull();
+    });
+
+    it('marks a filtered count from an area-loaded source with its icon', () => {
+      skres.waypointsLoadedByArea.set(true);
+      skres.waypoints.set([
+        ['m1', { name: 'm1' }, false],
+        ['w1', { name: 'w1' }, false]
+      ] as unknown as FBWaypoint[]);
+      TestBed.inject(WaypointSearchService).setName('w');
+      const hint = box(render().nativeElement).querySelector(
+        '.filter-hint'
+      ) as HTMLElement;
+      expect(hint.querySelector('mat-icon')?.textContent).toBe(
+        'travel_explore'
+      );
+      expect(hint.textContent).toMatch(/1 of 2\s+loaded so far match/);
+    });
+
+    it('has no manage_search button; Include and Reload sit outside the box', () => {
+      const el: HTMLElement = render().nativeElement;
+      expect(texts(el, 'mat-icon')).not.toContain('manage_search');
+      expect(box(el).querySelector('mat-select')).toBeNull();
+      expect(el.querySelector('.show-row mat-select')).not.toBeNull();
+      expect(
+        el.querySelector('.show-row button[aria-label="Reload waypoints"]')
+      ).not.toBeNull();
+    });
+
+    it('holds the conditions, the match count and Check all / Clear all', () => {
+      skres.waypoints.set([
+        ['m1', { name: 'm1', type: 'custom:marina' }, false],
+        ['w1', { name: 'w1' }, false]
+      ] as unknown as FBWaypoint[]);
+      TestBed.inject(WaypointSearchService).set({
+        templateId: 'custom:marina',
+        criteria: [{ key: 'diesel', kind: 'boolean', equals: true }]
+      });
+      const fixture = render();
+      const el: HTMLElement = fixture.nativeElement;
+      const chips = texts(box(el), 'mat-chip');
+      expect(chips).toHaveLength(2);
+      expect(chips[0]).toContain('Marina');
+      expect(chips[1]).toContain('Diesel');
+      // Add condition comes after the chips, in the same wrapping set.
+      const set = box(el).querySelector('mat-chip-set') as HTMLElement;
+      expect(set.contains(addCondition(el))).toBe(true);
+      expect(
+        Array.from(set.querySelectorAll('mat-chip, button.add-condition'))
+          .at(-1)
+          ?.classList.contains('add-condition')
+      ).toBe(true);
+      expect(box(el).querySelector('.filter-hint')?.textContent).toMatch(
+        /0 of 2\s+match/
+      );
+      expect(texts(box(el), '.filter-actions button')).toEqual([
+        'Check all',
+        'Clear all'
+      ]);
+    });
+
+    it('counts the matches for a name filter alone', () => {
+      skres.waypoints.set([
+        ['m1', { name: 'm1' }, false],
+        ['w1', { name: 'w1' }, false]
+      ] as unknown as FBWaypoint[]);
+      TestBed.inject(WaypointSearchService).setName('w');
+      const el: HTMLElement = render().nativeElement;
+      expect(box(el).querySelector('.filter-hint')?.textContent).toMatch(
+        /1 of 2\s+match/
+      );
+      expect(texts(box(el), '.filter-actions button')).toEqual([
+        'Check all',
+        'Clear all'
+      ]);
+    });
+
+    it('opens the search dialog from Add condition, and applies its result', () => {
+      const fixture = render();
+      dialogResult = {
+        search: { templateId: 'custom:marina', criteria: [] }
+      };
+      addCondition(fixture.nativeElement).click();
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(open.mock.calls[0][0]).toBe(WaypointSearchDialog);
+      expect(TestBed.inject(WaypointSearchService).active()).toEqual({
+        templateId: 'custom:marina',
+        criteria: []
+      });
+      fixture.detectChanges();
+      expect(texts(box(fixture.nativeElement), 'mat-chip')[0]).toContain(
+        'Marina'
+      );
+    });
+
+    describe('when the box changes height', () => {
+      afterEach(() => vi.unstubAllGlobals());
+
+      it('re-measures the list, so rows past its old height render', () => {
+        let resized: (() => void) | undefined;
+        const observed: Element[] = [];
+        const disconnect = vi.fn();
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            constructor(cb: () => void) {
+              resized = cb;
+            }
+            observe(el: Element) {
+              observed.push(el);
+            }
+            disconnect = disconnect;
+          }
+        );
+        const fixture = render();
+        const scroller = fixture.debugElement.query(
+          By.directive(CdkVirtualScrollViewport)
+        );
+        const measure = vi.spyOn(
+          scroller.injector.get(CdkVirtualScrollViewport),
+          'checkViewportSize'
+        );
+        expect(observed).toEqual([scroller.nativeElement]);
+        resized?.();
+        expect(measure).toHaveBeenCalledTimes(1);
+        fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
+      });
+    });
+
+    it('is a real button, so the keyboard reaches it', () => {
+      const fixture = render();
+      document.body.appendChild(fixture.nativeElement);
+      const button = addCondition(fixture.nativeElement);
+      expect(button.tagName).toBe('BUTTON');
+      expect(button.type).toBe('button');
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      fixture.nativeElement.remove();
+    });
+
+    it('still edits a chip on click and removes it with its ✕', () => {
+      const search = TestBed.inject(WaypointSearchService);
+      search.set({
+        templateId: 'custom:marina',
+        criteria: [{ key: 'diesel', kind: 'boolean', equals: true }]
+      });
+      const fixture = render();
+      const el: HTMLElement = fixture.nativeElement;
+      const diesel = Array.from(
+        box(el).querySelectorAll<HTMLElement>('mat-chip')
+      ).find((c) => c.textContent?.includes('Diesel')) as HTMLElement;
+      diesel.click();
+      expect(open).toHaveBeenCalledTimes(1);
+
+      diesel
+        .querySelector<HTMLElement>('button[aria-label^="Remove"]')!
+        .click();
+      expect(search.active()?.criteria).toEqual([]);
+      // The ✕ removes; it doesn't also open the dialog.
+      expect(open).toHaveBeenCalledTimes(1);
     });
   });
 });

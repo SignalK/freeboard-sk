@@ -7,7 +7,9 @@ import {
   inject,
   input,
   DestroyRef,
-  untracked
+  untracked,
+  viewChild,
+  AfterViewInit
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -18,7 +20,10 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatButtonModule } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
-import { ScrollingModule } from '@angular/cdk/scrolling';
+import {
+  CdkVirtualScrollViewport,
+  ScrollingModule
+} from '@angular/cdk/scrolling';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
 import { MatChipsModule } from '@angular/material/chips';
@@ -72,11 +77,111 @@ import { DisplayBaseline, showModeOf } from '../../waypoint-display';
         margin-left: -7px;
       }
 
+      /* Everything that narrows the list, in one captioned box. The grey
+         reads on both the light and the dark theme. */
+      .filter-box {
+        margin: 0 8px 6px 8px;
+        padding: 2px 8px 6px 8px;
+        min-width: 0;
+        border: 1px solid rgba(128, 128, 128, 0.55);
+        border-radius: 6px;
+      }
+      .filter-box legend {
+        padding: 0 4px;
+        font-size: 12px;
+        font-weight: 500;
+      }
+
+      .filter-name {
+        width: 100%;
+        font-size: 13px;
+      }
+      .filter-name ::ng-deep .mat-mdc-text-field-wrapper {
+        padding-right: 0;
+      }
+      .filter-name ::ng-deep .mat-mdc-form-field-infix {
+        min-height: 34px;
+        padding-top: 7px;
+        padding-bottom: 5px;
+      }
+      .filter-name ::ng-deep .mat-mdc-form-field-icon-suffix {
+        align-self: center;
+      }
+
+      /* The chips wrap; past three rows they scroll, so a long search
+         never pushes the list off a short screen. */
       .search-chips {
-        flex: 0 0 auto;
-        padding: 2px 4px;
-        background: var(--mat-app-background-color);
-        border-bottom: silver 1px outset;
+        display: block;
+        max-height: 116px;
+        overflow-x: hidden;
+        overflow-y: auto;
+      }
+      /* A phone held sideways: one row, or the list gets no room at all. */
+      @media (max-height: 500px) {
+        .search-chips {
+          max-height: 40px;
+        }
+      }
+
+      /* Looks like the chips it adds to, dashed to read as an action. */
+      .add-condition {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        height: 32px;
+        margin: 4px 0 0 8px;
+        padding: 0 12px 0 6px;
+        border: 1px dashed rgba(128, 128, 128, 0.8);
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      .add-condition:hover {
+        background: rgba(128, 128, 128, 0.12);
+      }
+      .add-condition:focus-visible {
+        outline: 2px solid currentColor;
+        outline-offset: 1px;
+      }
+      .add-condition mat-icon {
+        width: 18px;
+        height: 18px;
+        font-size: 18px;
+      }
+
+      .filter-status {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        column-gap: 4px;
+        margin-top: 4px;
+        min-height: 32px;
+      }
+      .filter-hint {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 1 1 auto;
+        font-size: 12px;
+        font-weight: 500;
+      }
+      .filter-hint mat-icon {
+        width: 18px;
+        height: 18px;
+        font-size: 18px;
+      }
+      .filter-actions {
+        display: flex;
+        margin-left: auto;
+      }
+      .filter-actions button {
+        min-width: 0;
+        padding: 0 6px;
+        font-size: 12px;
+        white-space: nowrap;
       }
 
       .show-row {
@@ -102,13 +207,6 @@ import { DisplayBaseline, showModeOf } from '../../waypoint-display';
       }
       .show-mode ::ng-deep .mat-mdc-select-value {
         font-size: 12px;
-      }
-
-      .show-row button {
-        min-width: 0;
-        padding: 0 4px;
-        font-size: 12px;
-        white-space: nowrap;
       }
 
       .wpt-summary {
@@ -137,7 +235,10 @@ import { DisplayBaseline, showModeOf } from '../../waypoint-display';
     MatSelectModule
   ]
 })
-export class WaypointListComponent extends ResourceListBase {
+export class WaypointListComponent
+  extends ResourceListBase
+  implements AfterViewInit
+{
   activeWaypoint = input<string | null>(null);
   editingWaypointId = input<string | null>(null);
   select = output<FBResourceSelect>();
@@ -161,6 +262,7 @@ export class WaypointListComponent extends ResourceListBase {
 
   /** The search's chips: the template, then one per field condition. */
   protected readonly searchChips = this.searchSvc.chips;
+  private readonly scroller = viewChild(CdkVirtualScrollViewport);
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -191,6 +293,21 @@ export class WaypointListComponent extends ResourceListBase {
       this.templates.waypointTemplates();
       untracked(() => this.doFilter());
     });
+  }
+
+  /**
+   * The virtual scroller measures its height only on start and on a window
+   * resize, but the Filter box above it grows and shrinks as conditions come
+   * and go. Without a re-measure, rows past the old height stay unrendered.
+   */
+  ngAfterViewInit() {
+    const scroller = this.scroller();
+    if (!scroller || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => scroller.checkViewportSize());
+    observer.observe(scroller.elementRef.nativeElement);
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   /** The vessel's position, or null without a current fix. */

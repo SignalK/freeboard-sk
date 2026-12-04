@@ -1,4 +1,4 @@
-<div class="resourcelist">
+<div class="resourcelist wpt-list">
   <mat-card style="border-radius: unset">
     <mat-card-title>
       <div class="title-block">
@@ -15,50 +15,119 @@
         <div style="flex: 1 1 auto; padding-top: 7px">Waypoints</div>
       </div>
     </mat-card-title>
-    <mat-card-content>
-      <div style="display: flex">
-        <div style="flex: 1 1 auto; padding-left: 3px">
-          <mat-form-field floatLabel="always" style="width: 140px">
-            <mat-label>Type to filter list</mat-label>
-            <input
-              #ftext
-              type="text"
-              matInput
-              [value]="filterText"
-              (keyup)="filterKeyUp(ftext.value)"
-            />
-            @if(filterText) {
-            <button matSuffix mat-icon-button (click)="filterKeyUp('')">
-              <mat-icon>close</mat-icon>
-            </button>
-            }
-          </mat-form-field>
-        </div>
-        <div>
+    <fieldset class="filter-box">
+      <legend>Filter</legend>
+      <mat-form-field
+        class="filter-name"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
+        <input
+          #ftext
+          type="text"
+          matInput
+          placeholder="Type to filter list"
+          aria-label="Filter by name"
+          [value]="filterText"
+          (keyup)="filterKeyUp(ftext.value)"
+        />
+        @if(filterText) {
+        <button
+          matSuffix
+          mat-icon-button
+          aria-label="Clear the name filter"
+          (click)="filterKeyUp('')"
+        >
+          <mat-icon>close</mat-icon>
+        </button>
+        }
+      </mat-form-field>
+      @let chips = searchChips();
+      <mat-chip-set class="search-chips">
+        @if (chips?.distance; as d) {
+        <mat-chip (click)="openSearch()" (removed)="removeDistance()">
+          @if (d.noFix) {
+          <mat-icon matChipAvatar class="icon-warn">gps_off</mat-icon>
+          } {{ d.label }}{{ d.noFix ? ' (no position)' : '' }}
           <button
-            mat-icon-button
-            [class.icon-primary]="!!searchChips()"
-            aria-label="Search waypoints"
-            (click)="openSearch()"
-            matTooltip="Search by template and fields"
+            matChipRemove
+            [tabIndex]="0"
+            [attr.aria-label]="'Remove ' + d.label"
+          >
+            <mat-icon>cancel</mat-icon>
+          </button>
+        </mat-chip>
+        } @if (chips?.template; as t) {
+        <mat-chip (click)="openSearch()" (removed)="removeTemplate()">
+          {{ t }}
+          <button
+            matChipRemove
+            [tabIndex]="0"
+            [attr.aria-label]="'Remove ' + t"
+          >
+            <mat-icon>cancel</mat-icon>
+          </button>
+        </mat-chip>
+        } @for (c of chips?.criteria ?? []; track c.key) {
+        <mat-chip (click)="openSearch()" (removed)="removeCriterion(c.key)">
+          {{ c.label }}
+          <button
+            matChipRemove
+            [tabIndex]="0"
+            [attr.aria-label]="'Remove ' + c.label"
+          >
+            <mat-icon>cancel</mat-icon>
+          </button>
+        </mat-chip>
+        }
+        <button type="button" class="add-condition" (click)="openSearch()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          <span>Add condition</span>
+        </button>
+      </mat-chip-set>
+      @if(isNarrowed() || skres.waypointsLoadedByArea()) {
+      <div class="filter-status">
+        <div
+          class="filter-hint"
+          [matTooltip]="
+            skres.waypointsLoadedByArea()
+              ? 'A large waypoint source is loaded as the map moves. Move the map to load more.'
+              : ''
+          "
+          matTooltipPosition="below"
+        >
+          @if(skres.waypointsLoadedByArea()) {
+          <mat-icon>travel_explore</mat-icon>
+          } @if(!isNarrowed()) { Waypoints loaded so far } @else if
+          (skres.waypointsLoadedByArea()) { {{ filteredList().length }} of {{
+          fullList.length }} loaded so far match } @else { {{
+          filteredList().length }} of {{ fullList.length }} match }
+        </div>
+        @if (isNarrowed()) {
+        <div class="filter-actions">
+          <button
+            mat-button
+            [disabled]="filteredList().length === 0 || allSel || disableRefresh"
+            (click)="checkListed(true)"
+            matTooltip="Show the listed waypoints"
             matTooltipPosition="below"
           >
-            <mat-icon>manage_search</mat-icon>
+            Check all
           </button>
-        </div>
-        <div>
           <button
-            mat-icon-button
-            [disabled]="disableRefresh"
-            (click)="reload()"
-            matTooltip="Reload Waypoints"
+            mat-button
+            [disabled]="(!allSel && !someSel) || disableRefresh"
+            (click)="checkListed(false)"
+            matTooltip="Hide the listed waypoints"
             matTooltipPosition="below"
           >
-            <mat-icon>refresh</mat-icon>
+            Clear all
           </button>
         </div>
+        }
       </div>
-    </mat-card-content>
+      }
+    </fieldset>
     <div class="show-row">
       <span id="wpt-include-label">Include</span>
       <mat-form-field
@@ -77,86 +146,23 @@
           <mat-option value="none">Only checked</mat-option>
         </mat-select>
       </mat-form-field>
-      @if (isNarrowed()) {
       <span style="flex: 1 1 auto"></span>
       <button
-        mat-button
-        [disabled]="filteredList().length === 0 || allSel || disableRefresh"
-        (click)="checkListed(true)"
-        matTooltip="Show the listed waypoints"
+        mat-icon-button
+        [disabled]="disableRefresh"
+        (click)="reload()"
+        aria-label="Reload waypoints"
+        matTooltip="Reload Waypoints"
         matTooltipPosition="below"
       >
-        Check all
+        <mat-icon>refresh</mat-icon>
       </button>
-      <button
-        mat-button
-        [disabled]="(!allSel && !someSel) || disableRefresh"
-        (click)="checkListed(false)"
-        matTooltip="Hide the listed waypoints"
-        matTooltipPosition="below"
-      >
-        Clear all
-      </button>
-      }
     </div>
   </mat-card>
 
   <div class="resources waypoints">
     @if(this.app.sIsFetching()) {
     <mat-progress-bar mode="query"></mat-progress-bar>
-    } @if(searchChips(); as chips) {
-    <mat-chip-set class="search-chips" aria-label="Waypoint search">
-      @if (chips.distance; as d) {
-      <mat-chip (click)="openSearch()" (removed)="removeDistance()">
-        @if (d.noFix) {
-        <mat-icon matChipAvatar class="icon-warn">gps_off</mat-icon>
-        } {{ d.label }}{{ d.noFix ? ' (no position)' : '' }}
-        <button
-          matChipRemove
-          [tabIndex]="0"
-          [attr.aria-label]="'Remove ' + d.label"
-        >
-          <mat-icon>cancel</mat-icon>
-        </button>
-      </mat-chip>
-      } @if (chips.template; as t) {
-      <mat-chip (click)="openSearch()" (removed)="removeTemplate()">
-        {{ t }}
-        <button matChipRemove [tabIndex]="0" [attr.aria-label]="'Remove ' + t">
-          <mat-icon>cancel</mat-icon>
-        </button>
-      </mat-chip>
-      } @for (c of chips.criteria; track c.key) {
-      <mat-chip (click)="openSearch()" (removed)="removeCriterion(c.key)">
-        {{ c.label }}
-        <button
-          matChipRemove
-          [tabIndex]="0"
-          [attr.aria-label]="'Remove ' + c.label"
-        >
-          <mat-icon>cancel</mat-icon>
-        </button>
-      </mat-chip>
-      }
-    </mat-chip-set>
-    } @if(searchChips() || skres.waypointsLoadedByArea()) {
-    <div
-      class="filter-hint"
-      [matTooltip]="
-        skres.waypointsLoadedByArea()
-          ? 'A large waypoint source is loaded as the map moves. Move the map to load more.'
-          : ''
-      "
-      matTooltipPosition="below"
-    >
-      <mat-icon
-        >{{ skres.waypointsLoadedByArea() ? 'travel_explore' : 'manage_search'
-        }}</mat-icon
-      >
-      @if(searchChips()) { {{ filteredList().length }} of {{ fullList.length }}
-      {{ skres.waypointsLoadedByArea() ? 'loaded so far match' : 'match' }} }
-      @else { Waypoints loaded so far }
-    </div>
     }
     <cdk-virtual-scroll-viewport class="vscroller" itemSize="90">
       <mat-card
