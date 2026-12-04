@@ -212,7 +212,10 @@ function migrate(settings: LegacyAppConfig) {
     if (isSection(display) && isSection(display.baseline)) {
       selections.waypointDisplay = liftSelectionBaseline({
         baseline: display.baseline,
-        rules: Array.isArray(display.rules) ? display.rules : []
+        // a corrupt entry would throw here; the schema cleanup drops it later
+        rules: Array.isArray(display.rules)
+          ? display.rules.filter((rule) => isSection(rule))
+          : []
       });
     }
     // The ship-type filter's 30 row covered all of the 30s until fishing got

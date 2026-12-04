@@ -482,6 +482,22 @@ describe('cleanConfig() legacy migration', () => {
     });
   });
 
+  it('converts a selection baseline past a corrupt rule entry', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    const marina = [
+      { path: 'type', op: 'eq' as const, value: 'custom:marina' }
+    ];
+    cfg.selections.waypointDisplay = {
+      baseline: { match: marina },
+      rules: [null as unknown as { match: typeof marina }]
+    };
+    expect(() => cleanConfig(cfg, {})).not.toThrow();
+    expect(cfg.selections.waypointDisplay).toEqual({
+      baseline: 'none',
+      rules: [{ match: marina }]
+    });
+  });
+
   it('leaves an all or none baseline as it is', () => {
     for (const baseline of ['all', 'none'] as const) {
       const cfg: LegacyAppConfig = defaultConfig();
