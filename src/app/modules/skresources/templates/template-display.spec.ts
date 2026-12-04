@@ -502,6 +502,13 @@ describe('template views', () => {
     );
   });
 
+  it('keeps code blocks and the alt text of images', () => {
+    expect(markdownLine('```\nVHF 16\n```')).toBe('VHF 16');
+    expect(markdownLine('![Fuel](x.png) ![Ice][i]\n\n[i]: y.png')).toBe(
+      'Fuel Ice'
+    );
+  });
+
   it('reads a paragraph and a table as words', () => {
     expect(markdownLine('a **b**c\n\n| x | y |\n|---|---|\n| 1 | 2 |')).toBe(
       'a bc x y 1 2'

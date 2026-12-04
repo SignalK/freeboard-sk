@@ -305,8 +305,10 @@ const nodeText = (node: MdNode): string => {
   switch (node.type) {
     case 'text':
     case 'inlineCode':
+    case 'code':
       return node.value ?? '';
     case 'image':
+    case 'imageReference':
       return node.alt ?? '';
     case 'html':
       // Raw HTML is markup, not words.
