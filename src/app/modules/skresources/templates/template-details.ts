@@ -11,10 +11,20 @@
  * (formatValueForDisplay): an entry needs one fixed unit and an exact inverse,
  * and the funnel switches units by size (metres below 1000 m for kilometres)
  * and rounds. Limits are worded in that same entry unit.
+ *
+ * A date-time field is entered with the browser's date-time picker, in local
+ * time, and stored back in UTC. One the user cannot edit shows its local
+ * date and time as text, like the waypoint panel.
  */
 
 import { TemplateField } from './resource-templates';
 import { FieldUnit, entryText, parseEntryNumber } from './template-units';
+import {
+  formatDateTime,
+  fromLocalInput,
+  parseDateTime,
+  toLocalInput
+} from './template-datetime';
 
 type Bag = Record<string, unknown>;
 
@@ -39,7 +49,7 @@ export class TemplateDetails {
   ) {}
 
   private stateKey(f: TemplateField) {
-    return `${f.kind}|${f.category ?? ''}|${f.key}`;
+    return `${f.kind}|${f.category ?? ''}|${f.format ?? ''}|${f.key}`;
   }
 
   private state(f: TemplateField): FieldState {
@@ -54,10 +64,40 @@ export class TemplateDetails {
     return s;
   }
 
+  /** Whether a field cannot be edited, on its own or as part of a
+   *  read-only waypoint. */
+  private locked(f: TemplateField): boolean {
+    return f.readOnly || this.bag.readOnly === true;
+  }
+
+  /**
+   * Whether a field is entered with the date-time picker. Not when its
+   * stored value is no date-time: a picker cannot show that, so it stays
+   * text the user can see and correct.
+   */
+  picker(f: TemplateField): boolean {
+    if (f.format !== 'date-time' || this.locked(f)) {
+      return false;
+    }
+    const v = this.bag[f.key];
+    return (
+      v === undefined ||
+      v === null ||
+      v === '' ||
+      (typeof v === 'string' && parseDateTime(v) !== null)
+    );
+  }
+
   private initialText(f: TemplateField): string {
     const v = this.bag[f.key];
     if (v === undefined || v === null) {
       return '';
+    }
+    if (f.format === 'date-time' && typeof v === 'string') {
+      const ms = parseDateTime(v);
+      if (ms !== null) {
+        return this.locked(f) ? formatDateTime(v) : toLocalInput(ms);
+      }
     }
     if (
       (f.kind === 'number' || f.kind === 'integer') &&
@@ -121,6 +161,14 @@ export class TemplateDetails {
       // Not edited: a stored value is the provider's business.
       return null;
     }
+    if (f.format === 'date-time') {
+      if (this.picker(f)) {
+        return fromLocalInput(text) !== null ? null : 'Enter a date and time';
+      }
+      return parseDateTime(text) !== null
+        ? null
+        : 'Enter a date and time like 2026-04-17T11:34:10Z';
+    }
     if (f.kind === 'text') {
       return f.maxLength !== undefined && s.text.length > f.maxLength
         ? `At most ${f.maxLength} characters`
@@ -180,6 +228,10 @@ export class TemplateDetails {
       }
       if (s.text.trim() === '') {
         delete bag[f.key];
+      } else if (f.format === 'date-time') {
+        bag[f.key] = this.picker(f)
+          ? (fromLocalInput(s.text.trim()) ?? s.text)
+          : s.text.trim();
       } else if (f.kind === 'number' || f.kind === 'integer') {
         const unit = this.unitOf(f);
         const shown = parseEntryNumber(s.text);

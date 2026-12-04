@@ -10,6 +10,7 @@ import {
   templateFields
 } from './resource-templates';
 import { NON_QUANTITY_CATEGORIES, entryText } from './template-units';
+import { formatDateTime } from './template-datetime';
 
 /** AppFacade.formatValueForDisplay(), the display funnel. */
 export type DisplayFunnel = (
@@ -94,6 +95,9 @@ const valueText = (
     return typeof value === 'number' && Number.isFinite(value)
       ? formatNumber(value, field)
       : null;
+  }
+  if (field.format === 'date-time' && typeof value === 'string') {
+    return formatDateTime(value);
   }
   // Text and choice values show as stored.
   return typeof value === 'object' ? null : String(value);

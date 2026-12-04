@@ -513,7 +513,8 @@ interface DialogData {
                         <mat-label>{{ f.title }}</mat-label>
                         <input
                           matInput
-                          type="text"
+                          [type]="details.picker(f) ? 'datetime-local' : 'text'"
+                          [attr.step]="details.picker(f) ? 1 : null"
                           autocomplete="off"
                           [attr.inputmode]="
                             f.kind === 'text' ? null : 'decimal'

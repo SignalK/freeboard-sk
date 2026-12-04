@@ -238,6 +238,8 @@ export interface TemplateField {
   maxLength?: number;
   /** The Unit Preferences category of a number (`x-sk-category`). */
   category?: string;
+  /** A text field holding an RFC 3339 timestamp (`format: date-time`). */
+  format?: 'date-time';
 }
 
 const finite = (v: unknown): number | undefined =>
@@ -305,7 +307,9 @@ export const templateFields = (
         typeof category === 'string' &&
         category
           ? category
-          : undefined
+          : undefined,
+      format:
+        kind === 'text' && p.format === 'date-time' ? 'date-time' : undefined
     });
   }
   return fields;

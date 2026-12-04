@@ -214,3 +214,78 @@ describe('template details', () => {
     expect(d.text(depth)).toBe('10');
   });
 });
+
+describe('date-time template details', () => {
+  const when = field('lastModified', 'text', { format: 'date-time' });
+  const iso = '2026-04-17T11:34:10.679+02:00';
+  const ms = Date.parse(iso);
+
+  it('opens a stored date-time in the picker, in local time', () => {
+    const d = details({ lastModified: iso });
+    expect(d.picker(when)).toBe(true);
+    expect(new Date(d.text(when)).getTime()).toBe(Math.floor(ms / 1000) * 1000);
+  });
+
+  it('keeps the stored string exactly when the field is not edited', () => {
+    const bag: Record<string, unknown> = { lastModified: iso };
+    const d = details(bag);
+    expect(d.valid([when])).toBe(true);
+    d.apply([when]);
+    expect(bag.lastModified).toBe(iso);
+  });
+
+  it('stores a picked date-time in UTC', () => {
+    const bag: Record<string, unknown> = {};
+    const d = details(bag);
+    expect(d.picker(when)).toBe(true);
+    d.setText(when, '2026-06-01T09:30');
+    expect(d.valid([when])).toBe(true);
+    d.apply([when]);
+    expect(bag.lastModified).toBe(
+      new Date(2026, 5, 1, 9, 30).toISOString().replace('.000Z', 'Z')
+    );
+  });
+
+  it('removes a date-time the user clears', () => {
+    const bag: Record<string, unknown> = { lastModified: iso };
+    const d = details(bag);
+    d.setText(when, '');
+    d.apply([when]);
+    expect('lastModified' in bag).toBe(false);
+  });
+
+  it('shows a read-only date-time as local text', () => {
+    const locked = { ...when, readOnly: true };
+    const d = details({ lastModified: iso });
+    expect(d.picker(locked)).toBe(false);
+    expect(d.text(locked)).toBe(new Date(ms).toLocaleString());
+  });
+
+  it('shows a date-time on a read-only waypoint as local text', () => {
+    const d = details({ lastModified: iso, readOnly: true });
+    expect(d.picker(when)).toBe(false);
+    expect(d.text(when)).toBe(new Date(ms).toLocaleString());
+  });
+
+  it('keeps a stored value that is no date-time as editable text', () => {
+    const bag: Record<string, unknown> = { lastModified: 'last spring' };
+    const d = details(bag);
+    expect(d.picker(when)).toBe(false);
+    expect(d.text(when)).toBe('last spring');
+    expect(d.valid([when])).toBe(true);
+    d.setText(when, 'last summer');
+    expect(d.error(when)).toBe(
+      'Enter a date and time like 2026-04-17T11:34:10Z'
+    );
+    d.setText(when, ' 2026-04-17T11:34:10Z ');
+    expect(d.error(when)).toBeNull();
+    d.apply([when]);
+    expect(bag.lastModified).toBe('2026-04-17T11:34:10Z');
+  });
+
+  it('does not share an edit with a same-named plain text field', () => {
+    const d = details({ lastModified: iso });
+    const plain = field('lastModified', 'text');
+    expect(d.text(plain)).toBe(iso);
+  });
+});
