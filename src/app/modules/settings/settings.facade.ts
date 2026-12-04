@@ -125,7 +125,8 @@ export class SettingsOptions {
         ['RIVERS', 'Rivers'],
         ['LAKARE', 'Lakes'],
         ['BUISGL', 'Buildings'],
-        ['LNDELV', 'Land Elevation']
+        ['LNDELV', 'Land Elevation'],
+        ['WEDKLP', 'Seagrass and Weed']
       ])
     }
   };

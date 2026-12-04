@@ -103,3 +103,43 @@ describe('S-57 buildings and land elevation', () => {
     expect(style.getStyle(spotHeight(), 1)).toBeUndefined();
   });
 });
+
+// Sea grass and weed areas (WEDKLP, CATWED 3 for sea grass) are in the S-52
+// display category "Other" too; they tell where an anchor holds badly.
+const seagrass = () =>
+  new Feature({
+    geometry: new Polygon([
+      [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0]
+      ]
+    ]),
+    layer: 'WEDKLP',
+    CATWED: 3
+  });
+
+describe('S-57 sea grass and weed areas', () => {
+  it('are offered as a layer in the settings', () => {
+    expect(new SettingsOptions().map.s57.otherLayers.get('WEDKLP')).toBe(
+      'Seagrass and Weed'
+    );
+  });
+
+  it('are drawn with the default layers', () => {
+    // chartsymbols.xml: WEDKLP area SY(WEDKLP03);LS(DASH,1,CHGRF); the
+    // symbol needs the raster sheet, which the test does not load.
+    const style = styleWith(DefaultOptions.otherLayers);
+
+    expect(hasStroke(style.getStyle(seagrass(), 1))).toBe(true);
+  });
+
+  it('are not drawn once unpicked', () => {
+    const style = styleWith(
+      DefaultOptions.otherLayers.filter((l) => l !== 'WEDKLP')
+    );
+
+    expect(style.getStyle(seagrass(), 1)).toBeUndefined();
+  });
+});
