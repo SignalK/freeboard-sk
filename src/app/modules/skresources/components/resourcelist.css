@@ -25,7 +25,8 @@
 }
 
 .resourcelist .resources.vessels,
-.resourcelist .resources.charts
+.resourcelist .resources.charts,
+.resourcelist .resources.waypoints
  {
     top: 160px;
 }

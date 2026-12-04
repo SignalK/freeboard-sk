@@ -133,6 +133,7 @@ import {
   reasonsFor,
   ruleIdentity,
   selects,
+  withRule,
   type DisplayBaseline,
   type Reasons,
   type DisplaySelection
@@ -3794,19 +3795,7 @@ export class SKResourceService {
   public addWaypointShowRule(selection: DisplaySelection) {
     const display = this.app.config.selections.waypointDisplay;
     const identity = ruleIdentity(selection);
-    const same = display.rules.find((rule) => ruleIdentity(rule) === identity);
-    if (!same) {
-      display.rules = display.rules.concat(
-        selection.ids
-          ? { ids: [...selection.ids], match: selection.match }
-          : { match: selection.match }
-      );
-    } else if (!selection.ids) {
-      // Every waypoint the match selects: it covers any listed subset.
-      delete same.ids;
-    } else if (same.ids) {
-      same.ids = [...new Set([...same.ids, ...selection.ids])];
-    }
+    display.rules = withRule(display.rules, selection);
     this.app.saveConfig();
     // A hide made before this call loses to it, once the rule selects the
     // waypoint as it loads.
@@ -3827,9 +3816,21 @@ export class SKResourceService {
   }
 
   /**
+   * @description Display exactly the waypoints a selection selects, replacing
+   * every earlier choice (`resources.show` with `exclusive`): a reset to none,
+   * then the selection as a show rule, so it also selects the matching
+   * waypoints loaded later.
+   * @param selection The waypoints to show
+   */
+  public showWaypointsExactly(selection: DisplaySelection) {
+    this.resetWaypointDisplay('none');
+    this.addWaypointShowRule(selection);
+  }
+
+  /**
    * @description Replace every earlier waypoint display choice, the user's
-   * included: display all, none, or exactly a selection, plus any waypoints
-   * listed in `explicit`. Clears the show rules and the explicit shows.
+   * included: display all or none, plus any waypoints listed in `explicit`.
+   * Clears the show rules and the explicit shows.
    * @param baseline What to display
    * @param explicit Waypoints to show by id as well (a resource group)
    */
@@ -4015,6 +4016,8 @@ export class SKResourceService {
         if (result && result.ok) {
           try {
             await this.deleteFromServer('waypoints', id);
+            // Only here is a waypoint known to be gone rather than unloaded.
+            this.selectionRemove('waypoints', id);
             if (result.checked) {
               notes.forEach((note: FBNote) => {
                 this.deleteFromServer('notes', note[0]);

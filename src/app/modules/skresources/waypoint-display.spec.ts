@@ -7,6 +7,9 @@ import {
   ruleIdentity,
   selectionKey,
   selects,
+  showModeOf,
+  liftSelectionBaseline,
+  withRule,
   type DisplayChoices,
   type DisplayEntry,
   type Reasons
@@ -51,12 +54,6 @@ describe('chosen', () => {
       chosen({ baseline: 'all', rules: [] }, explicit, 'a1', anchorage)
     ).toBe(true);
     expect(chosen(none, explicit, 'a1', anchorage)).toBe(false);
-    const exactly: DisplayChoices = {
-      baseline: { match: isMarina },
-      rules: []
-    };
-    expect(chosen(exactly, explicit, 'm1', marina)).toBe(true);
-    expect(chosen(exactly, explicit, 'a1', anchorage)).toBe(false);
   });
 
   it('displays nothing for a baseline a later release added', () => {
@@ -208,5 +205,81 @@ describe('selectionKey', () => {
 
   it('tells different selections apart', () => {
     expect(selectionKey({ ids: ['a'] })).not.toBe(selectionKey({ ids: ['b'] }));
+  });
+});
+
+describe('showModeOf', () => {
+  it('maps the two baselines the Waypoints list offers', () => {
+    expect(showModeOf('all')).toBe('all');
+    expect(showModeOf('none')).toBe('none');
+  });
+
+  it('reads a missing or unknown baseline as none, as reasonsFor does', () => {
+    expect(showModeOf(undefined)).toBe('none');
+    expect(showModeOf('nearby' as unknown as 'all')).toBe('none');
+  });
+});
+
+describe('withRule', () => {
+  const isFuel = [{ path: 'type', op: 'eq' as const, value: 'custom:fuel' }];
+
+  it('adds a rule with a new match', () => {
+    expect(withRule([{ match: isMarina }], { match: isFuel })).toEqual([
+      { match: isMarina },
+      { match: isFuel }
+    ]);
+  });
+
+  it('merges the ids of rules with the same match', () => {
+    expect(
+      withRule([{ ids: ['a'], match: isMarina }], {
+        ids: ['b', 'a'],
+        match: isMarina
+      })
+    ).toEqual([{ ids: ['a', 'b'], match: isMarina }]);
+  });
+
+  it('lets a rule without ids cover every listed subset', () => {
+    expect(
+      withRule([{ ids: ['a'], match: isMarina }], { match: isMarina })
+    ).toEqual([{ match: isMarina }]);
+    expect(
+      withRule([{ match: isMarina }], { ids: ['a'], match: isMarina })
+    ).toEqual([{ match: isMarina }]);
+  });
+
+  it('leaves the rules it was given unchanged', () => {
+    const rules = [{ ids: ['a'], match: isMarina }];
+    withRule(rules, { ids: ['b'], match: isMarina });
+    expect(rules).toEqual([{ ids: ['a'], match: isMarina }]);
+  });
+});
+
+describe('liftSelectionBaseline', () => {
+  it('turns a selection baseline into none plus a rule', () => {
+    expect(
+      liftSelectionBaseline({ baseline: { match: isMarina }, rules: [] })
+    ).toEqual({ baseline: 'none', rules: [{ match: isMarina }] });
+  });
+
+  it('displays the same waypoints afterwards', () => {
+    const saved = { baseline: { ids: ['m1'], match: isMarina }, rules: [] };
+    const lifted = liftSelectionBaseline(saved);
+    for (const [id, resource] of [
+      ['m1', marina],
+      ['m2', marina],
+      ['a1', anchorage]
+    ] as const) {
+      expect(chosen(lifted, new Set(), id, resource)).toBe(
+        selects(saved.baseline, id, resource)
+      );
+    }
+  });
+
+  it('leaves the other baselines alone', () => {
+    expect(liftSelectionBaseline({ baseline: 'all', rules: [] })).toEqual({
+      baseline: 'all',
+      rules: []
+    });
   });
 });

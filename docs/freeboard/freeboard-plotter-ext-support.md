@@ -547,10 +547,13 @@ property.
   id. Nothing records a hide.
 - **Show rules and baseline.** `selections.waypointDisplay` holds the show rules
   made by `resources.show({ match })` (each a `{ ids?, match }` selection,
-  deduplicated) and the baseline set by the last reset: `'all'`, `'none'`, or the
-  selection of an `exclusive` show. Before any reset the baseline is `'all'`, so
-  every loaded waypoint is shown; a config saved without `waypointDisplay` gets
-  that default too.
+  deduplicated) and the baseline set by the last reset: `'all'` or `'none'`.
+  Before any reset the baseline is `'all'`, so every loaded waypoint is shown; a
+  config saved without `waypointDisplay` gets that default too. The Waypoints
+  list's **Include** dropdown displays and sets it. An `exclusive` show is a
+  reset to `'none'` followed by the selection as a show rule, which displays the
+  same waypoints. Configs saved before that change kept the selection as the
+  baseline; loading one converts it the same way.
 - **The cache and its flag.** The waypoint cache holds every loaded waypoint,
   shown or not, and `[2]` is whether it is shown. It is decided once, when the
   waypoint first enters the cache (`mergeWaypoints`, the one way in): shown if
@@ -564,9 +567,11 @@ property.
   flag stays, as the spec's standing choice requires.
 - **The latest choice wins.** A new rule sets the flag of every cached waypoint
   it selects, including ones the user unticked, and leaves the others alone. A
-  reset (`all`, `exclusive`, the Waypoints list's check-all and uncheck-all, or
+  reset (`all`, `exclusive`, the Waypoints list's **Include** dropdown, or
   applying a resource group) clears the rules and the explicit shows, then
-  decides every cached flag again. A tick or untick changes one flag.
+  decides every cached flag again. A tick or untick changes one flag, and the
+  list's **Check all** / **Clear all** (offered while a search or the name
+  filter narrows the list) tick or untick the listed rows.
 - **One answer.** `SKResourceService.waypointShown` (the cached flag, or for a
   waypoint not loaded yet, what the choices make of it) drives both the map
   layer (`visibleWaypoints`) and the Waypoints list's checkboxes.
@@ -602,7 +607,7 @@ drawn above a zoom level. Following the spec's rule for coarser hosts,
 | `show({ match })` | adds a show rule | `typeNotSupported` | `typeNotSupported` | layer on |
 | `show({ all: true })` | reset: show all | list check-all | every chart shown, and later ones | layer on |
 | `hide({ all: true })` | reset: show none | list uncheck-all | every chart hidden | layer off |
-| `show({ ids?, match?, exclusive: true })` | reset: exactly the selection | `typeNotSupported` | `typeNotSupported` | `typeNotSupported` |
+| `show({ ids?, match?, exclusive: true })` | reset to none, then the selection as a show rule | `typeNotSupported` | `typeNotSupported` | `typeNotSupported` |
 
 Routes, regions and charts are small, user-curated stores, so Freeboard takes
 only the `all` resets for them, as the spec allows. Hiding every route has the

@@ -1,7 +1,7 @@
 // The waypoint display choices made by property or for the whole type
-// (`resources.displayMatch`, and the Waypoints list's check-all). They are
-// saved as a short list of rules and never expanded into waypoint ids, so a
-// waypoint source too large to read in full can still be displayed by them.
+// (`resources.displayMatch`, and the Waypoints list's Include dropdown). They
+// are saved as a short list of rules and never expanded into waypoint ids, so
+// a waypoint source too large to read in full can still be displayed by them.
 
 import { evalCondition } from '../plotterext/filter-condition';
 import type { ResourceFilterCondition } from '../plotterext/types';
@@ -13,10 +13,17 @@ export interface DisplaySelection {
 }
 
 /**
- * What the last reset displays: every waypoint, none, or exactly a selection.
- * Before any reset it is `all`.
+ * What the last reset displays: every waypoint or none. "Exactly these"
+ * (`exclusive`) is a reset to `none` plus a show rule. Before any reset it is
+ * `all`.
  */
-export type DisplayBaseline = 'none' | 'all' | DisplaySelection;
+export type DisplayBaseline = 'none' | 'all';
+
+/**
+ * A baseline as saved. Releases before #1459 saved an `exclusive` selection
+ * as the baseline; `liftSelectionBaseline` turns one into a rule on load.
+ */
+export type SavedDisplayBaseline = DisplayBaseline | DisplaySelection;
 
 /** The saved choices: the last reset, and the show rules made since. */
 export interface DisplayChoices {
@@ -66,9 +73,7 @@ export function reasonsFor(
   const { baseline } = choices;
   return {
     explicit: explicit.has(id),
-    baseline:
-      baseline === 'all' ||
-      (typeof baseline === 'object' && selects(baseline, id, resource)),
+    baseline: baseline === 'all',
     rules: choices.rules
       .filter((rule) => selects(rule, id, resource))
       .map(ruleIdentity)
@@ -176,4 +181,59 @@ export function mergeIntoCache<R>(
     entries: cache.filter((entry) => !loaded.has(entry[0])).concat(merged),
     reasons
   };
+}
+
+/**
+ * The Waypoints list's Include dropdown value for a baseline. One it does
+ * not know (a later release's) reads as `none`, as `reasonsFor` treats it.
+ */
+export function showModeOf(
+  baseline: DisplayBaseline | undefined
+): DisplayBaseline {
+  return baseline === 'all' ? 'all' : 'none';
+}
+
+/**
+ * The rules with a show rule added. Rules with the same `match` are kept as
+ * one, so the saved list stays short however often an extension calls: a
+ * rule without `ids` covers every listed subset, and listed ids are merged.
+ */
+export function withRule(
+  rules: readonly DisplaySelection[],
+  selection: DisplaySelection
+): DisplaySelection[] {
+  const identity = ruleIdentity(selection);
+  const at = rules.findIndex((rule) => ruleIdentity(rule) === identity);
+  if (at === -1) {
+    return rules.concat(
+      selection.ids
+        ? { ids: [...selection.ids], match: selection.match }
+        : { match: selection.match }
+    );
+  }
+  const same = rules[at];
+  const merged: DisplaySelection =
+    !selection.ids || !same.ids
+      ? { match: same.match }
+      : {
+          ids: [...new Set([...same.ids, ...selection.ids])],
+          match: same.match
+        };
+  return rules.map((rule, i) => (i === at ? merged : rule));
+}
+
+/**
+ * Saved choices whose baseline is a selection, as releases before #1459
+ * saved an `exclusive` show: the same display as baseline `none` plus that
+ * selection as a rule. Other baselines, including any a later release adds,
+ * are left as they are.
+ */
+export function liftSelectionBaseline(choices: {
+  baseline: SavedDisplayBaseline;
+  rules: DisplaySelection[];
+}): DisplayChoices {
+  const { baseline, rules } = choices;
+  return baseline && typeof baseline === 'object'
+    ? { baseline: 'none', rules: withRule(rules, baseline) }
+    : { baseline, rules };
 }

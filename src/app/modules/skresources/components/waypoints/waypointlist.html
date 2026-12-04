@@ -57,20 +57,48 @@
             <mat-icon>refresh</mat-icon>
           </button>
         </div>
-        <div>
-          <mat-checkbox
-            #selall
-            [disabled]="filteredList().length === 0 || disableRefresh"
-            [checked]="allSel"
-            [indeterminate]="someSel"
-            (change)="toggleAll($event.checked)"
-            [matTooltip]="(!selall.checked || someSel) ? 'Select All' : 'Deselect All'"
-            matTooltipPosition="below"
-          >
-          </mat-checkbox>
-        </div>
       </div>
     </mat-card-content>
+    <div class="show-row">
+      <span>Include</span>
+      <mat-form-field
+        class="show-mode"
+        appearance="outline"
+        subscriptSizing="dynamic"
+      >
+        <mat-select
+          [value]="showMode()"
+          [disabled]="disableRefresh"
+          (valueChange)="setShowMode($event)"
+          panelWidth=""
+          aria-label="Show on map"
+        >
+          <mat-option value="all">All waypoints</mat-option>
+          <mat-option value="none">Only checked</mat-option>
+        </mat-select>
+      </mat-form-field>
+      @if (isNarrowed()) {
+      <span style="flex: 1 1 auto"></span>
+      <button
+        mat-button
+        [disabled]="filteredList().length === 0 || allSel || disableRefresh"
+        (click)="checkListed(true)"
+        matTooltip="Show the listed waypoints"
+        matTooltipPosition="below"
+      >
+        Check all
+      </button>
+      <button
+        mat-button
+        [disabled]="(!allSel && !someSel) || disableRefresh"
+        (click)="checkListed(false)"
+        matTooltip="Hide the listed waypoints"
+        matTooltipPosition="below"
+      >
+        Clear all
+      </button>
+      }
+    </div>
   </mat-card>
 
   <div class="resources waypoints">

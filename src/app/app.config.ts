@@ -13,6 +13,7 @@ import { SKVessel } from './modules';
 import { migrateTrailSource } from './modules/skstream/track-source';
 import { AIS_FILTER_PLEASURE } from './lib/ais-filter';
 import { AIS_FISHING_TYPE_ID } from './modules/icons/vessels';
+import { liftSelectionBaseline } from './modules/skresources/waypoint-display';
 
 const isSection = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -206,6 +207,14 @@ function migrate(settings: LegacyAppConfig) {
     }
     // legacy notes selections section
     delete selections.notes;
+    // an `exclusive` show saved as the baseline is now a reset plus a rule
+    const display = selections.waypointDisplay;
+    if (isSection(display) && isSection(display.baseline)) {
+      selections.waypointDisplay = liftSelectionBaseline({
+        baseline: display.baseline,
+        rules: Array.isArray(display.rules) ? display.rules : []
+      });
+    }
     // The ship-type filter's 30 row covered all of the 30s until fishing got
     // its own row with that id. Tick the new Pleasure row wherever 30 was
     // ticked, once: after this, unticking Pleasure must stick.

@@ -23,6 +23,7 @@ import { ScrollingModule } from '@angular/cdk/scrolling';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatSelectModule } from '@angular/material/select';
 
 import { AppFacade } from 'src/app/app.facade';
 import { Position } from 'src/app/types';
@@ -54,6 +55,7 @@ import {
   WaypointSearchDialogData,
   WaypointSearchDialogResult
 } from './waypoint-search-dialog';
+import { DisplayBaseline, showModeOf } from '../../waypoint-display';
 
 /** How often a distance search is checked again as the boat moves. */
 const DISTANCE_RECHECK_MS = 10_000;
@@ -88,6 +90,38 @@ const DISTANCE_RECHECK_MS = 10_000;
         border-bottom: silver 1px outset;
       }
 
+      .show-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 8px 4px 8px;
+        min-height: 36px;
+      }
+
+      .show-mode {
+        width: 130px;
+        font-size: 12px;
+      }
+      .show-mode ::ng-deep .mat-mdc-text-field-wrapper {
+        padding-top: 0;
+        padding-bottom: 0;
+      }
+      .show-mode ::ng-deep .mat-mdc-form-field-infix {
+        min-height: 30px;
+        padding-top: 6px;
+        padding-bottom: 4px;
+      }
+      .show-mode ::ng-deep .mat-mdc-select-value {
+        font-size: 12px;
+      }
+
+      .show-row button {
+        min-width: 0;
+        padding: 0 4px;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
       .wpt-summary {
         font-size: 9pt;
         line-height: 14px;
@@ -110,7 +144,8 @@ const DISTANCE_RECHECK_MS = 10_000;
     MatInputModule,
     ScrollingModule,
     MatProgressBarModule,
-    MatChipsModule
+    MatChipsModule,
+    MatSelectModule
   ]
 })
 export class WaypointListComponent extends ResourceListBase {
@@ -389,18 +424,25 @@ export class WaypointListComponent extends ResourceListBase {
     this.doFilter();
   }
 
+  /** The Include dropdown's value: the saved baseline. */
+  protected showMode(): DisplayBaseline {
+    return showModeOf(this.app.config.selections.waypointDisplay.baseline);
+  }
+
   /**
-   * @description Toggle selections on / off
-   * @param checked Determines if all checkboxes are checked or unchecked
+   * Pick an Include option: a reset, which also clears the show rules and the
+   * checked waypoints.
    */
-  protected override toggleAll(checked: boolean) {
-    if (!this.isNarrowed()) {
-      this.markAll(checked);
-      this.skres.setAllStoredVisible('waypoints', checked);
-      return;
-    }
-    // A narrowed list: only the listed rows, as ticking each one would. The
-    // destination stays shown, as its own row's checkbox does.
+  protected setShowMode(mode: DisplayBaseline) {
+    this.skres.resetWaypointDisplay(mode);
+  }
+
+  /**
+   * Check all / Clear all: only the listed rows, as ticking each one would.
+   * The destination stays shown, as its own row's checkbox does.
+   * @param checked Check the rows when true, clear them when false
+   */
+  protected checkListed(checked: boolean) {
     const active = this.activeWaypoint();
     const ids = this.filteredList()
       .map((w) => w[0])
