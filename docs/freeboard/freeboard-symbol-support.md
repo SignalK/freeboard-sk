@@ -167,21 +167,28 @@ uses it.
 
 ## GPX import / export
 
-A symbol may declare a **`gpxSym`** (GPX `<sym>`) and **`gpxType`** (GPX
-`<type>`) so symbol choices survive GPX round-trips.
+A waypoint's icon travels through GPX in two ways:
+
+- **`<extensions><signalk><skIcon>`** carries `skIcon` exactly, for any waypoint
+  type, with or without a template (#1452). It is what Freeboard reads back.
+- **`<sym>` / `<type>`**: a symbol may declare a **`gpxSym`** (GPX `<sym>`) and
+  **`gpxType`** (GPX `<type>`), so its choice reaches other GPX readers, and comes
+  back from files that carry no `<skIcon>`.
 
 - **Import** (`gpxload-dialog` → `transformWaypoint`): for each imported waypoint
   with a `<sym>`, match in order: (1) a symbol whose `gpxSym` equals the file's
   `<sym>`, else (2) a symbol whose local **id** equals the `<sym>`. On a match,
   the waypoint is stored as `type: "waypoint"` with `skIcon` set to the symbol's
-  canonical `namespace:id`. No match → default waypoint marker. Matching is exact
-  and case-sensitive, and uses only `<sym>` (not `<type>`).
-- **Export** (`sk2gpx` → `packageWaypoint`): a waypoint in the `waypoint` category
+  canonical `namespace:id`. Matching is exact and case-sensitive, and uses
+  `<sym>` (not `<type>`). A `<signalk><skIcon>` then wins over that match, and
+  is stored as written even when the symbol isn't installed (the map falls back
+  to the type's icon until it is). Neither → default waypoint marker.
+- **Export** (`sk2gpx` → `packageWaypoint`): every waypoint with an `skIcon`
+  writes `<signalk><skIcon>`. In addition, a waypoint in the `waypoint` category
   (its `type` is `waypoint`, missing, or unrecognised) whose `skIcon` resolves to
   an external symbol writes that symbol's `gpxType` → `<type>` and `gpxSym` →
-  `<sym>` (each only when present). Built-in icons, `default:` pins, and the other
-  categories export as before, including a provider symbol a template overriding
-  one of those types allows: only the `waypoint` category writes a mapping.
+  `<sym>` (each only when present). Only the `waypoint` category writes a
+  mapping, including under a template overriding another type.
 
 ## Implementation notes (for agents)
 
@@ -218,8 +225,8 @@ for any type),
 
 If no provider is installed (or it publishes no symbols): all pickers and the
 chart use the built-in icons unchanged; "Show all symbols" shows the built-ins;
-GPX import falls back to default markers; GPX export writes whatever the waypoint
-already carried.
+GPX import keeps a file's `<skIcon>` but draws a provider symbol as the default
+marker; GPX export writes whatever the waypoint already carried.
 
 ## See also
 
