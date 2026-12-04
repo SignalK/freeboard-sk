@@ -52,4 +52,11 @@ describe('Waypoint Details dialog', () => {
     await s.showWaypointInfo('w1');
     expect(editWaypointInfo).toHaveBeenCalledExactlyOnceWith('w1');
   });
+
+  it("opens from a map popover's Info too", async () => {
+    const { s, opened } = svc(undefined);
+    s.resourceProperties({ id: 'w1', type: 'waypoint' });
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    expect(opened[0].component).toBe(WaypointInfoDialog);
+  });
 });

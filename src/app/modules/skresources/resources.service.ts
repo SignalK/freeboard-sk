@@ -761,7 +761,7 @@ export class SKResourceService {
   resourceProperties(r: { id: string; type: string }) {
     switch (r.type) {
       case 'waypoint':
-        this.editWaypointInfo(r.id);
+        this.showWaypointInfo(r.id);
         break;
       case 'route':
         this.editRouteInfo(r.id);
