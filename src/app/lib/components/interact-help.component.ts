@@ -79,26 +79,36 @@ export const ROUTE_EDIT_MODE_KEY = 'fb-route-edit-panel-mode';
           [icon]="{ class: '', name: mode.iconName }"
           (closed)="close()"
         >
+          <!-- Laid out like the popover's own Close button, so the three
+               line up. -->
           <div popoverTitleActions class="_ap_title_actions">
-            <!-- Not a button: a press here moves the card. -->
-            <div
-              class="_ap_move_handle"
-              data-fb-move-handle
-              matTooltip="Drag to move"
-              matTooltipTouchGestures="off"
-            >
-              <mat-icon>open_with</mat-icon>
+            <div>
+              <!-- A button only in looks: a press here moves the card. -->
+              <button
+                type="button"
+                class="_ap_move_handle"
+                mat-icon-button
+                data-fb-move-handle
+                tabindex="-1"
+                aria-hidden="true"
+                matTooltip="Drag to move"
+                matTooltipTouchGestures="off"
+              >
+                <mat-icon>open_with</mat-icon>
+              </button>
             </div>
-            <button
-              mat-icon-button
-              [matTooltip]="compact() ? 'Show details' : 'Compact view'"
-              [attr.aria-label]="compact() ? 'Show details' : 'Compact view'"
-              (click)="toggleCompact()"
-            >
-              <mat-icon>{{
-                compact() ? 'open_in_full' : 'close_fullscreen'
-              }}</mat-icon>
-            </button>
+            <div>
+              <button
+                mat-icon-button
+                [matTooltip]="compact() ? 'Show details' : 'Compact view'"
+                [attr.aria-label]="compact() ? 'Show details' : 'Compact view'"
+                (click)="toggleCompact()"
+              >
+                <mat-icon>{{
+                  compact() ? 'open_in_full' : 'close_fullscreen'
+                }}</mat-icon>
+              </button>
+            </div>
           </div>
           @if (!compact()) {
             <fb-measurements
@@ -275,13 +285,9 @@ export const ROUTE_EDIT_MODE_KEY = 'fb-route-edit-panel-mode';
 
       ._ap_title_actions {
         display: flex;
-        align-items: center;
       }
 
       ._ap_move_handle {
-        display: flex;
-        align-items: center;
-        padding: 0 4px;
         cursor: grab;
         opacity: 0.6;
         touch-action: none;

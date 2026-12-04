@@ -273,7 +273,7 @@ describe('InteractionHelpComponent — compact route card', () => {
   const toggle = (fixture: ComponentFixture<InteractionHelpComponent>) => {
     (
       el(fixture).querySelector(
-        '._ap_title_actions button'
+        '._ap_title_actions button:not([data-fb-move-handle])'
       ) as HTMLButtonElement
     ).click();
     fixture.detectChanges();
