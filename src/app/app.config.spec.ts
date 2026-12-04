@@ -603,7 +603,7 @@ describe('cleanConfig() defaults', () => {
       'openstreetmap',
       'openseamap'
     ]);
-    expect(defaultConfig().map.s57Options.otherLayers).toHaveLength(9);
+    expect(defaultConfig().map.s57Options.otherLayers).toHaveLength(10);
   });
 
   it('fills a setting saved without a value', () => {

@@ -68,7 +68,8 @@ export const DefaultOptions: Options = {
     'RIVERS',
     'LAKARE',
     'BUISGL',
-    'LNDELV'
+    'LNDELV',
+    'WEDKLP'
   ],
   depthUnit: 'm'
 };
