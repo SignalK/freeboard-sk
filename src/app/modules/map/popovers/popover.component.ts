@@ -79,6 +79,8 @@ measure: boolean= measure mode;
               &nbsp;{{ title }}
             }
           </div>
+          <!-- Extra title bar controls a host puts before Close. -->
+          <ng-content select="[popoverTitleActions]"></ng-content>
           @if (navTo) {
             <div style="">
               <button
