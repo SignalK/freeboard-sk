@@ -14,6 +14,7 @@ import {
 import { FALLBACK_BASE_UNITS } from './template-units';
 import {
   DISTANCE_RECHECK_MS,
+  MAP_NAME_DELAY_MS,
   WaypointSearchService
 } from './waypoint-search.service';
 
@@ -81,12 +82,15 @@ describe('WaypointSearchService', () => {
   });
 
   it('puts itself on the map once while active, and takes itself off', () => {
+    vi.useFakeTimers();
     TestBed.tick();
     expect(setHostResourceFilter).not.toHaveBeenCalled();
 
     search.setName('a');
+    vi.advanceTimersByTime(MAP_NAME_DELAY_MS);
     TestBed.tick();
     search.setName('ab');
+    vi.advanceTimersByTime(MAP_NAME_DELAY_MS);
     TestBed.tick();
     expect(setHostResourceFilter).toHaveBeenCalledOnce();
     const [type, entry] = setHostResourceFilter.mock.calls[0];
@@ -105,6 +109,15 @@ describe('WaypointSearchService', () => {
     setHostResourceFilter.mock.calls[0][1]?.onClear();
     expect(search.active()).toBeNull();
     expect(search.name()).toBe('');
+  });
+
+  it('keeps the same position while the boat is still, so nothing redraws', () => {
+    vi.useFakeTimers();
+    within(2000);
+    TestBed.tick();
+    const before = search.vesselAt();
+    vi.advanceTimersByTime(DISTANCE_RECHECK_MS);
+    expect(search.vesselAt()).toBe(before);
   });
 
   it('follows the boat for a distance, checking again every 10 s', () => {

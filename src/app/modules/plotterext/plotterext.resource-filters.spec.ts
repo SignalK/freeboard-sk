@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { effect, signal, type Provider } from '@angular/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 import { SignalKClient } from 'signalk-client-angular';
 import type { MethodHandler, RpcError } from 'signalk-plotterext-bus/host';
@@ -16,7 +16,10 @@ import { CourseService } from '../course/course.service';
 import { MapService } from '../map/ol/lib/map.service';
 import { SKStreamFacade } from '../skstream/skstream.facade';
 import { ResourceTemplatesService } from '../skresources/templates/resource-templates.service';
-import { WaypointSearchService } from '../skresources/templates/waypoint-search.service';
+import {
+  MAP_NAME_DELAY_MS,
+  WaypointSearchService
+} from '../skresources/templates/waypoint-search.service';
 import {
   BUILTIN_WAYPOINT_TEMPLATES,
   ResourceTemplate,
@@ -402,8 +405,17 @@ describe('PlotterExtensionService resource display filters', () => {
     };
 
     beforeEach(() => {
+      vi.useFakeTimers();
       search = TestBed.inject(WaypointSearchService);
     });
+    afterEach(() => vi.useRealTimers());
+
+    /** Type a name into the list, and let the map catch up. */
+    const typeName = (name: string) => {
+      search.setName(name);
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS);
+      TestBed.tick();
+    };
 
     it('filters the map as it filters the list, with a chip and no extension told', () => {
       const publish = vi.spyOn(
@@ -428,8 +440,7 @@ describe('PlotterExtensionService resource display filters', () => {
       TestBed.tick();
       const entry = service.resourceFilters()['waypoints'][HOST_FILTER_SOURCE];
 
-      search.setName('WPT-C');
-      TestBed.tick();
+      typeName('WPT-C');
       expect(shownWaypoints()).toEqual(['wpt-c']);
       expect(service.filterChips()[0].label).toBe(
         'Waypoints: Marina, Diesel: yes, "WPT-C"'
@@ -446,10 +457,29 @@ describe('PlotterExtensionService resource display filters', () => {
     });
 
     it('filters by name alone', () => {
-      search.setName('b');
-      TestBed.tick();
+      typeName('b');
       expect(shownWaypoints()).toEqual(['wpt-b']);
       expect(service.filterChips()[0].label).toBe('Waypoints: "b"');
+    });
+
+    it('redraws the map once a typed name settles, not on every key', () => {
+      search.setName('w');
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS - 1);
+      search.setName('wpt-');
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS - 1);
+      search.setName('wpt-d');
+      TestBed.tick();
+      expect(service.visibleWaypoints()).toBe(waypoints());
+      expect(service.filterChips()).toEqual([]);
+
+      vi.advanceTimersByTime(MAP_NAME_DELAY_MS);
+      TestBed.tick();
+      expect(shownWaypoints()).toEqual(['wpt-d']);
+
+      // Clearing the name reaches the map at once.
+      search.setName('');
+      TestBed.tick();
+      expect(service.visibleWaypoints()).toBe(waypoints());
     });
 
     it("stacks with an extension's filter and never hides the active waypoint", async () => {
@@ -483,8 +513,7 @@ describe('PlotterExtensionService resource display filters', () => {
 
     it("clears the list's filter from the chip's ✕, and can be set again", () => {
       search.set(DIESEL_MARINAS);
-      search.setName('wpt');
-      TestBed.tick();
+      typeName('wpt');
 
       service.clearResourceFilter(HOST_FILTER_SOURCE, 'waypoints');
       expect(search.filtering()).toBe(false);
@@ -493,9 +522,9 @@ describe('PlotterExtensionService resource display filters', () => {
       expect(service.visibleWaypoints()).toBe(waypoints());
 
       // Filtering again before the effects run still reaches the map.
-      search.setName('wpt-d');
+      search.set({ templateId: 'custom:marina', criteria: [] });
       TestBed.tick();
-      expect(shownWaypoints()).toEqual(['wpt-d']);
+      expect(shownWaypoints()).toEqual(['wpt-a', 'wpt-b', 'wpt-c']);
     });
 
     it('removes the chip when the list clears its filter', () => {

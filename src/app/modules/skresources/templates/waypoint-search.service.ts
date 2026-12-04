@@ -26,6 +26,18 @@ import {
 /** How often a distance search is checked again as the boat moves. */
 export const DISTANCE_RECHECK_MS = 10_000;
 
+/**
+ * How long the map waits after the name filter last changed before it
+ * follows. Each change redraws the whole waypoint layer, so typing a name
+ * redraws it once, not once per key. The list follows at once.
+ */
+export const MAP_NAME_DELAY_MS = 300;
+
+const samePosition = (a: Position | null, b: Position | null) =>
+  a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+
+type NamedWaypoint = SearchableWaypoint & { name?: string | null };
+
 /** The search's chips: the template, the distance, one per field condition. */
 export interface WaypointSearchChips {
   template: string | null;
@@ -49,9 +61,18 @@ export class WaypointSearchService {
   private injector = inject(Injector);
   private readonly current = signal<WaypointSearch | null>(null);
   private readonly nameText = signal('');
+  /** The name filter as the map applies it: nameText, debounced. */
+  private readonly mapNameText = signal('');
+  private nameTimer?: ReturnType<typeof setTimeout>;
   /** Bumped every DISTANCE_RECHECK_MS while a distance search is active. */
   private readonly recheck = signal(0);
   private onMap = false;
+  /**
+   * Bumped when the map chip's ✕ removes the entry, so the map effect runs
+   * again even if the filter is active once more before it does: from its
+   * point of view the filter never stopped.
+   */
+  private readonly removedFromMap = signal(0);
 
   /** The search as it applies to the templates there are now. */
   readonly active = computed(() =>
@@ -61,8 +82,13 @@ export class WaypointSearchService {
   /** The name filter: waypoints whose name contains it, any case. */
   readonly name = this.nameText.asReadonly();
 
-  /** Whether the list, and so the map, shows only some waypoints. */
+  /** Whether the list shows only some waypoints. */
   readonly filtering = computed(() => !!this.nameText() || !!this.active());
+
+  /** Whether the map does: the list's filter, with the name debounced. */
+  private readonly mapFiltering = computed(
+    () => !!this.mapNameText() || !!this.active()
+  );
 
   private readonly hasDistance = computed(
     () => this.active()?.withinMetres !== undefined
@@ -72,20 +98,24 @@ export class WaypointSearchService {
    * Where the vessel was when a distance search was last checked: null
    * without a distance search or without a current fix. Re-read every
    * DISTANCE_RECHECK_MS rather than on every position update, so rows and
-   * markers don't flicker at the limit.
+   * markers don't flicker at the limit. Unchanged while the boat is still,
+   * so a re-check at anchor redraws nothing.
    */
-  readonly vesselAt = computed<Position | null>(() => {
-    if (!this.hasDistance()) {
-      return null;
-    }
-    this.recheck();
-    const self = this.app.data.vessels.self;
-    return self.positionReceived &&
-      self.position &&
-      !this.stream.selfPositionStale()
-      ? [self.position[0], self.position[1]]
-      : null;
-  });
+  readonly vesselAt = computed<Position | null>(
+    () => {
+      if (!this.hasDistance()) {
+        return null;
+      }
+      this.recheck();
+      const self = this.app.data.vessels.self;
+      return self.positionReceived &&
+        self.position &&
+        !this.stream.selfPositionStale()
+        ? [self.position[0], self.position[1]]
+        : null;
+    },
+    { equal: samePosition }
+  );
 
   /** The search's chips, or null without a search. */
   readonly chips = computed<WaypointSearchChips | null>(() => {
@@ -139,7 +169,7 @@ export class WaypointSearchService {
   /** The map chip's label, e.g. `Waypoints: Marina, Diesel: yes`. */
   readonly mapLabel = computed(() => {
     const chips = this.chips();
-    const name = this.nameText();
+    const name = this.mapNameText();
     const parts = [
       ...(chips?.template ? [chips.template] : []),
       ...(chips?.criteria.map((c) => c.label) ?? []),
@@ -166,17 +196,19 @@ export class WaypointSearchService {
       onCleanup(() => clearInterval(timer));
     });
     effect(() => {
-      const filtering = this.filtering();
+      const filtering = this.mapFiltering();
+      this.removedFromMap();
       untracked(() => this.showOnMap(filtering));
     });
   }
 
   /**
-   * Whether a waypoint passes the filter, as the list and the map test it.
-   * Reads the filter's signals, so a computed that calls it follows them.
+   * Whether a waypoint passes the list's filter. The map applies the same
+   * test with the debounced name. Reads the filter's signals, so a computed
+   * that calls it follows them.
    */
-  matches(waypoint: SearchableWaypoint & { name?: string | null }): boolean {
-    const text = this.nameText().toLowerCase();
+  matches(waypoint: NamedWaypoint, name = this.nameText()): boolean {
+    const text = name.toLowerCase();
     if (text && !waypoint.name?.toLowerCase().includes(text)) {
       return false;
     }
@@ -197,13 +229,24 @@ export class WaypointSearchService {
   }
 
   setName(text: string) {
-    this.nameText.set(text ?? '');
+    const name = text ?? '';
+    this.nameText.set(name);
+    clearTimeout(this.nameTimer);
+    // Clearing reaches the map at once; a name it waits for.
+    if (!name) {
+      this.mapNameText.set('');
+    } else {
+      this.nameTimer = setTimeout(
+        () => this.mapNameText.set(name),
+        MAP_NAME_DELAY_MS
+      );
+    }
   }
 
   /** Clear the whole filter: the name and the search. */
   clear() {
     this.current.set(null);
-    this.nameText.set('');
+    this.setName('');
   }
 
   /** Drop the template and its field conditions, keeping the distance. */
@@ -247,10 +290,11 @@ export class WaypointSearchService {
         ? {
             label: () => this.mapLabel(),
             test: (_id, resource) =>
-              this.matches(resource as SearchableWaypoint),
+              this.matches(resource as NamedWaypoint, this.mapNameText()),
             // The ✕ has removed the entry already.
             onClear: () => {
               this.onMap = false;
+              this.removedFromMap.update((n) => n + 1);
               this.clear();
             }
           }

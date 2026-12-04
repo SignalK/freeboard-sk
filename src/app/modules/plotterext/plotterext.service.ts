@@ -205,8 +205,8 @@ const isFilterable = (type: string): type is FilterableResourceType =>
   (FILTERABLE_TYPES as readonly string[]).includes(type);
 
 /**
- * The display-filter source of Freeboard's own filter. Extension ids are
- * plugin ids, which cannot contain a `:`, so it never collides with one.
+ * The display-filter source of Freeboard's own filter. No extension may have
+ * this id: a manifest under it is ignored.
  */
 export const HOST_FILTER_SOURCE = 'freeboard:list';
 
@@ -2446,7 +2446,9 @@ export class PlotterExtensionService {
         for (const [id, value] of Object.entries(
           response as Record<string, unknown>
         )) {
-          if (this.isManifest(value)) {
+          // The reserved id would let an extension's filter replace, or
+          // clear, Freeboard's own.
+          if (id !== HOST_FILTER_SOURCE && this.isManifest(value)) {
             manifests[id] = value as PlotterExtensionManifest;
           }
         }

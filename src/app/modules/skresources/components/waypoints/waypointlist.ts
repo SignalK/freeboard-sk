@@ -176,13 +176,20 @@ export class WaypointListComponent extends ResourceListBase {
     this.filterText = this.searchSvc.name();
     effect(() => {
       const name = this.searchSvc.name();
+      // Typing has filtered already; this catches a change made elsewhere,
+      // the map chip's ✕.
+      untracked(() => {
+        if (name !== this.filterText) {
+          this.filterText = name;
+          this.doFilter();
+        }
+      });
+    });
+    effect(() => {
       this.searchSvc.active();
       this.searchSvc.vesselAt();
       this.templates.waypointTemplates();
-      untracked(() => {
-        this.filterText = name;
-        this.doFilter();
-      });
+      untracked(() => this.doFilter());
     });
   }
 
@@ -246,6 +253,9 @@ export class WaypointListComponent extends ResourceListBase {
   }
 
   protected override filterKeyUp(value: string) {
+    if ((value ?? '') === this.searchSvc.name()) {
+      return;
+    }
     this.searchSvc.setName(value);
     super.filterKeyUp(value);
   }
