@@ -32,6 +32,11 @@ import {
   TrackDialog,
   ChartPropertiesDialog
 } from '.';
+import {
+  WaypointInfoDialog,
+  WaypointInfoDialogData,
+  WaypointInfoDialogResult
+} from './components/waypoints/waypoint-info-dialog';
 import { processUrlTokens } from 'src/app/app.config';
 import {
   chartFromOverlay,
@@ -3964,6 +3969,45 @@ export class SKResourceService {
           } catch (err) {
             this.app.parseHttpErrorResponse(err);
           }
+        }
+      });
+  }
+
+  /**
+   * @description Fetch Waypoint with supplied id and show its details, read
+   * only, in a dialog: what the info panel shows, for when it isn't used.
+   * Edit there opens the edit dialog.
+   * @param id waypoint identifier
+   */
+  public async showWaypointInfo(id: string) {
+    if (!id) {
+      return;
+    }
+    let wpt: SKWaypoint;
+    try {
+      this.app.sIsFetching.set(true);
+      wpt = await this.fromServer('waypoints', id);
+      this.app.sIsFetching.set(false);
+    } catch (err) {
+      this.app.sIsFetching.set(false);
+      this.app.parseHttpErrorResponse(err);
+      return;
+    }
+    this.dialog
+      .open<
+        WaypointInfoDialog,
+        WaypointInfoDialogData,
+        WaypointInfoDialogResult
+      >(WaypointInfoDialog, {
+        width: '500px',
+        maxWidth: '100vw',
+        maxHeight: '100vh',
+        data: { waypoint: wpt }
+      })
+      .afterClosed()
+      .subscribe((r) => {
+        if (r === 'edit') {
+          this.editWaypointInfo(id);
         }
       });
   }

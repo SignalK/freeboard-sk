@@ -1600,7 +1600,7 @@ export class AppComponent {
     } else if (collection === 'regions' && !this.app.useInfoPanel()) {
       this.skres.editRegionInfo(id);
     } else if (collection === 'waypoints' && !this.app.useInfoPanel()) {
-      this.skres.editWaypointInfo(id);
+      this.skres.showWaypointInfo(id);
     } else if (collection === 'routes' && !this.app.useInfoPanel()) {
       this.skres.editRouteInfo(id);
     } else {

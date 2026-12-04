@@ -19,19 +19,12 @@ import { MatListModule } from '@angular/material/list';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatDialog } from '@angular/material/dialog';
 
-import { RemarkModule } from 'ngx-remark';
-import { markdownProcessor } from '../../../../lib/markdown';
-
 import { AppFacade } from 'src/app/app.facade';
 import { AppIconDef, getResourceIcon } from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { SKResourceService } from '../../resources.service';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
-import {
-  DetailView,
-  detailView,
-  displayFields
-} from '../../templates/template-display';
+import { WaypointDetails } from './waypoint-details';
 import { FBNotes, Position } from 'src/app/types';
 import {
   FBResourceGroups,
@@ -52,68 +45,20 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     MatListModule,
     MatExpansionModule,
     CoordsPipe,
-    RemarkModule
+    WaypointDetails
   ],
   templateUrl: `waypoint-panel.html`,
   styles: [
     `
-      .wpt-template-fields {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        gap: 2px 10px;
-        font-size: 10pt;
-        padding-bottom: 8px;
-      }
-
-      .wpt-field-title {
-        font-weight: bold;
-      }
-
-      .wpt-field-value {
-        overflow-wrap: anywhere;
-      }
-
-      .wpt-source {
-        font-style: italic;
-      }
-
       .wpt-details {
         flex: 2 1 auto;
         overflow-y: auto;
         padding-left: 5px;
       }
-
-      .wpt-description {
-        display: block;
-        padding-bottom: 8px;
-      }
-
-      .wpt-view {
-        display: block;
-        font-size: 10pt;
-        padding-bottom: 8px;
-      }
-
-      .wpt-view ::ng-deep table {
-        border-collapse: collapse;
-      }
-
-      .wpt-view ::ng-deep th,
-      .wpt-view ::ng-deep td {
-        padding: 1px 10px 1px 0;
-        text-align: left;
-        vertical-align: top;
-        overflow-wrap: anywhere;
-      }
-
-      .wpt-view ::ng-deep th:empty {
-        padding: 0;
-      }
     `
   ]
 })
 export class WaypointPanel {
-  protected readonly mdProcessor = markdownProcessor;
   waypoint = input<SKWaypoint>(new SKWaypoint());
   id = input<string>('');
   related = input<string>('');
@@ -130,29 +75,6 @@ export class WaypointPanel {
   protected typeLabel = computed(
     () => this.template()?.name ?? (this._waypoint().type || 'waypoint')
   );
-  /** A method, not a computed: the values follow the unit settings, which
-   * are not a signal, so they are formatted again on each check. */
-  protected fields() {
-    return displayFields(
-      this.template(),
-      this._waypoint().feature.properties ?? undefined,
-      this.templates.formatNumber
-    );
-  }
-  /** The template's detail view, or null for the field list. A method for
-   * the same reason as fields(). */
-  protected detail(): DetailView | null {
-    const t = this.template();
-    return t
-      ? detailView(t, this._waypoint(), this.templates.viewFormatters)
-      : null;
-  }
-  /** The waypoint's description, shown first unless the detail view places
-   * it. Nothing when it is blank. */
-  protected description(view: DetailView | null): string {
-    const text = this._waypoint().description ?? '';
-    return view?.placesDescription || !text.trim() ? '' : text;
-  }
   protected notes = signal<FBNotes>([]);
   protected groups = signal<FBResourceGroups>([]);
 
