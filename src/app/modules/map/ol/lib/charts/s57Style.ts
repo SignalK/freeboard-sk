@@ -9,10 +9,6 @@ import { FeatureLike } from 'ol/Feature';
 import { Style, Fill, Stroke, Icon, Text } from 'ol/style';
 import LineString from 'ol/geom/LineString';
 import Point from 'ol/geom/Point';
-import MultiPoint from 'ol/geom/MultiPoint';
-import Polygon from 'ol/geom/Polygon';
-import MultiPolygon from 'ol/geom/MultiPolygon';
-import Geometry from 'ol/geom/Geometry';
 import RenderFeature from 'ol/render/Feature';
 import {
   lightDescription,
@@ -27,40 +23,6 @@ import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 
 const DRGARE = 46; // Dredged area
 const DEPARE = 42; // Depth Area
-
-/**
- * Where an area's symbol is drawn: a point inside each of its polygons,
- * taken from the feature being drawn, since the style is shared.
- */
-export const areaSymbolPoints = (
-  feature: FeatureLike
-): Geometry | undefined => {
-  if (feature instanceof RenderFeature) {
-    if (feature.getType() !== 'Polygon') {
-      return undefined;
-    }
-    // A tile's 'Polygon' may hold several outer rings; each gets a symbol.
-    const flat = feature.getFlatInteriorPoints();
-    const points: number[][] = [];
-    for (let i = 0; i < flat.length; i += 3) {
-      points.push([flat[i], flat[i + 1]]);
-    }
-    return new MultiPoint(points);
-  }
-  const geometry = feature.getGeometry();
-  if (geometry instanceof Polygon) {
-    return new Point(geometry.getInteriorPoint().getCoordinates().slice(0, 2));
-  }
-  if (geometry instanceof MultiPolygon) {
-    return new MultiPoint(
-      geometry
-        .getInteriorPoints()
-        .getCoordinates()
-        .map((c) => c.slice(0, 2))
-    );
-  }
-  return geometry;
-};
 
 const LOOKUPINDEXKEY = '$lupIndex';
 const LOOKUPREVISIONKEY = '$lupRevision';
@@ -90,12 +52,10 @@ export class S57Style {
     this.s57Service = s57Service;
   }
 
-  private getSymbolStyle(symbolName: string, onArea = false): Style | null {
+  private getSymbolStyle(symbolName: string): Style | null {
     const symbol = this.s57Service.getSymbol(symbolName);
     if (symbol) {
       return new Style({
-        // An image is drawn only on points: an area's symbol goes inside it.
-        geometry: onArea ? areaSymbolPoints : undefined,
         image: new Icon({
           width: symbol.width,
           height: symbol.height,
@@ -1086,10 +1046,7 @@ export class S57Style {
         const instrParts = this.instructionMatch.exec(instruction);
         if (instrParts && instrParts.length > 1) {
           let style: Style | null | undefined = null;
-          const onArea =
-            instrParts[1] === 'SY' && lup.geometryType === GeometryType.AREA;
-          const cacheKey =
-            instrParts[1] + '_' + instrParts[2] + (onArea ? '_area' : '');
+          const cacheKey = instrParts[1] + '_' + instrParts[2];
           const isText = instrParts[1] === 'TX' || instrParts[1] === 'TE';
           if (!isText) {
             style = this.s57Service.getStyle(cacheKey);
@@ -1097,7 +1054,7 @@ export class S57Style {
           if (!style) {
             switch (instrParts[1]) {
               case 'SY':
-                style = this.getSymbolStyle(instrParts[2], onArea);
+                style = this.getSymbolStyle(instrParts[2]);
                 break;
               case 'AC':
                 style = this.getAreaStyle(instrParts[2]);
