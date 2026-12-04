@@ -370,6 +370,21 @@ describe('template views', () => {
       }
     });
 
+    it('leaves the description to the panel when the view only tests it', () => {
+      for (const text of [
+        '{{#@description}}Has notes{{/@description}}',
+        '{{^@description}}No notes{{/@description}}',
+        '{{#@description,fuel}}Info{{/@description,fuel}}'
+      ]) {
+        const view = detailView(
+          viewed({ detail: { text } }),
+          wpt({ fuel: 'diesel' }, 'Good holding'),
+          formatters
+        );
+        expect(view?.placesDescription).toBe(false);
+      }
+    });
+
     it('is null without a view, or when the view does not render', () => {
       for (const views of <Array<Views | undefined>>[
         undefined,
@@ -454,6 +469,8 @@ describe('template views', () => {
       expect(viewUnit('K', 'F')).toBe('F');
       expect(viewUnit('m', 'm')).toBe('m');
       expect(viewUnit('m', 'kn')).toBeUndefined();
+      expect(viewUnit('ratio', 'ratio')).toBeUndefined();
+      expect(viewUnit('ratio', '%')).toBe('percent');
       expect(viewUnit('m', 'constructor')).toBeUndefined();
       expect(viewUnit('m/s', 'kts')).toBe('kn');
       expect(viewUnit('K', '°F')).toBe('F');
