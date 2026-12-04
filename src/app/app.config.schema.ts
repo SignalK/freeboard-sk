@@ -50,7 +50,7 @@ const palettePosition = () =>
   nullable(Type.Object({ x: Type.Number(), y: Type.Number() }));
 // A display selection (resources.displayMatch): listed AND matching. The
 // condition grammar is checked when the choice is made, not here.
-const displaySelection = Type.Object({
+export const displaySelection = Type.Object({
   ids: Type.Optional(Type.Array(Type.String())),
   match: Type.Optional(
     Type.Array(

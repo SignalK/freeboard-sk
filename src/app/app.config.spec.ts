@@ -482,20 +482,29 @@ describe('cleanConfig() legacy migration', () => {
     });
   });
 
-  it('converts a selection baseline past a corrupt rule entry', () => {
+  it('converts a selection baseline past corrupt rule entries', () => {
     const cfg: LegacyAppConfig = defaultConfig();
     const marina = [
       { path: 'type', op: 'eq' as const, value: 'custom:marina' }
     ];
     cfg.selections.waypointDisplay = {
       baseline: { match: marina },
-      rules: [null as unknown as { match: typeof marina }]
+      rules: [null, { ids: 7 }] as unknown as { match: typeof marina }[]
     };
     expect(() => cleanConfig(cfg, {})).not.toThrow();
     expect(cfg.selections.waypointDisplay).toEqual({
       baseline: 'none',
       rules: [{ match: marina }]
     });
+  });
+
+  it('loads a config whose selection baseline is corrupt', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    cfg.selections.waypointDisplay = {
+      baseline: { ids: 7 } as unknown as { ids: string[] },
+      rules: []
+    };
+    expect(() => cleanConfig(cfg, {})).not.toThrow();
   });
 
   it('leaves an all or none baseline as it is', () => {

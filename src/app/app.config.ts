@@ -6,7 +6,7 @@ import {
   LegacyAppConfig,
   TemperatureUnitDef
 } from './types';
-import { AppConfigSchema } from './app.config.schema';
+import { AppConfigSchema, displaySelection } from './app.config.schema';
 import { Convert } from './lib/convert';
 import { legacyPanBehavior, normaliseCenterOffset } from './lib/follow-offset';
 import { SKVessel } from './modules';
@@ -208,13 +208,14 @@ function migrate(settings: LegacyAppConfig) {
     // legacy notes selections section
     delete selections.notes;
     // an `exclusive` show saved as the baseline is now a reset plus a rule
+    // Only well-formed selections are merged: a corrupt one would throw
+    // there, and the schema cleanup below deals with it instead.
     const display = selections.waypointDisplay;
-    if (isSection(display) && isSection(display.baseline)) {
+    if (isSection(display) && Check(displaySelection, display.baseline)) {
       selections.waypointDisplay = liftSelectionBaseline({
         baseline: display.baseline,
-        // a corrupt entry would throw here; the schema cleanup drops it later
         rules: Array.isArray(display.rules)
-          ? display.rules.filter((rule) => isSection(rule))
+          ? display.rules.filter((rule) => Check(displaySelection, rule))
           : []
       });
     }
