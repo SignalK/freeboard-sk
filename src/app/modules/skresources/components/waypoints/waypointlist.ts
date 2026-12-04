@@ -111,6 +111,12 @@ import { DisplayBaseline, showModeOf } from '../../waypoint-display';
         overflow-x: hidden;
         overflow-y: auto;
       }
+      /* A phone held sideways: one row, or the list gets no room at all. */
+      @media (max-height: 500px) {
+        .search-chips {
+          max-height: 40px;
+        }
+      }
 
       /* Looks like the chips it adds to, dashed to read as an action. */
       .add-condition {

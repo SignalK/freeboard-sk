@@ -43,7 +43,7 @@
         }
       </mat-form-field>
       @let chips = searchChips();
-      <mat-chip-set class="search-chips" aria-label="Filter conditions">
+      <mat-chip-set class="search-chips">
         @if (chips?.distance; as d) {
         <mat-chip (click)="openSearch()" (removed)="removeDistance()">
           @if (d.noFix) {
@@ -96,10 +96,12 @@
           "
           matTooltipPosition="below"
         >
-          @if(isNarrowed()) { {{ filteredList().length }} of {{ fullList.length
-          }} {{ skres.waypointsLoadedByArea() ? 'loaded so far match' : 'match'
-          }} } @else {
-          <mat-icon>travel_explore</mat-icon> Waypoints loaded so far }
+          @if(skres.waypointsLoadedByArea()) {
+          <mat-icon>travel_explore</mat-icon>
+          } @if(!isNarrowed()) { Waypoints loaded so far } @else if
+          (skres.waypointsLoadedByArea()) { {{ filteredList().length }} of {{
+          fullList.length }} loaded so far match } @else { {{
+          filteredList().length }} of {{ fullList.length }} match }
         </div>
         @if (isNarrowed()) {
         <div class="filter-actions">

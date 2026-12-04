@@ -435,6 +435,22 @@ describe('WaypointListComponent', () => {
       expect(box(el).querySelector('.filter-hint')).toBeNull();
     });
 
+    it('marks a filtered count from an area-loaded source with its icon', () => {
+      skres.waypointsLoadedByArea.set(true);
+      skres.waypoints.set([
+        ['m1', { name: 'm1' }, false],
+        ['w1', { name: 'w1' }, false]
+      ] as unknown as FBWaypoint[]);
+      TestBed.inject(WaypointSearchService).setName('w');
+      const hint = box(render().nativeElement).querySelector(
+        '.filter-hint'
+      ) as HTMLElement;
+      expect(hint.querySelector('mat-icon')?.textContent).toBe(
+        'travel_explore'
+      );
+      expect(hint.textContent).toMatch(/1 of 2\s+loaded so far match/);
+    });
+
     it('has no manage_search button; Include and Reload sit outside the box', () => {
       const el: HTMLElement = render().nativeElement;
       expect(texts(el, 'mat-icon')).not.toContain('manage_search');
@@ -512,10 +528,14 @@ describe('WaypointListComponent', () => {
     });
 
     it('is a real button, so the keyboard reaches it', () => {
-      const button = addCondition(render().nativeElement);
+      const fixture = render();
+      document.body.appendChild(fixture.nativeElement);
+      const button = addCondition(fixture.nativeElement);
       expect(button.tagName).toBe('BUTTON');
       expect(button.type).toBe('button');
-      expect(button.tabIndex).toBe(0);
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      fixture.nativeElement.remove();
     });
 
     it('still edits a chip on click and removes it with its ✕', () => {
@@ -536,6 +556,8 @@ describe('WaypointListComponent', () => {
         .querySelector<HTMLElement>('button[aria-label^="Remove"]')!
         .click();
       expect(search.active()?.criteria).toEqual([]);
+      // The ✕ removes; it doesn't also open the dialog.
+      expect(open).toHaveBeenCalledTimes(1);
     });
   });
 });
