@@ -1817,7 +1817,7 @@ export class PlotterExtensionService {
       addShowRule: (_type, selection) =>
         this.skres.addWaypointShowRule(selection),
       showExactly: (_type, selection) =>
-        this.skres.resetWaypointDisplay(selection),
+        this.skres.showWaypointsExactly(selection),
       setNotesLayer: (visible) =>
         this.app.uiConfig.update((ui) =>
           ui.showNotes === visible ? ui : { ...ui, showNotes: visible }

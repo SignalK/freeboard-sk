@@ -17,6 +17,10 @@ import type {
   SKVessel
 } from '../modules/skresources/resource-classes';
 import type { OverlayHit } from '../modules/map/ol/lib/data-overlay/overlay-hits';
+import type {
+  DisplaySelection,
+  SavedDisplayBaseline
+} from '../modules/skresources/waypoint-display';
 
 export * from './resources/signalk';
 export * from './resources/custom';
@@ -145,9 +149,17 @@ export type LegacyAppConfig = Omit<
       }
     >;
   };
-  selections: Omit<IAppConfig['selections'], 'chartsInViewOnly'> & {
+  selections: Omit<
+    IAppConfig['selections'],
+    'chartsInViewOnly' | 'waypointDisplay'
+  > & {
     chartsInViewOnly?: IAppConfig['selections']['chartsInViewOnly']; // added later; filled in as false
     notes?: unknown; // legacy notes selections section; dropped
+    // before #1459 an `exclusive` show was saved as a selection baseline
+    waypointDisplay?: {
+      baseline: SavedDisplayBaseline;
+      rules: DisplaySelection[];
+    };
   };
   anchorRadius?: number; // layout before 2.17 -> anchor.radius
 };

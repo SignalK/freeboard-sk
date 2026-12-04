@@ -18,6 +18,7 @@ import {
 import { FALLBACK_BASE_UNITS } from '../../templates/template-units';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
 import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
+import type { DisplayChoices, DisplayBaseline } from '../../waypoint-display';
 
 const marina: ResourceTemplate = {
   resourceType: 'waypoints',
@@ -46,13 +47,14 @@ describe('WaypointListComponent', () => {
     refreshWaypoints: ReturnType<typeof vi.fn>;
     selectionClean: ReturnType<typeof vi.fn>;
     setWaypointsShown: ReturnType<typeof vi.fn>;
-    setAllStoredVisible: ReturnType<typeof vi.fn>;
+    resetWaypointDisplay: ReturnType<typeof vi.fn>;
     waypointsLoadedByArea: ReturnType<typeof signal<boolean>>;
   };
   let alerts: string[];
   let self: { position: [number, number] | null; positionReceived: boolean };
   let stale: ReturnType<typeof signal<boolean>>;
   let templates: ReturnType<typeof signal<ResourceTemplate[]>>;
+  let waypointDisplay: DisplayChoices;
 
   beforeEach(() => {
     complete = signal(false);
@@ -61,13 +63,14 @@ describe('WaypointListComponent', () => {
     self = { position: [-80.45, 25.0], positionReceived: true };
     stale = signal(false);
     templates = signal(mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina]));
+    waypointDisplay = { baseline: 'all', rules: [] };
     skres = {
       waypoints: signal([entry('w1')]),
       waypointsComplete: complete,
       refreshWaypoints: vi.fn(async () => refresh),
       selectionClean: vi.fn(),
       setWaypointsShown: vi.fn(),
-      setAllStoredVisible: vi.fn(),
+      resetWaypointDisplay: vi.fn(),
       waypointsLoadedByArea: signal(false)
     };
     TestBed.configureTestingModule({
@@ -81,7 +84,14 @@ describe('WaypointListComponent', () => {
               alerts.push(message),
             debug: () => {},
             data: { vessels: { self } },
-            config: { units: { distance: 'naut-mile' } }
+            config: {
+              units: { distance: 'naut-mile' },
+              selections: {
+                get waypointDisplay() {
+                  return waypointDisplay;
+                }
+              }
+            }
           }
         },
         { provide: SKStreamFacade, useValue: { selfPositionStale: stale } },
@@ -109,7 +119,10 @@ describe('WaypointListComponent', () => {
           reload(): Promise<void>;
           doFilter(): void;
           filterKeyUp(value: string): void;
-          toggleAll(checked: boolean): void;
+          checkListed(checked: boolean): void;
+          isNarrowed(): boolean;
+          showMode(): DisplayBaseline;
+          setShowMode(mode: DisplayBaseline): void;
           filteredList(): FBWaypoint[];
         }
     );
@@ -144,7 +157,26 @@ describe('WaypointListComponent', () => {
     expect(skres.selectionClean).not.toHaveBeenCalled();
   });
 
-  describe('search and select-all', () => {
+  describe('the Include dropdown', () => {
+    it('shows the saved baseline', () => {
+      const list = create();
+      expect(list.showMode()).toBe('all');
+      waypointDisplay = { baseline: 'none', rules: [] };
+      expect(list.showMode()).toBe('none');
+    });
+
+    it('resets the display to the mode picked', () => {
+      const list = create();
+      list.setShowMode('none');
+      list.setShowMode('all');
+      expect(skres.resetWaypointDisplay.mock.calls).toEqual([
+        ['none'],
+        ['all']
+      ]);
+    });
+  });
+
+  describe('search and Check all / Clear all', () => {
     const typed = (
       id: string,
       type: string | undefined,
@@ -191,7 +223,7 @@ describe('WaypointListComponent', () => {
       expect(listed(list)).toEqual(['m2']);
     });
 
-    it('select-all shows only the listed rows while a search is on', () => {
+    it('Check all shows only the listed rows while a search is on', () => {
       const list = create();
       list.ngOnInit();
       TestBed.inject(WaypointSearchService).set({
@@ -199,36 +231,37 @@ describe('WaypointListComponent', () => {
         criteria: []
       });
       list.doFilter();
-      list.toggleAll(true);
+      expect(list.isNarrowed()).toBe(true);
+      list.checkListed(true);
       expect(skres.setWaypointsShown).toHaveBeenCalledExactlyOnceWith(
         ['m1', 'm2'],
         true
       );
-      expect(skres.setAllStoredVisible).not.toHaveBeenCalled();
+      expect(skres.resetWaypointDisplay).not.toHaveBeenCalled();
       expect(list.filteredList().every((w) => w[2])).toBe(true);
     });
 
-    it('select-all hides only the rows a name filter lists', () => {
+    it('Clear all hides only the rows a name filter lists', () => {
       const list = create();
       list.ngOnInit();
       list.filterKeyUp('w');
-      list.toggleAll(false);
+      expect(list.isNarrowed()).toBe(true);
+      list.checkListed(false);
       expect(skres.setWaypointsShown).toHaveBeenCalledExactlyOnceWith(
         ['w1'],
         false
       );
-      expect(skres.setAllStoredVisible).not.toHaveBeenCalled();
+      expect(skres.resetWaypointDisplay).not.toHaveBeenCalled();
     });
 
-    it('select-all resets the whole store when nothing narrows the list', () => {
+    it('offers Check all / Clear all only on a narrowed list', () => {
       const list = create();
       list.ngOnInit();
-      list.toggleAll(true);
-      expect(skres.setAllStoredVisible).toHaveBeenCalledExactlyOnceWith(
-        'waypoints',
-        true
-      );
-      expect(skres.setWaypointsShown).not.toHaveBeenCalled();
+      expect(list.isNarrowed()).toBe(false);
+      list.filterKeyUp('m');
+      expect(list.isNarrowed()).toBe(true);
+      list.filterKeyUp('');
+      expect(list.isNarrowed()).toBe(false);
     });
 
     it('re-filters as the search changes, a chip removal widening it', () => {

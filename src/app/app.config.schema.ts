@@ -50,7 +50,7 @@ const palettePosition = () =>
   nullable(Type.Object({ x: Type.Number(), y: Type.Number() }));
 // A display selection (resources.displayMatch): listed AND matching. The
 // condition grammar is checked when the choice is made, not here.
-const displaySelection = Type.Object({
+export const displaySelection = Type.Object({
   ids: Type.Optional(Type.Array(Type.String())),
   match: Type.Optional(
     Type.Array(
@@ -336,9 +336,9 @@ export const AppConfigSchema = Type.Object({
     // Waypoints shown by id: the user's ticks and resources.show({ ids }).
     waypoints: strings(),
     // Waypoints shown by property or as a whole (resources.displayMatch, the
-    // list's check-all). Kept as rules, never expanded into ids. Every loaded
-    // waypoint shows by default. A config saved without this section gets the
-    // default too, which is how older configs move to it.
+    // list's Include dropdown). Kept as rules, never expanded into ids. Every
+    // loaded waypoint shows by default. A config saved without this section
+    // gets the default too, which is how older configs move to it.
     waypointDisplay: Type.Object({
       baseline: Type.Unsafe<DisplayBaseline>(
         Type.Union([Type.String(), displaySelection], { default: 'all' })

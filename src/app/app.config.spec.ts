@@ -464,6 +464,58 @@ describe('cleanConfig() legacy migration', () => {
     expect(cfg.selections).not.toHaveProperty('notes');
   });
 
+  // An `exclusive` show was saved as the baseline before #1459.
+  it('turns a selection baseline into baseline none plus a show rule', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    const marina = [
+      { path: 'type', op: 'eq' as const, value: 'custom:marina' }
+    ];
+    const fuel = [{ path: 'type', op: 'eq' as const, value: 'custom:fuel' }];
+    cfg.selections.waypointDisplay = {
+      baseline: { ids: ['m1'], match: marina },
+      rules: [{ match: fuel }]
+    };
+    cleanConfig(cfg, {});
+    expect(cfg.selections.waypointDisplay).toEqual({
+      baseline: 'none',
+      rules: [{ match: fuel }, { ids: ['m1'], match: marina }]
+    });
+  });
+
+  it('converts a selection baseline past corrupt rule entries', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    const marina = [
+      { path: 'type', op: 'eq' as const, value: 'custom:marina' }
+    ];
+    cfg.selections.waypointDisplay = {
+      baseline: { match: marina },
+      rules: [null, { ids: 7 }] as unknown as { match: typeof marina }[]
+    };
+    expect(() => cleanConfig(cfg, {})).not.toThrow();
+    expect(cfg.selections.waypointDisplay).toEqual({
+      baseline: 'none',
+      rules: [{ match: marina }]
+    });
+  });
+
+  it('loads a config whose selection baseline is corrupt', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    cfg.selections.waypointDisplay = {
+      baseline: { ids: 7 } as unknown as { ids: string[] },
+      rules: []
+    };
+    expect(() => cleanConfig(cfg, {})).not.toThrow();
+  });
+
+  it('leaves an all or none baseline as it is', () => {
+    for (const baseline of ['all', 'none'] as const) {
+      const cfg: LegacyAppConfig = defaultConfig();
+      cfg.selections.waypointDisplay = { baseline, rules: [] };
+      cleanConfig(cfg, {});
+      expect(cfg.selections.waypointDisplay).toEqual({ baseline, rules: [] });
+    }
+  });
+
   // ResourceSets were removed (#1355). Their settings stay in a saved config,
   // so an older Freeboard reading the same server config keeps its choices.
   it('keeps the retired ResourceSet settings a config was saved with', () => {
@@ -695,7 +747,7 @@ describe('cleanConfig() for sections saved before a setting existed', () => {
     };
     const choices: IAppConfig['selections']['waypointDisplay'][] = [
       { baseline: 'none', rules: [] },
-      { baseline: { ids: ['a1'] }, rules: [marinas] }
+      { baseline: 'all', rules: [marinas] }
     ];
     for (const saved of choices) {
       const cfg = defaultConfig();

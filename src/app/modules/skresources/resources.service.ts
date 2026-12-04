@@ -133,7 +133,9 @@ import {
   reasonsFor,
   ruleIdentity,
   selects,
+  withRule,
   type DisplayBaseline,
+  type DisplayChoices,
   type Reasons,
   type DisplaySelection
 } from './waypoint-display';
@@ -3794,19 +3796,7 @@ export class SKResourceService {
   public addWaypointShowRule(selection: DisplaySelection) {
     const display = this.app.config.selections.waypointDisplay;
     const identity = ruleIdentity(selection);
-    const same = display.rules.find((rule) => ruleIdentity(rule) === identity);
-    if (!same) {
-      display.rules = display.rules.concat(
-        selection.ids
-          ? { ids: [...selection.ids], match: selection.match }
-          : { match: selection.match }
-      );
-    } else if (!selection.ids) {
-      // Every waypoint the match selects: it covers any listed subset.
-      delete same.ids;
-    } else if (same.ids) {
-      same.ids = [...new Set([...same.ids, ...selection.ids])];
-    }
+    display.rules = withRule(display.rules, selection);
     this.app.saveConfig();
     // A hide made before this call loses to it, once the rule selects the
     // waypoint as it loads.
@@ -3827,9 +3817,24 @@ export class SKResourceService {
   }
 
   /**
+   * @description Display exactly the waypoints a selection selects, replacing
+   * every earlier choice (`resources.show` with `exclusive`): a reset to none
+   * with the selection as its one show rule, so it also selects the matching
+   * waypoints loaded later. Saved once, so a failed save leaves the previous
+   * choices saved rather than an empty reset.
+   * @param selection The waypoints to show
+   */
+  public showWaypointsExactly(selection: DisplaySelection) {
+    this.replaceWaypointDisplay({
+      baseline: 'none',
+      rules: withRule([], selection)
+    });
+  }
+
+  /**
    * @description Replace every earlier waypoint display choice, the user's
-   * included: display all, none, or exactly a selection, plus any waypoints
-   * listed in `explicit`. Clears the show rules and the explicit shows.
+   * included: display all or none, plus any waypoints listed in `explicit`.
+   * Clears the show rules and the explicit shows.
    * @param baseline What to display
    * @param explicit Waypoints to show by id as well (a resource group)
    */
@@ -3837,7 +3842,15 @@ export class SKResourceService {
     baseline: DisplayBaseline,
     explicit: string[] = []
   ) {
-    this.app.config.selections.waypointDisplay = { baseline, rules: [] };
+    this.replaceWaypointDisplay({ baseline, rules: [] }, explicit);
+  }
+
+  /** Save new display choices and decide every cached flag again. */
+  private replaceWaypointDisplay(
+    choices: DisplayChoices,
+    explicit: string[] = []
+  ) {
+    this.app.config.selections.waypointDisplay = choices;
     this.app.config.selections.waypoints = [...explicit];
     this.app.saveConfig();
     this.hiddenUnloaded.clear();
@@ -4020,6 +4033,9 @@ export class SKResourceService {
                 this.deleteFromServer('notes', note[0]);
               });
             }
+            // Only here is a waypoint known to be gone rather than unloaded.
+            // Last, so a failed config save cannot stop the notes' delete.
+            this.selectionRemove('waypoints', id);
           } catch (err) {
             this.app.parseHttpErrorResponse(err);
           }
