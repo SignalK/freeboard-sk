@@ -226,3 +226,44 @@ describe('template number formatting', () => {
     ).toBe('2.25');
   });
 });
+
+describe('date-time template fields', () => {
+  const visit: ResourceTemplate = {
+    resourceType: 'waypoints',
+    id: 'custom:visit',
+    name: 'Visit',
+    schema: {
+      type: 'object',
+      properties: {
+        lastModified: {
+          type: 'string',
+          format: 'date-time',
+          title: 'Last updated'
+        },
+        note: { type: 'string', title: 'Note' }
+      }
+    },
+    summary: ['lastModified']
+  };
+  const iso = '2026-04-17T11:34:10.679Z';
+  // The same call the display makes, so the check holds in any locale and
+  // time zone the CI host has.
+  const local = new Date(iso).toLocaleString();
+
+  it('shows a date-time in local time in the panel and the list', () => {
+    const bag = { lastModified: iso, note: iso };
+    expect(displayFields(visit, bag, formatNumber)).toEqual([
+      { key: 'lastModified', title: 'Last updated', value: local },
+      { key: 'note', title: 'Note', value: iso }
+    ]);
+    expect(summaryLine(visit, bag, formatNumber)).toBe(local);
+  });
+
+  it('shows a value that is no date-time as stored', () => {
+    for (const value of ['soon', '2026-02-30T00:00:00Z', '1']) {
+      const bag = { lastModified: value };
+      expect(displayFields(visit, bag, formatNumber)[0].value).toBe(value);
+      expect(summaryLine(visit, bag, formatNumber)).toBe(value);
+    }
+  });
+});

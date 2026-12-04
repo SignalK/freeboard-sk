@@ -254,6 +254,30 @@ describe('template fields', () => {
     expect(f.kind).toBe('text');
   });
 
+  it('marks a date-time text field, and no other format', () => {
+    const fields = templateFields(
+      template('custom:x', {
+        schema: {
+          type: 'object',
+          properties: {
+            lastModified: { type: 'string', format: 'date-time' },
+            website: { type: 'string', format: 'uri' },
+            when: {
+              type: 'string',
+              format: 'date-time',
+              enum: ['2026-01-01T00:00:00Z']
+            }
+          }
+        }
+      })
+    );
+    expect(fields.map((f) => [f.key, f.format])).toEqual([
+      ['lastModified', 'date-time'],
+      ['website', undefined],
+      ['when', undefined]
+    ]);
+  });
+
   it('knows the reserved names', () => {
     expect(isReservedName('skIcon')).toBe(true);
     expect(isReservedName('skType')).toBe(true);
