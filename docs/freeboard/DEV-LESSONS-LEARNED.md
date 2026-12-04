@@ -842,6 +842,51 @@ for a zero delay and an interval otherwise. The first version cleared both with
 each with its matching call. A shared `stopTimer()` that checks and clears both
 handles is simplest.
 
+### Recognising a unit by its symbol: the server can rename the symbols
+
+**The trap.** `Convert.getSymbol()` looks like a fixed table (`foot` → `ft`,
+`naut-mile` → `nmi`), so recognising a unit someone wrote by name, by matching it
+against those symbols, looks safe. It isn't. When the server's Unit Preferences are
+in use, the facade copies the server's symbols into that table with
+`Convert.setSymbol()`, and a server can define `foot` with the symbol `foot`. On such
+a server every depth reads `2.0foot` (the tide widget too), and the symbol `ft` that
+a template view's `{{depth|ft}}` names matches no unit any more. In #1469 this only
+showed up against a real server, never in a spec.
+
+**What to do instead.** Resolve a unit in this order: its name (`foot`, `kn`, the
+Unit Preferences unit id), then the current symbol, then a fixed list of common
+abbreviations that `setSymbol()` can't change. `viewUnit()` in
+`skresources/templates/template-display.ts` does this. In a spec, also cover a
+renamed symbol (`Convert.setSymbol('foot', 'foot')`, restored afterwards).
+
+### Starting Modify outside the popover: narrow `draw.features`, then let the map do it
+
+**The trap.** A Move button somewhere other than the map popover (an info panel, a
+details dialog) is easy to write as "call `mapInteract.startModifying()` on
+`draw.features`", since that collection already holds what the user tapped. It has
+two problems, and both pass every spec:
+
+- **The collection can hold more than the target.** `processMapClick` pushes every
+  listed feature under the tap, then removes some from the *list*: hidden track
+  times, the destination flag, a duplicate trail. They stay in the *collection*. A
+  tap on a waypoint beside the boat's trail lists only the waypoint, but `Modify`
+  gets the trail too, and a drag can grab the trail instead of the waypoint.
+  `featureListSelection()` narrows the collection; a single-entry list never goes
+  through it.
+- **`startModifying()` alone skips the map's own preparation.** The popover's Move
+  runs `FBMapComponent.modifyFeature()` first. That brings a feature tapped on the
+  split view's second pane onto the main chart, and shifts the edit into the world
+  copy the user tapped (see *Placing overlays / editing features in a non-primary
+  world copy* above).
+
+**What to do instead.** Narrow `draw.features` to the target feature (by id), then
+ask the map to run the same Move the popover does. In #1469 the map publishes
+the resource its last tap opened (`mapInteract.tapped`) and answers
+`mapInteract.moveTapped` with `modifyFeature()`, and `startWaypointModify()` in
+`resources.service.ts` does both steps. Offer Move only for that tapped resource.
+Details opened from a list have no tapped feature to edit. `startNoteModify()` still
+calls `startModifying()` directly and has the second problem.
+
 ## When testing
 
 ### `ng test` / `ng build` don't exit
@@ -1442,6 +1487,30 @@ clicks before the rotation turned up.
   *Targeting a waypoint on the map* above).
 - **Judge the outcome from the DOM** (the probe's log, `fb-interact-help`,
   `ap-popover`), not from the next screenshot.
+
+### Dragging a map feature in the browser pane: don't trust it, check by hand
+
+**The trap.** Checking a drag-to-move (a waypoint's Move, a route vertex) with the
+agent browser pane's drag action looks like a normal end-to-end step: zoom a
+screenshot on the marker, drag from it, press Finish, expect the Save prompt. In
+#1469 it missed almost every time. The drag panned the chart instead of moving the
+waypoint, Finish found nothing changed, and the next screenshot showed the map
+shifted, which looks like a bug. This happened with the popover's own Move, which
+works in a real browser. It also missed at the pane's native size and when the drag
+started at the pin's tip. One drag out of about eight registered. Telling a real
+regression from a harness miss this way burns a lot of time.
+
+**What to do instead.**
+
+- **Test the logic in specs.** Check that the right feature reaches
+  `startModifying()` or `modifyFeature()`.
+- **Use the pane for what it does reliably:** check that Move is offered, that
+  modify mode starts (the `fb-interact-help` panel with FINISH), and what Finish
+  does when nothing changed.
+- **Check the drag itself by hand** in a real browser, and say so in the PR.
+- **Run the existing path as a control.** Before blaming new code for a missed
+  drag, try the same drag with a path that already works, such as the popover's
+  Move. If that misses too, the harness is the problem.
 
 ### Driving Freeboard through `fsk-mcp`: target your own tab — a move sent to a background tab lands later
 
