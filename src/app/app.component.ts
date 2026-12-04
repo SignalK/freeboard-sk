@@ -1595,6 +1595,11 @@ export class AppComponent {
 
   /** handle resource info event */
   protected handleResourceInfo(collection: SKResourceType, id: string) {
+    if (collection === 'waypoints') {
+      // Details opened from a list: Move belongs to a waypoint tapped on the
+      // map, so forget the last tap even if it was this waypoint.
+      this.mapInteract.tapped.set(null);
+    }
     if (collection === 'notes' && !this.app.useInfoPanel()) {
       this.skres.noteSelected(id, false);
     } else if (collection === 'regions' && !this.app.useInfoPanel()) {
