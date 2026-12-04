@@ -17,7 +17,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
       class="mat-app-background"
       style="height: 96px;border: 1px rgba(0,0,0,0) solid;"
     >
-      <div style="display: flex; flex: auto; flex-wrap: nowrap; width:90px;">
+      <div style="display: flex; flex: auto; flex-wrap: nowrap; width:80px;">
         <div style="flex: auto">
           <button
             class="nav-button"

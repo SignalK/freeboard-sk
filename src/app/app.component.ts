@@ -34,6 +34,7 @@ import {
   MFBContainerComponent,
   MovablePanelDirective,
   PiPVideoComponent,
+  ScrollPagerDirective,
   ToolbarItem,
   toolbarMenuLabel,
   TextDialComponent,
@@ -95,6 +96,14 @@ import {
 import { Convert } from 'src/app/lib/convert';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
+import {
+  NAVDATA_NARROW_MEDIA,
+  NavPanelMode,
+  defaultNavPanelMode,
+  loadNavPanelMode,
+  nextNavPanelMode,
+  saveNavPanelMode
+} from 'src/app/lib/navdata-panel-mode';
 import {
   buildRoutePoints,
   type PointMeta
@@ -193,6 +202,7 @@ const TRACK_API_NOTICE_KEY = 'fb-track-api-notice-dismissed';
     AutopilotComponent,
     RouteNextPointComponent,
     MovablePanelDirective,
+    ScrollPagerDirective,
     BottomClearanceDirective,
     RouteListComponent,
     WaypointListComponent,
@@ -364,6 +374,20 @@ export class AppComponent {
   protected navDataFlush = computed(() =>
     this.plotterExt.shownWidgets().some((p) => p.anchor === 'bl')
   );
+  // Absent where the browser has no matchMedia (the unit tests' DOM).
+  private navDataNarrowQuery = globalThis.matchMedia?.(NAVDATA_NARROW_MEDIA);
+  private navDataNarrow = signal(this.navDataNarrowQuery?.matches ?? false);
+  private onNavDataNarrowChange = (e: MediaQueryListEvent) =>
+    this.navDataNarrow.set(e.matches);
+  /** The mode picked with the panel's button on this device, if any. */
+  private navDataChosenMode = signal<NavPanelMode | null>(loadNavPanelMode());
+  /** How much of the nav data panel shows; the screen width decides until the user picks. */
+  protected navDataMode = computed(() => {
+    const auto = defaultNavPanelMode(this.navDataNarrow());
+    const mode = this.navDataChosenMode() ?? auto;
+    // Kiosk mode has no left toolbar to bring a hidden bar back from.
+    return mode === 'hidden' && this.app.kioskMode() ? auto : mode;
+  });
 
   // The right-hand toolbar stops above the Action Button (56 px tall, 23 px
   // from the bottom unless widgets lift it).
@@ -373,6 +397,11 @@ export class AppComponent {
   });
 
   constructor() {
+    this.navDataNarrowQuery?.addEventListener(
+      'change',
+      this.onNavDataNarrowChange
+    );
+
     // set self to active vessel
     this.app.data.vessels.active = this.app.data.vessels.self;
 
@@ -527,6 +556,28 @@ export class AppComponent {
     this.stream.terminate();
     this.signalk.disconnect();
     this.obsList.forEach((i) => i.unsubscribe());
+    this.navDataNarrowQuery?.removeEventListener(
+      'change',
+      this.onNavDataNarrowChange
+    );
+  }
+
+  /** There is a course or a route for the nav data panel to show. */
+  protected navDataHasContent(): boolean {
+    return (
+      this.navDataPanel().nextPointCtrl ||
+      (!!this.app.config.ui.showCourseData && this.navDataPanel().show)
+    );
+  }
+
+  /** Steps the nav data panel through full, simple and hidden, and remembers the pick. */
+  protected cycleNavDataMode() {
+    let mode = nextNavPanelMode(this.navDataMode());
+    if (mode === 'hidden' && this.app.kioskMode()) {
+      mode = nextNavPanelMode(mode);
+    }
+    this.navDataChosenMode.set(mode);
+    saveNavPanelMode(mode);
   }
 
   // ********* DISPLAY / APPEARANCE ****************
@@ -725,6 +776,18 @@ export class AppComponent {
         buttonClass: 'button-warn',
         pinned: true,
         action: () => void this.mob.raise()
+      });
+    }
+    // Pinned under Person Overboard: the route panel is part of navigating,
+    // so the way back to it stays on screen however few buttons fit.
+    if (this.navDataMode() === 'hidden' && this.navDataHasContent()) {
+      items.push({
+        id: 'routePanel',
+        svgIcon: 'navigation-route',
+        iconClass: 'ob',
+        tooltip: 'Show route panel',
+        pinned: true,
+        action: () => this.cycleNavDataMode()
       });
     }
     return items;
