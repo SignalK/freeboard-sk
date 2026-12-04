@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  iconExtension,
+  readIconExtension,
   readTemplateExtensions,
   templateExtensions
 } from './gpx-template-fields';
@@ -218,5 +220,41 @@ describe('readTemplateExtensions (import)', () => {
         lookup
       ).fields
     ).toStrictEqual({});
+  });
+});
+
+describe('iconExtension (export)', () => {
+  it('writes skIcon as it is stored', () => {
+    expect(iconExtension('custom:orca')).toEqual({ skIcon: 'custom:orca' });
+    expect(iconExtension('marina')).toEqual({ skIcon: 'marina' });
+  });
+
+  it('writes the icon trimmed, as import reads it', () => {
+    expect(iconExtension(' custom:orca\n')).toEqual({ skIcon: 'custom:orca' });
+  });
+
+  it('writes nothing for a missing, blank or non-text icon', () => {
+    expect(iconExtension(undefined)).toEqual({});
+    expect(iconExtension('  ')).toEqual({});
+    expect(iconExtension(42)).toEqual({});
+  });
+});
+
+describe('readIconExtension (import)', () => {
+  it('restores skIcon, trimming padding', () => {
+    expect(readIconExtension({ skIcon: 'custom:orca' })).toBe('custom:orca');
+    expect(readIconExtension({ skIcon: '\n  custom:orca\n' })).toBe(
+      'custom:orca'
+    );
+  });
+
+  it('restores nothing without a usable skIcon', () => {
+    expect(readIconExtension(undefined)).toBeUndefined();
+    expect(readIconExtension({ uuid: 'abc' })).toBeUndefined();
+    expect(readIconExtension({ skIcon: '   ' })).toBeUndefined();
+    // an element with attributes parses to an object
+    expect(
+      readIconExtension({ skIcon: { _: 'custom:orca', $: { a: '1' } } })
+    ).toBeUndefined();
   });
 });

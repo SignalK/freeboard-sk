@@ -10,7 +10,11 @@ import {
 } from './gpxlib';
 import { getSymbolGpxMapping, waypointCategory } from 'src/app/modules/icons';
 import type { Position } from 'src/app/types';
-import { TemplateLookup, templateExtensions } from './gpx-template-fields';
+import {
+  TemplateLookup,
+  iconExtension,
+  templateExtensions
+} from './gpx-template-fields';
 
 export class SK2GPX {
   // set by init(), which the constructor calls
@@ -110,7 +114,8 @@ export class SK2GPX {
     wpt.extensions['signalk']['uuid'] = uuid;
     Object.assign(
       wpt.extensions['signalk'],
-      templateExtensions(w.type, w.feature.properties, this.templateOf(w.type))
+      templateExtensions(w.type, w.feature.properties, this.templateOf(w.type)),
+      iconExtension(w.feature.properties['skIcon'])
     );
     // ** waypoint properties **
     wpt.name = w.name || '';
@@ -122,7 +127,8 @@ export class SK2GPX {
     wpt.type = w.feature.properties['type'] || null;
     // If a 'waypoint'-type waypoint uses a symbol, write that symbol's GPX
     // mapping back to the file — gpxType → <type> and gpxSym → <sym> — using
-    // whichever values the symbol actually provides.
+    // whichever values the symbol actually provides. Freeboard restores the
+    // icon from <signalk><skIcon>; this is for other GPX readers.
     if (waypointCategory(w.type) === 'waypoint') {
       const gpx = getSymbolGpxMapping(w.feature.properties['skIcon']);
       if (gpx?.gpxType) {

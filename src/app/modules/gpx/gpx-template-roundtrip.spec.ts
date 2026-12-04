@@ -105,12 +105,29 @@ describe('GPX export of a templated waypoint', () => {
     expect(xml).not.toContain('<template>');
     expect(xml).not.toContain('<depth>');
   });
+
+  it('writes the icon with or without a template', () => {
+    const withTemplate = exportGpx({
+      'wpt-1': waypoint('mooring', { ...FIELDS, skIcon: 'custom:buoy' })
+    });
+    expect(withTemplate).toContain('<skIcon>custom:buoy</skIcon>');
+    expect(withTemplate).not.toContain('<sym>');
+    const plain = exportGpx({
+      'wpt-1': waypoint(undefined, { skIcon: 'custom:buoy' })
+    });
+    expect(plain).toContain('<skIcon>custom:buoy</skIcon>');
+    expect(plain).not.toContain('<template>');
+  });
+
+  it('writes no icon for a waypoint without one', () => {
+    const xml = exportGpx({ 'wpt-1': waypoint('mooring', { ...FIELDS }) });
+    expect(xml).not.toContain('<skIcon>');
+  });
 });
 
 // A template overriding a built-in keeps the type's GPX behaviour (#1430):
 // a waypoint's symbol mapping is written for the `waypoint` type only. A
-// symbol on another type doesn't survive GPX; carrying skIcon itself in
-// <signalk> is a separate change.
+// symbol on any type travels as <signalk><skIcon> (#1452).
 describe('GPX export under a template that overrides a built-in', () => {
   const override = (id: string): ResourceTemplate => ({
     resourceType: 'waypoints',
@@ -153,6 +170,11 @@ describe('GPX export under a template that overrides a built-in', () => {
     const xml = exportWith('whale');
     expect(xml).not.toContain('<sym>');
     expect(xml).toContain('<template>whale</template>');
+  });
+
+  it('writes the icon itself for either type', () => {
+    expect(exportWith('waypoint')).toContain('<skIcon>custom:orca</skIcon>');
+    expect(exportWith('whale')).toContain('<skIcon>custom:orca</skIcon>');
   });
 });
 
@@ -199,7 +221,9 @@ describe('GPX round trip of a templated waypoint', () => {
 });
 
 /** The import dialog with its server and services stood in for. */
-function importDialog() {
+function importDialog(
+  resolveGpxSym: (sym: string) => string | null = () => null
+) {
   const put = vi.fn(() => of({ statusCode: 200 }));
   TestBed.configureTestingModule({
     imports: [GPXImportDialog],
@@ -225,7 +249,7 @@ function importDialog() {
         }
       },
       { provide: SignalKClient, useValue: { api: { put } } },
-      { provide: SymbolService, useValue: { resolveGpxSym: () => null } },
+      { provide: SymbolService, useValue: { resolveGpxSym } },
       {
         provide: ResourceTemplatesService,
         useValue: {
@@ -300,5 +324,72 @@ describe('GPX import of a templated waypoint', () => {
       type: 'Anchorage',
       cmt: 'Note'
     });
+  });
+});
+
+describe('GPX import of a waypoint icon', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** A waypoint as another GPX writer, or a Freeboard export, gives it. */
+  const file = (signalk = '') =>
+    '<?xml version="1.0"?>' +
+    '<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">' +
+    '<wpt lat="25.72" lon="-80.23"><name>Buoy</name><sym>Anchor</sym>' +
+    (signalk ? `<extensions><signalk>${signalk}</signalk></extensions>` : '') +
+    '</wpt></gpx>';
+  const matchAnchor = (sym: string) => (sym === 'Anchor' ? 'anchorage' : null);
+
+  it('restores the icon of a templated waypoint', async () => {
+    const [saved] = await importDialog().importAll(
+      exportGpx({
+        'wpt-1': waypoint('mooring', { ...FIELDS, skIcon: 'custom:buoy' })
+      })
+    );
+    expect(saved.type).toBe('mooring');
+    expect(saved.feature.properties).toStrictEqual({
+      ...FIELDS,
+      skIcon: 'custom:buoy'
+    });
+  });
+
+  it('restores the icon of a waypoint without a template', async () => {
+    const [saved] = await importDialog().importAll(
+      exportGpx({ 'wpt-1': waypoint(undefined, { skIcon: 'custom:buoy' }) })
+    );
+    expect(saved.feature.properties).toStrictEqual({ skIcon: 'custom:buoy' });
+  });
+
+  it('restores a provider symbol on a built-in type, which writes no <sym>', async () => {
+    const [saved] = await importDialog().importAll(
+      exportGpx({ 'wpt-1': waypoint('whale', { skIcon: 'custom:orca' }) })
+    );
+    expect(saved.type).toBe('whale');
+    expect(saved.feature.properties).toStrictEqual({ skIcon: 'custom:orca' });
+  });
+
+  it('prefers <skIcon> over the symbol matched from <sym>', async () => {
+    const [saved] = await importDialog(matchAnchor).importAll(
+      file('<skIcon>custom:buoy</skIcon>')
+    );
+    expect(saved.feature.properties?.['skIcon']).toBe('custom:buoy');
+    // <sym> is kept for export, and its match still sets the type
+    expect(saved.feature.properties?.['sym']).toBe('Anchor');
+    expect(saved.type).toBe('waypoint');
+  });
+
+  it('uses the <sym> match as before when there is no <skIcon>', async () => {
+    const [saved] = await importDialog(matchAnchor).importAll(file());
+    expect(saved.type).toBe('waypoint');
+    expect(saved.feature.properties).toStrictEqual({
+      sym: 'Anchor',
+      skIcon: 'anchorage'
+    });
+  });
+
+  it('ignores a blank <skIcon>', async () => {
+    const [saved] = await importDialog(matchAnchor).importAll(
+      file('<skIcon>  </skIcon>')
+    );
+    expect(saved.feature.properties?.['skIcon']).toBe('anchorage');
   });
 });

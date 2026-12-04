@@ -21,7 +21,10 @@ import { SKResourceService } from 'src/app/modules';
 import { coordTimesOf } from 'src/app/modules/skresources/track-store';
 import { SymbolService } from 'src/app/modules/icons';
 import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
-import { readTemplateExtensions } from './gpx-template-fields';
+import {
+  readIconExtension,
+  readTemplateExtensions
+} from './gpx-template-fields';
 import {
   GPX,
   GPXRoute,
@@ -507,6 +510,12 @@ export class GPXImportDialog implements OnInit {
     if (restored.type) {
       wpt.type = restored.type;
       Object.assign(properties, restored.fields);
+    }
+    // An icon written by a Freeboard export wins over the symbol matched
+    // from <sym>, which covers only symbols with a GPX mapping.
+    const icon = readIconExtension(pt.extensions?.['signalk']);
+    if (icon) {
+      properties['skIcon'] = icon;
     }
 
     this.subCount++;
