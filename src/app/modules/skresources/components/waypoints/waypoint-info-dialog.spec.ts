@@ -119,12 +119,31 @@ describe('WaypointInfoDialog', () => {
     expect(close).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
-  it('offers no Edit or Move for a read-only waypoint', () => {
+  it('offers no Edit, Move or Delete for a read-only waypoint', () => {
     const { button } = render(true);
     expect(button('EDIT')).toBeUndefined();
     expect(button('MOVE')).toBeUndefined();
+    expect(button('DELETE')).toBeUndefined();
     expect(button('GO TO')).toBeDefined();
+    expect(button('NOTES')).toBeDefined();
     expect(button('CLOSE')).toBeDefined();
+  });
+
+  it('hands over Notes and Delete', () => {
+    for (const action of ['NOTES', 'DELETE']) {
+      TestBed.resetTestingModule();
+      const { button, close } = render();
+      button(action)?.click();
+      expect(close).toHaveBeenCalledExactlyOnceWith(action.toLowerCase());
+    }
+  });
+
+  it('cannot delete the waypoint being navigated to', () => {
+    const { button } = render(false, '', marina, undefined, {
+      canMove: true,
+      active: 'w1'
+    });
+    expect(button('DELETE')?.disabled).toBe(true);
   });
 
   it('hands over to the map Move', () => {
@@ -148,13 +167,14 @@ describe('WaypointInfoDialog', () => {
   });
 
   it('stops navigating to the active waypoint', () => {
-    const { button, course } = render(false, '', marina, undefined, {
+    const { button, close, course } = render(false, '', marina, undefined, {
       canMove: true,
       active: 'w1'
     });
     expect(button('GO TO')).toBeUndefined();
     button('STOP')?.click();
     expect(course.clearCourse).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
   it('shows the position', () => {

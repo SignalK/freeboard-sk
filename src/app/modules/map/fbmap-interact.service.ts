@@ -181,6 +181,15 @@ export class FBMapInteractService {
   readonly isDrawing = signal<boolean>(false);
   readonly isModifying = signal<boolean>(false);
   readonly isBoxSelecting = signal<boolean>(false);
+  /**
+   * The resource the last map tap opened, as `<type>.<id>` (fed by the map).
+   * Move from that resource's details (info panel or dialog) asks the map,
+   * through moveTapped, to run the popover's Move on the tapped feature.
+   */
+  readonly tapped = signal<string | null>(null);
+  /** Start Move on the tapped resource, as the popover's Move does. */
+  readonly moveTapped = new Subject<void>();
+
   /** A guard zone is being drawn or edited (fed by the map). */
   private readonly isEditingZone = signal<boolean>(false);
 

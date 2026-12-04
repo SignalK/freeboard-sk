@@ -23,9 +23,10 @@ export interface WaypointInfoDialogData {
   canMove?: boolean;
 }
 
-/** What the dialog closed with: `edit` asks for the edit dialog, `move`
- * for the map's Modify interaction on the waypoint. */
-export type WaypointInfoDialogResult = 'edit' | 'move' | undefined;
+/** What the dialog closed with: the action the user picked, which the
+ * caller runs (`move` is the map's Modify interaction on the waypoint). */
+export type WaypointInfoDialogResult =
+  'edit' | 'move' | 'notes' | 'delete' | undefined;
 
 /**
  * A waypoint's details, read only, for when Freeboard shows resource info
@@ -92,10 +93,22 @@ export type WaypointInfoDialogResult = 'edit' | 'move' | undefined;
           STOP
         </button>
       }
+      <button mat-button (click)="close('notes')">
+        <mat-icon>local_offer</mat-icon>
+        NOTES
+      </button>
       @if (!readOnly) {
         <button mat-button (click)="close('edit')">
           <mat-icon>edit</mat-icon>
           EDIT
+        </button>
+        <button
+          mat-button
+          [disabled]="app.data.activeWaypoint === data.id"
+          (click)="close('delete')"
+        >
+          <mat-icon>delete</mat-icon>
+          DELETE
         </button>
       }
       <span class="wpt-info-spacer"></span>

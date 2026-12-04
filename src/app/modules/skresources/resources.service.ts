@@ -4003,9 +4003,7 @@ export class SKResourceService {
         // 90% of the screen. A phone gets the whole width.
         width: 'fit-content',
         minWidth: 'min(350px, 100vw)',
-        maxWidth: window.matchMedia('(max-width: 760px)').matches
-          ? '100vw'
-          : '90vw',
+        maxWidth: this.app.isNarrowScreen() ? '100vw' : '90vw',
         maxHeight: '100vh',
         data: { id, waypoint: wpt, canMove: this.canMoveWaypoint(id) }
       })
@@ -4015,6 +4013,14 @@ export class SKResourceService {
           this.editWaypointInfo(id);
         } else if (r === 'move') {
           this.startWaypointModify(id);
+        } else if (r === 'delete') {
+          this.deleteWaypoint(id);
+        } else if (r === 'notes') {
+          this.showRelatedNotes(
+            id,
+            'waypoint',
+            !!wpt.feature.properties?.readOnly
+          );
         }
       });
   }
@@ -4473,25 +4479,35 @@ export class SKResourceService {
       .find((f: Feature) => f.getId() === 'waypoint.' + id);
   }
 
-  /** Whether Move can start for this waypoint: see startWaypointModify(). */
+  /**
+   * Whether Move can start for this waypoint: it is the one the last map tap
+   * opened, and that tap's feature is still loaded. Not after opening it from
+   * a list, nor once a later tap has picked something else.
+   */
   public canMoveWaypoint(id: string): boolean {
-    return !!this.clickedWaypoint(id);
+    return (
+      this.mapInteract.tapped() === 'waypoint.' + id &&
+      !!this.clickedWaypoint(id)
+    );
   }
 
   /**
-   * @description Start the map Modify interaction to move a Waypoint from
-   * its details, as the popover's Move does. Like startNoteModify(), it
-   * works on the feature the map click loaded, so it is a no-op when the
-   * details came from a list.
+   * @description Move a Waypoint on the map from its details (info panel or
+   * dialog). The map runs the popover's Move on the tapped feature, with its
+   * world-copy and split-view handling. A no-op unless canMoveWaypoint().
+   * Only the waypoint is edited, whatever else the tap loaded.
    * @param id Waypoint identifier
    */
   public startWaypointModify(id: string) {
     const target = this.clickedWaypoint(id);
-    if (!target) {
+    if (!target || !this.canMoveWaypoint(id)) {
       return;
     }
+    // The tap may also have loaded features it didn't list, such as a trail
+    // under the waypoint: Move edits only the waypoint, as a pick from the
+    // feature list does.
     this.mapInteract.draw.features = new Collection([target]);
-    this.mapInteract.startModifying({ type: 'waypoint' });
+    this.mapInteract.moveTapped.next();
   }
 
   /**

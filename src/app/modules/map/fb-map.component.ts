@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   Component,
   OnInit,
@@ -819,6 +820,18 @@ export class FBMapComponent implements OnInit, OnDestroy {
   );
 
   constructor() {
+    // Move from a resource's details runs the popover's Move, with its
+    // world-copy and split-view handling, on the tapped feature (#1468).
+    effect(() => {
+      const { id, type } = this.overlay();
+      untracked(() =>
+        this.mapInteract.tapped.set(id && type ? `${type}.${id}` : null)
+      );
+    });
+    this.mapInteract.moveTapped.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.modifyFeature();
+      this.popoverClosed();
+    });
     effect(() => {
       if (this.scaleUnits()) {
         this.setScaleUnits();

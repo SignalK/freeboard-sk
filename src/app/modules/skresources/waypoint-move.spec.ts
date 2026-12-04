@@ -1,12 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { signal } from '@angular/core';
+import { Subject } from 'rxjs';
 import { Collection, Feature } from 'ol';
 import { SKResourceService } from './resources.service';
 
 /**
- * Move on a waypoint's details (info panel or dialog) starts the map's
- * Modify interaction on the waypoint feature the opening map click loaded,
- * as Move does for notes (#1468). Without that feature (details opened from
- * a list) Move is not offered and does nothing.
+ * Move on a waypoint's details (info panel or dialog) asks the map to run
+ * the popover's Move on the waypoint the last map tap opened, so the map's
+ * world-copy and split-view handling apply (#1468). It is offered only for
+ * that waypoint, while the tap's feature is still loaded: not after opening
+ * the details from a list, nor once a later tap picked something else.
  */
 const feature = (id: string) => {
   const f = new Feature();
@@ -14,34 +17,44 @@ const feature = (id: string) => {
   return f;
 };
 
-function svc(features: Feature[] | null) {
+function svc(tapped: string | null, features: Feature[] | null) {
   const mapInteract = {
     draw: { features: features && new Collection(features) },
-    startModifying: vi.fn()
+    tapped: signal(tapped),
+    moveTapped: new Subject<void>()
   };
+  let moves = 0;
+  mapInteract.moveTapped.subscribe(() => moves++);
   const s = Object.create(SKResourceService.prototype) as SKResourceService;
   Object.assign(s as unknown as Record<string, unknown>, { mapInteract });
-  return { s, mapInteract };
+  return { s, moves: () => moves, mapInteract };
 }
 
 describe('startWaypointModify', () => {
-  it('modifies only the clicked waypoint feature', () => {
+  it('asks the map to move the tapped waypoint, and only it', () => {
     const target = feature('waypoint.w1');
-    const { s, mapInteract } = svc([target, feature('note.n1')]);
+    const { s, moves, mapInteract } = svc('waypoint.w1', [
+      feature('trail.self.local'),
+      target
+    ]);
     expect(s.canMoveWaypoint('w1')).toBe(true);
     s.startWaypointModify('w1');
-    expect(mapInteract.startModifying).toHaveBeenCalledWith({
-      type: 'waypoint'
-    });
+    expect(moves()).toBe(1);
     expect(mapInteract.draw.features?.getArray()).toEqual([target]);
   });
 
-  it('does nothing without the clicked feature', () => {
-    for (const features of [null, [feature('waypoint.other')]]) {
-      const { s, mapInteract } = svc(features);
+  it('does nothing for a waypoint the last tap did not open', () => {
+    for (const [tapped, features] of [
+      [null, null],
+      ['waypoint.other', [feature('waypoint.other')]],
+      // a later tap on empty water: same overlay, no feature loaded
+      ['waypoint.w1', []],
+      ['note.w1', [feature('note.w1')]]
+    ] as Array<[string | null, Feature[] | null]>) {
+      const { s, moves } = svc(tapped, features);
       expect(s.canMoveWaypoint('w1')).toBe(false);
       s.startWaypointModify('w1');
-      expect(mapInteract.startModifying).not.toHaveBeenCalled();
+      expect(moves()).toBe(0);
     }
   });
 });

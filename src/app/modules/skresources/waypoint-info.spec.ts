@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SKResourceService } from './resources.service';
 import { WaypointInfoDialog } from './components/waypoints/waypoint-info-dialog';
 
@@ -10,16 +10,26 @@ import { WaypointInfoDialog } from './components/waypoints/waypoint-info-dialog'
  * `showWaypointInfo` reads only `app.sIsFetching`, `fromServer`, `dialog`
  * and `editWaypointInfo`, so exercise it on a bare prototype instance.
  */
+let narrow = false;
+
 function svc(closeWith: unknown) {
   const opened: Array<{ component: unknown; config: Record<string, unknown> }> =
     [];
   const s = Object.create(SKResourceService.prototype) as SKResourceService;
   const editWaypointInfo = vi.fn();
   Object.assign(s as unknown as Record<string, unknown>, {
-    app: { sIsFetching: { set: (): void => undefined } },
-    fromServer: async () => ({ name: 'Boot Key', feature: {} }),
+    app: {
+      sIsFetching: { set: (): void => undefined },
+      isNarrowScreen: () => narrow
+    },
+    fromServer: async () => ({
+      name: 'Boot Key',
+      feature: { properties: { readOnly: true } }
+    }),
     editWaypointInfo,
     startWaypointModify: vi.fn(),
+    deleteWaypoint: vi.fn(),
+    showRelatedNotes: vi.fn(),
     canMoveWaypoint: () => true,
     dialog: {
       open: (component: unknown, config: Record<string, unknown>) => {
@@ -36,12 +46,7 @@ function svc(closeWith: unknown) {
 }
 
 describe('Waypoint Details dialog', () => {
-  const screen = (narrow: boolean) =>
-    vi.stubGlobal('matchMedia', (q: string) => ({
-      matches: narrow && q === '(max-width: 760px)'
-    }));
-  beforeEach(() => screen(false));
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => (narrow = false));
 
   it('opens read only, sized to its content like Note Details', async () => {
     const { s, opened, editWaypointInfo } = svc(undefined);
@@ -59,7 +64,7 @@ describe('Waypoint Details dialog', () => {
   });
 
   it('takes the whole width of a phone', async () => {
-    screen(true);
+    narrow = true;
     const { s, opened } = svc(undefined);
     await s.showWaypointInfo('w1');
     expect(opened[0].config).toMatchObject({ maxWidth: '100vw' });
@@ -82,5 +87,19 @@ describe('Waypoint Details dialog', () => {
     const { s } = svc('move');
     await s.showWaypointInfo('w1');
     expect(s.startWaypointModify).toHaveBeenCalledExactlyOnceWith('w1');
+  });
+
+  it('deletes, or lists the notes, when closed with those', async () => {
+    const del = svc('delete');
+    await del.s.showWaypointInfo('w1');
+    expect(del.s.deleteWaypoint).toHaveBeenCalledExactlyOnceWith('w1');
+
+    const notes = svc('notes');
+    await notes.s.showWaypointInfo('w1');
+    expect(notes.s.showRelatedNotes).toHaveBeenCalledExactlyOnceWith(
+      'w1',
+      'waypoint',
+      true
+    );
   });
 });

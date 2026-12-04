@@ -417,8 +417,12 @@ export class AppFacade extends InfoService {
    * on the device screen width.
    */
   public useInfoPanel(): boolean {
-    const mediaQuery = window.matchMedia('(max-width: 760px)');
-    return !mediaQuery.matches && this.config.display.preferInfoPanel;
+    return !this.isNarrowScreen() && this.config.display.preferInfoPanel;
+  }
+
+  /** A phone-sized screen, where resource details always open in dialogs. */
+  public isNarrowScreen(): boolean {
+    return window.matchMedia('(max-width: 760px)').matches;
   }
 
   /**

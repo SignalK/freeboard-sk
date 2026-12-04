@@ -391,9 +391,7 @@ export class ResourcePopoverComponent {
   protected app = inject(AppFacade);
   private templates = inject(ResourceTemplatesService);
   /** A templated waypoint's one-line summary, as its list row shows it.
-   * A method, not a computed, for the same reason as the row: its numbers
-   * follow the unit settings, which aren't signals. The templates signal it
-   * reads still redraws it once they load. */
+   * It reads the templates signal, so it redraws once they load. */
   protected summary(): string {
     const r = this.resource();
     return this.type() === 'waypoint' && r
