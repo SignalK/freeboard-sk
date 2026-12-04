@@ -246,6 +246,30 @@ describe('date-time template details', () => {
     );
   });
 
+  it('keeps a date-time the user has only part cleared', () => {
+    const bag: Record<string, unknown> = { lastModified: iso };
+    const d = details(bag);
+    // A picker missing its day reports an empty value with badInput set.
+    d.setText(when, '');
+    d.setPartial(when, true);
+    expect(d.error(when)).toBe('Enter a date and time');
+    expect(d.valid([when])).toBe(false);
+    d.setText(when, '2026-04-18T05:34:10');
+    d.setPartial(when, false);
+    expect(d.error(when)).toBeNull();
+  });
+
+  it('lets the user clear every part of the picker', () => {
+    const bag: Record<string, unknown> = { lastModified: iso };
+    const d = details(bag);
+    d.setText(when, '');
+    d.setPartial(when, true);
+    d.setPartial(when, false);
+    expect(d.error(when)).toBeNull();
+    d.apply([when]);
+    expect('lastModified' in bag).toBe(false);
+  });
+
   it('removes a date-time the user clears', () => {
     const bag: Record<string, unknown> = { lastModified: iso };
     const d = details(bag);

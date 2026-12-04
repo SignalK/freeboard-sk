@@ -512,6 +512,7 @@ interface DialogData {
                       <mat-form-field floatLabel="always" style="width:100%;">
                         <mat-label>{{ f.title }}</mat-label>
                         <input
+                          #entry
                           matInput
                           [type]="details.picker(f) ? 'datetime-local' : 'text'"
                           [attr.step]="details.picker(f) ? 1 : null"
@@ -525,6 +526,12 @@ interface DialogData {
                           [readonly]="wptReadOnly || f.readOnly"
                           [ngModel]="details.text(f)"
                           (ngModelChange)="details.setText(f, $event)"
+                          (input)="
+                            details.setPartial(f, entry.validity.badInput)
+                          "
+                          (keyup)="
+                            details.setPartial(f, entry.validity.badInput)
+                          "
                         />
                         @if (details.symbol(f); as sym) {
                           <span matTextSuffix>{{ sym }}</span>

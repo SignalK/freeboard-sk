@@ -35,6 +35,8 @@ interface FieldState {
   /** boolean fields */
   checked: boolean;
   initialChecked: boolean;
+  /** A date-time picker is part filled: it reports that as empty. */
+  partial: boolean;
 }
 
 export class TemplateDetails {
@@ -58,7 +60,13 @@ export class TemplateDetails {
     if (!s) {
       const text = this.initialText(f);
       const checked = this.bag[f.key] === true;
-      s = { text, initialText: text, checked, initialChecked: checked };
+      s = {
+        text,
+        initialText: text,
+        checked,
+        initialChecked: checked,
+        partial: false
+      };
       this.states.set(k, s);
     }
     return s;
@@ -122,6 +130,16 @@ export class TemplateDetails {
     this.state(f).text = text;
   }
 
+  /**
+   * The input's `validity.badInput`. A date-time picker sets it while it
+   * shows a part-entered value, which it reports as empty. Moving between
+   * part-entered and empty fires no `input` event (the value stays empty),
+   * so the dialog also reports it on `keyup`.
+   */
+  setPartial(f: TemplateField, partial: boolean) {
+    this.state(f).partial = partial;
+  }
+
   setChecked(f: TemplateField, checked: boolean) {
     this.state(f).checked = checked;
   }
@@ -153,6 +171,10 @@ export class TemplateDetails {
       return null;
     }
     const s = this.state(f);
+    if (s.partial && this.picker(f)) {
+      // Saving would remove the stored value the user only half changed.
+      return 'Enter a date and time';
+    }
     const text = s.text.trim();
     if (text === '') {
       return f.required ? 'Required' : null;
