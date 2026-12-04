@@ -42,11 +42,18 @@ const marina: ResourceTemplate = {
   }
 };
 
+/** The panel the last render() made, for its outputs. */
+let lastPanel: WaypointPanel;
+
 function render(
   type: string,
   properties: Record<string, unknown>,
   $source?: string,
-  extra: { description?: string; template?: ResourceTemplate } = {}
+  extra: {
+    description?: string;
+    template?: ResourceTemplate;
+    canMove?: boolean;
+  } = {}
 ) {
   const waypoints = signal(
     mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [extra.template ?? marina])
@@ -74,7 +81,10 @@ function render(
       },
       {
         provide: SKResourceService,
-        useValue: { getRelatedNotes: vi.fn(async () => []) }
+        useValue: {
+          getRelatedNotes: vi.fn(async () => []),
+          canMoveWaypoint: () => extra.canMove ?? false
+        }
       },
       {
         provide: SKResourceGroupService,
@@ -85,6 +95,7 @@ function render(
     ]
   });
   const fixture = TestBed.createComponent(WaypointPanel);
+  lastPanel = fixture.componentInstance;
   const w = new SKWaypoint({
     name: 'Boot Key',
     type,
@@ -271,5 +282,29 @@ describe('waypoint panel views and description', () => {
     const img = el.querySelector('.wpt-view img');
     expect(img).not.toBeNull();
     expect(img?.getAttribute('onerror')).toBeNull();
+  });
+});
+
+describe('waypoint panel Move', () => {
+  const moveButton = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('MOVE')
+    );
+
+  it('offers Move after a click on the map, and emits it', () => {
+    TestBed.resetTestingModule();
+    const el = render('custom:marina', {}, undefined, { canMove: true });
+    const moved: string[] = [];
+    lastPanel.move.subscribe((id) => moved.push(id));
+    const button = moveButton(el);
+    expect(button?.disabled).toBe(false);
+    button?.click();
+    expect(moved).toEqual(['abc']);
+  });
+
+  it('offers no Move when opened from a list', () => {
+    TestBed.resetTestingModule();
+    const el = render('custom:marina', {}, undefined, { canMove: false });
+    expect(moveButton(el)).toBeUndefined();
   });
 });

@@ -1401,6 +1401,18 @@
               <mat-card-content>
                 <div class="setting-card-row">
                   <div class="setting-card-row-item">
+                    <mat-checkbox
+                      [(ngModel)]="facade.settings.display.singleClickWaypointDetails"
+                      (change)="persistModel()"
+                      label="after"
+                      matTooltip="Open Waypoint details with a single click instead of showing the pop-up options"
+                    >
+                      Single Click for Waypoint Details
+                    </mat-checkbox>
+                  </div>
+                </div>
+                <div class="setting-card-row">
+                  <div class="setting-card-row-item">
                     <mat-form-field style="width: 100%">
                       <mat-label>Large Source Zoom Level</mat-label>
                       <mat-select

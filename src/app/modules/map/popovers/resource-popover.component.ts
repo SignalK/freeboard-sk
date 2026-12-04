@@ -6,8 +6,7 @@ import {
   output,
   effect,
   input,
-  linkedSignal,
-  computed
+  linkedSignal
 } from '@angular/core';
 
 import { MatButtonModule } from '@angular/material/button';
@@ -392,15 +391,15 @@ export class ResourcePopoverComponent {
   protected app = inject(AppFacade);
   private templates = inject(ResourceTemplatesService);
   /** A templated waypoint's one-line summary, as its list row shows it.
-   * Reads the templates, so it appears once they have loaded. */
-  protected summary = computed(() => {
-    this.templates.waypointTemplates();
+   * A method, not a computed, for the same reason as the row: its numbers
+   * follow the unit settings, which aren't signals. The templates signal it
+   * reads still redraws it once they load. */
+  protected summary(): string {
     const r = this.resource();
     return this.type() === 'waypoint' && r
       ? this.templates.waypointSummary(r[1] as SKWaypoint)
       : '';
-  });
-
+  }
   constructor() {
     effect(() => this.computeControls());
   }

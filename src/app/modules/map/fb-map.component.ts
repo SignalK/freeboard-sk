@@ -3361,7 +3361,13 @@ export class FBMapComponent implements OnInit, OnDestroy {
         poData.title = 'Waypoint';
         poData.show = true;
         poData.readOnly = item[1]?.feature?.properties?.readOnly ?? false;
-        if (this.infoPanel.opened()) {
+        // Single-click-to-details, as for notes: skip the options popover and
+        // open the details surface (info panel or dialog) straight away.
+        if (this.app.config.display.singleClickWaypointDetails) {
+          poData.show = false;
+          this.showPopover(poData);
+          this.popoverInfo();
+        } else if (this.infoPanel.opened()) {
           this.showPopover(poData);
           this.popoverInfo();
         }

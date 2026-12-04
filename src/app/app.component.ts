@@ -1618,6 +1618,16 @@ export class AppComponent {
     this.skres.startNoteModify(id);
   }
 
+  /** Start moving a Waypoint from the info panel, closing it first so the
+   * map's Modify interaction is unobstructed (as for notes). */
+  protected onWaypointMove(id: string) {
+    if (this.infoPanel.opened()) {
+      this.infoPanel.close();
+      this.closeDrawer();
+    }
+    this.skres.startWaypointModify(id);
+  }
+
   // ********* MAIN MENU ACTIONS *************
 
   // ** open about dialog **

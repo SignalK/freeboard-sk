@@ -79,6 +79,8 @@ export class WaypointPanel {
   protected groups = signal<FBResourceGroups>([]);
 
   edit = output<string>();
+  /** Move the waypoint on the map, as the popover's Move does. */
+  move = output<string>();
   panTo = output<{
     center: Position;
     zoomLevel: number;
@@ -130,6 +132,16 @@ export class WaypointPanel {
 
   protected onEdit() {
     this.edit.emit(this.id());
+  }
+
+  /** Move needs the feature the map click loaded: none when the panel was
+   * opened from a list. A method: that click isn't a signal. */
+  protected canMove(): boolean {
+    return this.skres.canMoveWaypoint(this.id());
+  }
+
+  protected onMove() {
+    this.move.emit(this.id());
   }
 
   protected onGoto(clear?: boolean) {

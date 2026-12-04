@@ -49,7 +49,17 @@
           <mat-icon>edit</mat-icon>
           EDIT
         </button>
-        &nbsp; @if(this.app.data.activeWaypoint !== id()) {
+        &nbsp; @if(canMove()) {
+        <button
+          mat-button
+          [disabled]="_waypoint().feature.properties?.readOnly || interacting()"
+          (click)="onMove()"
+          matTooltip="Move Waypoint"
+        >
+          <mat-icon>touch_app</mat-icon>
+          MOVE
+        </button>
+        } &nbsp; @if(this.app.data.activeWaypoint !== id()) {
         <button
           mat-button
           [disabled]="interacting()"

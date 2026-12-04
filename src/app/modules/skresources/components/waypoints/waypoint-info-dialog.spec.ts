@@ -4,6 +4,8 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { describe, expect, it, vi } from 'vitest';
 
+import { AppFacade } from 'src/app/app.facade';
+import { CourseService } from 'src/app/modules/course';
 import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
 import {
@@ -29,10 +31,17 @@ const marina: ResourceTemplate = {
   views: { detail: { text: '| | |\n|---|---|\n| Fuel | {{fuel}} |' } }
 };
 
-function render(readOnly = false, description = 'Call *ahead*') {
+function render(
+  readOnly = false,
+  description = 'Call *ahead*',
+  template: ResourceTemplate = marina,
+  $source?: string,
+  opts: { canMove?: boolean; active?: string } = { canMove: true }
+) {
   const close = vi.fn();
+  const course = { navigateToWaypoint: vi.fn(), clearCourse: vi.fn() };
   const templates = signal(
-    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [marina])
+    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [template])
   );
   TestBed.configureTestingModule({
     imports: [WaypointInfoDialog],
@@ -40,12 +49,23 @@ function render(readOnly = false, description = 'Call *ahead*') {
       provideNoopAnimations(),
       { provide: MatDialogRef, useValue: { close } },
       {
+        provide: AppFacade,
+        useValue: {
+          config: { units: { positionFormat: 'XY' } },
+          data: { activeWaypoint: opts.active ?? null }
+        }
+      },
+      { provide: CourseService, useValue: course },
+      {
         provide: MAT_DIALOG_DATA,
         useValue: {
+          id: 'w1',
+          canMove: opts.canMove,
           waypoint: new SKWaypoint({
             name: 'Boot Key',
             description,
             type: 'custom:marina',
+            ...($source ? { $source } : {}),
             feature: {
               type: 'Feature',
               geometry: { type: 'Point', coordinates: [-81.1, 24.7] },
@@ -71,7 +91,7 @@ function render(readOnly = false, description = 'Call *ahead*') {
     Array.from(el.querySelectorAll('button')).find((b) =>
       b.textContent?.includes(label)
     );
-  return { el, close, button };
+  return { el, close, button, course };
 }
 
 describe('WaypointInfoDialog', () => {
@@ -99,9 +119,58 @@ describe('WaypointInfoDialog', () => {
     expect(close).toHaveBeenCalledExactlyOnceWith(undefined);
   });
 
-  it('offers no Edit for a read-only waypoint', () => {
+  it('offers no Edit or Move for a read-only waypoint', () => {
     const { button } = render(true);
     expect(button('EDIT')).toBeUndefined();
+    expect(button('MOVE')).toBeUndefined();
+    expect(button('GO TO')).toBeDefined();
     expect(button('CLOSE')).toBeDefined();
+  });
+
+  it('hands over to the map Move', () => {
+    const { button, close } = render();
+    button('MOVE')?.click();
+    expect(close).toHaveBeenCalledExactlyOnceWith('move');
+  });
+
+  it('offers no Move when it was not opened from the map', () => {
+    const { button } = render(false, '', marina, undefined, {
+      canMove: false
+    });
+    expect(button('MOVE')).toBeUndefined();
+  });
+
+  it('navigates to the waypoint and closes', () => {
+    const { button, close, course } = render();
+    button('GO TO')?.click();
+    expect(course.navigateToWaypoint).toHaveBeenCalledExactlyOnceWith('w1');
+    expect(close).toHaveBeenCalledExactlyOnceWith(undefined);
+  });
+
+  it('stops navigating to the active waypoint', () => {
+    const { button, course } = render(false, '', marina, undefined, {
+      canMove: true,
+      active: 'w1'
+    });
+    expect(button('GO TO')).toBeUndefined();
+    button('STOP')?.click();
+    expect(course.clearCourse).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the position', () => {
+    const { el } = render();
+    expect(el.querySelector('.wpt-info-position')?.textContent).toMatch(
+      /Lat:\s*24\.70000\s*Lon:\s*-81\.10000/
+    );
+  });
+
+  it('falls back to the fields and shows the source without a view', () => {
+    const { el } = render(false, '', { ...marina, views: undefined }, 'ac');
+    expect(el.querySelector('.wpt-view')).toBeNull();
+    expect(
+      Array.from(el.querySelectorAll('.wpt-template-fields > div')).map((d) =>
+        d.textContent?.trim()
+      )
+    ).toEqual(['Fuel', 'diesel', 'Source', 'ac']);
   });
 });

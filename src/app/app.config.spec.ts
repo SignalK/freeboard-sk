@@ -565,7 +565,8 @@ describe('cleanConfig() legacy migration', () => {
  * `cleanConfig()` made of each before it was built on the settings schema,
  * plus each setting added since then at its default (`radars.overlay`,
  * `radars.ringColor`, `resources.routeStyle`, `display.widgetPanel`,
- * `plotterExtensions.panel`, `selections.waypointDisplay`, `resources.waypoints`).
+ * `plotterExtensions.panel`, `selections.waypointDisplay`, `resources.waypoints`,
+ * `display.singleClickWaypointDetails`).
  */
 describe('cleanConfig() on configs saved by earlier releases', () => {
   for (const { savedBy, saved, cleaned } of savedConfigs.configs) {

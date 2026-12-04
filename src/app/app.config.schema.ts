@@ -131,6 +131,8 @@ export const AppConfigSchema = Type.Object({
     // null leaves each as it draws itself, below 1 the chart shows through
     panelOpacity: nullable(Type.Number()),
     singleClickNoteDetails: bool(false),
+    // a waypoint tap opens its details, skipping the options popover
+    singleClickWaypointDetails: bool(true),
     windIndicator: choice<WindIndicator>('barb'),
     statusBar: Type.Object({
       liveEta: bool(false), // cursor bearing/distance/ETA in the status bar

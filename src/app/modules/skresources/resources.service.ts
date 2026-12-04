@@ -3999,15 +3999,22 @@ export class SKResourceService {
         WaypointInfoDialogData,
         WaypointInfoDialogResult
       >(WaypointInfoDialog, {
-        width: '500px',
-        maxWidth: '100vw',
+        // Sized like Note Details (#462): it grows to fit a wide view, up to
+        // 90% of the screen. A phone gets the whole width.
+        width: 'fit-content',
+        minWidth: 'min(350px, 100vw)',
+        maxWidth: window.matchMedia('(max-width: 760px)').matches
+          ? '100vw'
+          : '90vw',
         maxHeight: '100vh',
-        data: { waypoint: wpt }
+        data: { id, waypoint: wpt, canMove: this.canMoveWaypoint(id) }
       })
       .afterClosed()
       .subscribe((r) => {
         if (r === 'edit') {
           this.editWaypointInfo(id);
+        } else if (r === 'move') {
+          this.startWaypointModify(id);
         }
       });
   }
@@ -4454,6 +4461,37 @@ export class SKResourceService {
     // Restrict the interaction to the target note feature.
     this.mapInteract.draw.features = new Collection([target]);
     this.mapInteract.startModifying({ type: 'note' });
+  }
+
+  /** The waypoint's map feature as the map click that opened its details
+   * loaded it into the draw collection, or undefined when the details were
+   * reached another way (from a list). */
+  private clickedWaypoint(id: string): Feature | undefined {
+    const features = this.mapInteract.draw.features as Collection<Feature>;
+    return features
+      ?.getArray?.()
+      .find((f: Feature) => f.getId() === 'waypoint.' + id);
+  }
+
+  /** Whether Move can start for this waypoint: see startWaypointModify(). */
+  public canMoveWaypoint(id: string): boolean {
+    return !!this.clickedWaypoint(id);
+  }
+
+  /**
+   * @description Start the map Modify interaction to move a Waypoint from
+   * its details, as the popover's Move does. Like startNoteModify(), it
+   * works on the feature the map click loaded, so it is a no-op when the
+   * details came from a list.
+   * @param id Waypoint identifier
+   */
+  public startWaypointModify(id: string) {
+    const target = this.clickedWaypoint(id);
+    if (!target) {
+      return;
+    }
+    this.mapInteract.draw.features = new Collection([target]);
+    this.mapInteract.startModifying({ type: 'waypoint' });
   }
 
   /**

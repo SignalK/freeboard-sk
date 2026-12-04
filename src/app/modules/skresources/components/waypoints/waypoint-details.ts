@@ -75,6 +75,16 @@ import {
         overflow-wrap: anywhere;
       }
 
+      /* A wide image in a view or description scales to fit, as in Note
+         Details (#462), rather than widening the panel or the dialog. */
+      .wpt-view ::ng-deep img,
+      .wpt-view ::ng-deep svg,
+      .wpt-description ::ng-deep img,
+      .wpt-description ::ng-deep svg {
+        max-width: 100%;
+        height: auto;
+      }
+
       .wpt-view ::ng-deep th:empty {
         padding: 0;
       }

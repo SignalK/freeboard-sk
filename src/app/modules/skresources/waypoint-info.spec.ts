@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SKResourceService } from './resources.service';
 import { WaypointInfoDialog } from './components/waypoints/waypoint-info-dialog';
 
@@ -19,6 +19,8 @@ function svc(closeWith: unknown) {
     app: { sIsFetching: { set: (): void => undefined } },
     fromServer: async () => ({ name: 'Boot Key', feature: {} }),
     editWaypointInfo,
+    startWaypointModify: vi.fn(),
+    canMoveWaypoint: () => true,
     dialog: {
       open: (component: unknown, config: Record<string, unknown>) => {
         opened.push({ component, config });
@@ -34,17 +36,33 @@ function svc(closeWith: unknown) {
 }
 
 describe('Waypoint Details dialog', () => {
-  it('opens read only, sized to fit a phone', async () => {
+  const screen = (narrow: boolean) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({
+      matches: narrow && q === '(max-width: 760px)'
+    }));
+  beforeEach(() => screen(false));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('opens read only, sized to its content like Note Details', async () => {
     const { s, opened, editWaypointInfo } = svc(undefined);
     await s.showWaypointInfo('w1');
     expect(opened).toHaveLength(1);
     expect(opened[0].component).toBe(WaypointInfoDialog);
     expect(opened[0].config).toMatchObject({
-      maxWidth: '100vw',
+      width: 'fit-content',
+      minWidth: 'min(350px, 100vw)',
+      maxWidth: '90vw',
       maxHeight: '100vh',
-      data: { waypoint: { name: 'Boot Key' } }
+      data: { id: 'w1', waypoint: { name: 'Boot Key' }, canMove: true }
     });
     expect(editWaypointInfo).not.toHaveBeenCalled();
+  });
+
+  it('takes the whole width of a phone', async () => {
+    screen(true);
+    const { s, opened } = svc(undefined);
+    await s.showWaypointInfo('w1');
+    expect(opened[0].config).toMatchObject({ maxWidth: '100vw' });
   });
 
   it('opens the edit dialog when closed with Edit', async () => {
@@ -58,5 +76,11 @@ describe('Waypoint Details dialog', () => {
     s.resourceProperties({ id: 'w1', type: 'waypoint' });
     await vi.waitFor(() => expect(opened).toHaveLength(1));
     expect(opened[0].component).toBe(WaypointInfoDialog);
+  });
+
+  it('starts the map Move when closed with Move', async () => {
+    const { s } = svc('move');
+    await s.showWaypointInfo('w1');
+    expect(s.startWaypointModify).toHaveBeenCalledExactlyOnceWith('w1');
   });
 });
