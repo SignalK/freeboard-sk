@@ -25,9 +25,13 @@
 }
 
 .resourcelist .resources.vessels,
-.resourcelist .resources.charts,
-.resourcelist .resources.waypoints
+.resourcelist .resources.charts
  {
+    top: 160px;
+}
+
+/* The waypoint list's header has a second row: the Include dropdown. */
+.resourcelist .resources.waypoints {
     top: 160px;
 }
 
