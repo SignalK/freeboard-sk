@@ -135,6 +135,7 @@ import {
   selects,
   withRule,
   type DisplayBaseline,
+  type DisplayChoices,
   type Reasons,
   type DisplaySelection
 } from './waypoint-display';
@@ -3817,14 +3818,17 @@ export class SKResourceService {
 
   /**
    * @description Display exactly the waypoints a selection selects, replacing
-   * every earlier choice (`resources.show` with `exclusive`): a reset to none,
-   * then the selection as a show rule, so it also selects the matching
-   * waypoints loaded later.
+   * every earlier choice (`resources.show` with `exclusive`): a reset to none
+   * with the selection as its one show rule, so it also selects the matching
+   * waypoints loaded later. Saved once, so a failed save leaves the previous
+   * choices saved rather than an empty reset.
    * @param selection The waypoints to show
    */
   public showWaypointsExactly(selection: DisplaySelection) {
-    this.resetWaypointDisplay('none');
-    this.addWaypointShowRule(selection);
+    this.replaceWaypointDisplay({
+      baseline: 'none',
+      rules: withRule([], selection)
+    });
   }
 
   /**
@@ -3838,7 +3842,15 @@ export class SKResourceService {
     baseline: DisplayBaseline,
     explicit: string[] = []
   ) {
-    this.app.config.selections.waypointDisplay = { baseline, rules: [] };
+    this.replaceWaypointDisplay({ baseline, rules: [] }, explicit);
+  }
+
+  /** Save new display choices and decide every cached flag again. */
+  private replaceWaypointDisplay(
+    choices: DisplayChoices,
+    explicit: string[] = []
+  ) {
+    this.app.config.selections.waypointDisplay = choices;
     this.app.config.selections.waypoints = [...explicit];
     this.app.saveConfig();
     this.hiddenUnloaded.clear();

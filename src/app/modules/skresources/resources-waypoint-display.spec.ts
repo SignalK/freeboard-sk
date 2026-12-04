@@ -38,9 +38,11 @@ describe('SKResourceService waypoint display choices', () => {
   let listFromServer: ReturnType<typeof vi.spyOn>;
   let appData: { activeWaypoint: string | null };
   let server: FBWaypoints;
+  let saveConfig: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     appData = { activeWaypoint: null };
+    saveConfig = vi.fn();
     config = {
       selections: {
         waypoints: [],
@@ -57,7 +59,7 @@ describe('SKResourceService waypoint display choices', () => {
             data: appData,
             // a server read in one list: no providers to load one by one
             skApiVersion: 1,
-            saveConfig: () => {},
+            saveConfig,
             debug: () => {}
           }
         },
@@ -208,8 +210,11 @@ describe('SKResourceService waypoint display choices', () => {
     s.addWaypointShowRule({ match: MARINA });
     s.setWaypointsShown(['a1'], true);
 
+    saveConfig.mockClear();
     s.showWaypointsExactly({ ids: ['a2'] });
 
+    // one save, so a failed one leaves the previous choices saved
+    expect(saveConfig).toHaveBeenCalledOnce();
     expect(config.selections.waypointDisplay).toEqual({
       baseline: 'none',
       rules: [{ ids: ['a2'] }]
