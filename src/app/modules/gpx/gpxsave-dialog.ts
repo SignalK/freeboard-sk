@@ -1,11 +1,23 @@
-import { Component, OnInit, Inject, inject } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  Inject,
+  computed,
+  inject,
+  signal
+} from '@angular/core';
 import { firstValueFrom, type Subscription } from 'rxjs';
-import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import {
+  MatDialog,
+  MatDialogRef,
+  MAT_DIALOG_DATA
+} from '@angular/material/dialog';
 
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -17,6 +29,17 @@ import { MatDividerModule } from '@angular/material/divider';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSelectModule } from '@angular/material/select';
 import { SignalKClient } from 'signalk-client-angular';
+import { SKWaypoint } from 'src/app/modules/skresources/resource-classes';
+import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
+import { PLAIN_WAYPOINT_TEMPLATE } from 'src/app/modules/skresources/templates/resource-templates';
+import { SingleSelectListDialog } from 'src/app/lib/components/dialogs/singleselectlist-dialog';
+import {
+  exportedTicks,
+  filterChips,
+  filterOptions,
+  shownSelection,
+  shownWaypoints
+} from './gpx-waypoint-filter';
 
 import { GPXSaveFacade, GPXResourceData } from './gpxsave-dialog.facade';
 import { AppFacade } from 'src/app/app.facade';
@@ -85,6 +108,7 @@ export function fromLocalInput(value: string): number | null {
     MatDividerModule,
     MatExpansionModule,
     MatCheckboxModule,
+    MatChipsModule,
     MatTooltipModule,
     MatSelectModule,
     FormsModule
@@ -110,24 +134,47 @@ export class GPXExportDialog implements OnInit {
 
   private signalk = inject(SignalKClient);
   protected trackHistory = inject(TrackHistoryService);
+  private templates = inject(ResourceTemplatesService);
+  private dialog = inject(MatDialog);
 
   protected selRoutes: boolean[] = [];
-  protected selWaypoints: boolean[] = [];
   protected selTracks: boolean[] = [];
+
+  /** The waypoint list's template filter: the chips, in the order added. */
+  protected readonly wptFilter = signal<string[]>([PLAIN_WAYPOINT_TEMPLATE]);
+  private readonly wptList = signal<SKWaypoint[]>([]);
+  /** A tick per waypoint, listed or not (see gpx-waypoint-filter.ts). */
+  protected readonly wptTicks = signal<boolean[]>([]);
+  /** The indexes of the listed waypoints. */
+  protected readonly wptShown = computed(() =>
+    shownWaypoints(
+      this.templates.waypointTemplates(),
+      this.wptList(),
+      this.wptFilter()
+    )
+  );
+  protected readonly wptChips = computed(() =>
+    filterChips(this.templates.waypointTemplates(), this.wptFilter())
+  );
+  protected readonly wptCanAdd = computed(() =>
+    this.templates
+      .waypointTemplates()
+      .some((t) => !this.wptFilter().includes(t.id))
+  );
+  protected readonly wptSel = computed(() =>
+    shownSelection(this.wptTicks(), this.wptShown())
+  );
 
   protected display = {
     notValid: false,
     allRoutesChecked: false,
-    allWaypointsChecked: false,
     allTracksChecked: false,
-    someWptChecked: false,
     someRteChecked: false,
     someTrkChecked: false,
     saveRoutesOK: false,
-    saveWaypointsOK: false,
     saveTracksOK: false,
     routeViewer: false,
-    selCount: { routes: 0, waypoints: 0, tracks: 0 },
+    selCount: { routes: 0, tracks: 0 },
     expand: { routes: false, waypoints: false, tracks: false }
   };
 
@@ -236,7 +283,7 @@ export class GPXExportDialog implements OnInit {
       !this.fetching &&
       !(this.display.saveTracksOK && this.rangeUnusable) &&
       (this.display.saveRoutesOK ||
-        this.display.saveWaypointsOK ||
+        this.wptSel().count !== 0 ||
         this.display.saveTracksOK)
     );
   }
@@ -266,7 +313,7 @@ export class GPXExportDialog implements OnInit {
     }
     this.facade.saveToFile(this.resData, {
       rte: { selected: this.selRoutes },
-      wpt: { selected: this.selWaypoints },
+      wpt: { selected: exportedTicks(this.wptTicks(), this.wptShown()) },
       trk: { tracks }
     });
   }
@@ -334,13 +381,10 @@ export class GPXExportDialog implements OnInit {
     this.display.allRoutesChecked = false;
     this.display.saveRoutesOK = false;
     this.selRoutes = [];
-    this.display.allWaypointsChecked = false;
-    this.display.saveWaypointsOK = false;
-    this.selWaypoints = [];
     this.display.allTracksChecked = false;
     this.display.saveTracksOK = false;
     this.selTracks = [];
-    this.display.selCount = { routes: 0, waypoints: 0, tracks: 0 };
+    this.display.selCount = { routes: 0, tracks: 0 };
     this.display.expand = { routes: false, waypoints: false, tracks: false };
     this.display.notValid = false;
 
@@ -361,9 +405,9 @@ export class GPXExportDialog implements OnInit {
       this.display.saveRoutesOK = true;
     }
 
-    this.resData.waypoints.forEach(() => {
-      this.selWaypoints.push(false);
-    });
+    this.wptList.set(this.resData.waypoints);
+    this.wptTicks.set(this.resData.waypoints.map(() => false));
+    this.wptFilter.set([PLAIN_WAYPOINT_TEMPLATE]);
 
     this.resData.tracks.forEach(() => {
       this.selTracks.push(false);
@@ -400,30 +444,37 @@ export class GPXExportDialog implements OnInit {
       this.display.allRoutesChecked || selcount === 0 ? false : true;
   }
 
-  // ** select Waypoint idx=-1 -> check all
+  /** Tick one waypoint, or (idx -1) every listed one: Select shown. */
   checkWpt(checked: boolean, idx = -1) {
-    let selcount = 0;
-    if (idx !== -1) {
-      this.selWaypoints[idx] = checked;
-      this.display.saveWaypointsOK = checked;
-      for (const c of this.selWaypoints) {
-        if (c) {
-          selcount++;
-        }
-      }
-      this.display.saveWaypointsOK = selcount !== 0 ? true : false;
-      this.display.selCount.waypoints = selcount;
-      this.display.allWaypointsChecked = selcount === this.selWaypoints.length;
-    } else {
-      for (let i = 0; i < this.selWaypoints.length; i++) {
-        this.selWaypoints[i] = checked;
-        this.display.saveWaypointsOK = checked;
-        this.display.allWaypointsChecked = checked;
-      }
-      this.display.selCount.waypoints = checked ? this.selWaypoints.length : 0;
+    const ticks = [...this.wptTicks()];
+    for (const i of idx === -1 ? this.wptShown() : [idx]) {
+      ticks[i] = checked;
     }
-    this.display.someWptChecked =
-      this.display.allWaypointsChecked || selcount === 0 ? false : true;
+    this.wptTicks.set(ticks);
+  }
+
+  /** Offer the templates without a chip; the one picked gets a chip. */
+  protected addWptFilter() {
+    this.templates.refresh();
+    const items = filterOptions(
+      this.templates.waypointTemplates(),
+      this.wptList(),
+      this.wptFilter()
+    );
+    this.dialog
+      .open(SingleSelectListDialog, {
+        data: { title: 'Add filter', items, icon: { name: 'filter_list' } }
+      })
+      .afterClosed()
+      .subscribe((sel?: { id: string }) => {
+        if (sel && !this.wptFilter().includes(sel.id)) {
+          this.wptFilter.update((f) => [...f, sel.id]);
+        }
+      });
+  }
+
+  protected removeWptFilter(id: string) {
+    this.wptFilter.update((f) => f.filter((t) => t !== id));
   }
 
   // ** select Track idx=-1 -> check all
