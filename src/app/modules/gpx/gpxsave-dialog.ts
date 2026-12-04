@@ -114,7 +114,42 @@ export function fromLocalInput(value: string): number | null {
     FormsModule
   ],
   templateUrl: './gpxsave-dialog.html',
-  styleUrls: ['./gpxsave-dialog.css']
+  styleUrls: ['./gpxsave-dialog.css'],
+  // Kept out of gpxsave-dialog.css: it has CRLF endings, and any edit there
+  // renormalises the whole file (see DEV-LESSONS-LEARNED.md).
+  styles: [
+    `
+      .wpt-select {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+        white-space: nowrap;
+      }
+      .wpt-filter-box {
+        margin: 0 5px 8px 5px;
+        padding: 2px 8px 6px 8px;
+        border: 1px solid rgba(128, 128, 128, 0.5);
+        border-radius: 6px;
+      }
+      .wpt-filter-box legend {
+        font-size: 0.85em;
+        padding: 0 4px;
+        opacity: 0.8;
+      }
+      .wpt-filter {
+        display: block;
+      }
+      .wpt-filter-add {
+        cursor: pointer;
+      }
+      .wpt-filter-hint {
+        font-size: 0.85em;
+        opacity: 0.8;
+        padding: 4px 5px;
+      }
+    `
+  ]
 })
 export class GPXExportDialog implements OnInit {
   protected resData: GPXResourceData = {
