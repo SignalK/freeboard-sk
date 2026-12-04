@@ -1,6 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
+import { CdkVirtualScrollViewport } from '@angular/cdk/scrolling';
+import { By } from '@angular/platform-browser';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -525,6 +527,41 @@ describe('WaypointListComponent', () => {
       expect(texts(box(fixture.nativeElement), 'mat-chip')[0]).toContain(
         'Marina'
       );
+    });
+
+    describe('when the box changes height', () => {
+      afterEach(() => vi.unstubAllGlobals());
+
+      it('re-measures the list, so rows past its old height render', () => {
+        let resized: (() => void) | undefined;
+        const observed: Element[] = [];
+        const disconnect = vi.fn();
+        vi.stubGlobal(
+          'ResizeObserver',
+          class {
+            constructor(cb: () => void) {
+              resized = cb;
+            }
+            observe(el: Element) {
+              observed.push(el);
+            }
+            disconnect = disconnect;
+          }
+        );
+        const fixture = render();
+        const scroller = fixture.debugElement.query(
+          By.directive(CdkVirtualScrollViewport)
+        );
+        const measure = vi.spyOn(
+          scroller.injector.get(CdkVirtualScrollViewport),
+          'checkViewportSize'
+        );
+        expect(observed).toEqual([scroller.nativeElement]);
+        resized?.();
+        expect(measure).toHaveBeenCalledTimes(1);
+        fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
+      });
     });
 
     it('is a real button, so the keyboard reaches it', () => {

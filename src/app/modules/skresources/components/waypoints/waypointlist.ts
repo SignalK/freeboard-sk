@@ -7,7 +7,9 @@ import {
   inject,
   input,
   DestroyRef,
-  untracked
+  untracked,
+  viewChild,
+  AfterViewInit
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 
@@ -18,7 +20,10 @@ import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatButtonModule } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
-import { ScrollingModule } from '@angular/cdk/scrolling';
+import {
+  CdkVirtualScrollViewport,
+  ScrollingModule
+} from '@angular/cdk/scrolling';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
 import { MatChipsModule } from '@angular/material/chips';
@@ -230,7 +235,10 @@ import { DisplayBaseline, showModeOf } from '../../waypoint-display';
     MatSelectModule
   ]
 })
-export class WaypointListComponent extends ResourceListBase {
+export class WaypointListComponent
+  extends ResourceListBase
+  implements AfterViewInit
+{
   activeWaypoint = input<string | null>(null);
   editingWaypointId = input<string | null>(null);
   select = output<FBResourceSelect>();
@@ -254,6 +262,7 @@ export class WaypointListComponent extends ResourceListBase {
 
   /** The search's chips: the template, then one per field condition. */
   protected readonly searchChips = this.searchSvc.chips;
+  private readonly scroller = viewChild(CdkVirtualScrollViewport);
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -284,6 +293,21 @@ export class WaypointListComponent extends ResourceListBase {
       this.templates.waypointTemplates();
       untracked(() => this.doFilter());
     });
+  }
+
+  /**
+   * The virtual scroller measures its height only on start and on a window
+   * resize, but the Filter box above it grows and shrinks as conditions come
+   * and go. Without a re-measure, rows past the old height stay unrendered.
+   */
+  ngAfterViewInit() {
+    const scroller = this.scroller();
+    if (!scroller || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(() => scroller.checkViewportSize());
+    observer.observe(scroller.elementRef.nativeElement);
+    this.destroyRef.onDestroy(() => observer.disconnect());
   }
 
   /** The vessel's position, or null without a current fix. */
