@@ -43,6 +43,9 @@ export interface ResourceTemplate {
   /** Whether data entry offers the resource's root `description`
    *  (#3407 §1.5). Only `true` offers it. */
   includeDescription?: boolean;
+  /** Whether a client offers the template when the user picks one
+   *  (#3407 §1.5). Only `false` withholds it. */
+  userCreatable?: boolean;
   icon?: string;
   icons?: string[];
   $source?: string;
@@ -166,6 +169,7 @@ export const parseTemplateListing = (
     if (typeof raw.includeDescription !== 'boolean') {
       delete t.includeDescription;
     }
+    if (typeof raw.userCreatable !== 'boolean') delete t.userCreatable;
     if (typeof raw.description !== 'string') delete t.description;
     result.push(t);
   }
@@ -192,6 +196,17 @@ export const mergeTemplates = (
     ...[...provided].sort(byName)
   ];
 };
+
+/**
+ * The templates a template picker offers. One with `userCreatable: false`
+ * describes provider-managed data and is left out (#3407 §1.5), except
+ * those named in `keep`: a resource's current template stays selectable.
+ */
+export const offeredTemplates = (
+  templates: readonly ResourceTemplate[],
+  ...keep: string[]
+): ResourceTemplate[] =>
+  templates.filter((t) => t.userCreatable !== false || keep.includes(t.id));
 
 /**
  * The template a resource's `type` names. Matching is exact and

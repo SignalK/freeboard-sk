@@ -1061,6 +1061,61 @@ describe('waypoint dialog templates', () => {
     expect(saved(fixture, close).feature.properties.skIcon).toBe('custom:orca');
   });
 
+  describe('a template that is not user creatable (#1450)', () => {
+    const managed: ResourceTemplate = {
+      ...marina,
+      id: 'actcapt:marina',
+      name: 'AC Marina',
+      userCreatable: false
+    };
+
+    it('is not offered for a new waypoint', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'waypoint', {
+        templates: templatesStub([marina, managed])
+      });
+      const names = await templateNames(fixture);
+      expect(names).toContain('Marina');
+      expect(names).not.toContain('AC Marina');
+    });
+
+    it('is not offered on a waypoint that has another template', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([marina, managed])
+      });
+      expect(await templateNames(fixture)).not.toContain('AC Marina');
+    });
+
+    it('stays the selected entry when a refresh withdraws the one picked', async () => {
+      const templates = templatesStub([marina]);
+      const { fixture } = await open([10, 20], 'XY', 'waypoint', { templates });
+      await pickTemplate(fixture, 'Marina');
+      templates.waypointTemplates.set(
+        mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+          { ...marina, userCreatable: false }
+        ])
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(selectedTemplate(fixture)).toBe('Marina');
+    });
+
+    it('stays selected, with its fields, on a waypoint that has it', async () => {
+      const { fixture, close } = await open([10, 20], 'XY', 'actcapt:marina', {
+        templates: templatesStub([marina, managed]),
+        properties: { fuel: 'diesel', skIcon: 'fuel' }
+      });
+      expect(selectedTemplate(fixture)).toBe('AC Marina');
+      expect(detailLabels(fixture)).toEqual(['Fuel', 'Minimum depth', 'Score']);
+      expect(selectedIcon(fixture)).toBe('fuel');
+      // It can be picked again after picking another.
+      await pickTemplate(fixture, 'Marina');
+      await pickTemplate(fixture, 'AC Marina');
+      const w = saved(fixture, close);
+      expect(w.type).toBe('actcapt:marina');
+      expect(w.feature.properties.skIcon).toBe('fuel');
+    });
+  });
+
   describe('a template that overrides a built-in (#1430)', () => {
     /** custom:orca is a provider symbol; fsk:whale overrides the whale
      *  artwork, which a bare `whale` resolves to outside the built-in
