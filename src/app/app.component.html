@@ -901,14 +901,25 @@
                       </button>
                     }
                     @case ('simple') {
-                      <button
-                        mat-icon-button
-                        matTooltip="Hide panel"
-                        aria-label="Hide panel"
-                        (click)="cycleNavDataMode()"
-                      >
-                        <mat-icon>visibility_off</mat-icon>
-                      </button>
+                      @if (app.kioskMode()) {
+                        <button
+                          mat-icon-button
+                          matTooltip="Full view"
+                          aria-label="Full view"
+                          (click)="cycleNavDataMode()"
+                        >
+                          <mat-icon>open_in_full</mat-icon>
+                        </button>
+                      } @else {
+                        <button
+                          mat-icon-button
+                          matTooltip="Hide panel"
+                          aria-label="Hide panel"
+                          (click)="cycleNavDataMode()"
+                        >
+                          <mat-icon>visibility_off</mat-icon>
+                        </button>
+                      }
                     }
                   }
                   <!-- Not a button: a press here moves the panel. -->
