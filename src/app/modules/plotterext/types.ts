@@ -233,6 +233,21 @@ export interface ResourceFilterSpec {
 }
 
 /**
+ * A display filter Freeboard itself sets, such as the Waypoints list's
+ * filter. It applies its own test, which may read signals (the vessel's
+ * position, the templates), so the map follows them.
+ */
+export interface HostResourceFilter {
+  label: () => string;
+  test: (id: string, resource: unknown) => boolean;
+  /** Clear the filter at its source: the chip's ✕. */
+  onClear: () => void;
+}
+
+/** An entry in the display-filter table. */
+export type ResourceFilterEntry = ResourceFilterSpec | HostResourceFilter;
+
+/**
  * A headless background runtime: a hidden iframe loaded while the extension is
  * present, with no UI. It runs the same bus client as widgets/panels and may
  * call the host API (state, signalk, resources, filters, map), letting a panel
