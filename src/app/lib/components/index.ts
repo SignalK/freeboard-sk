@@ -14,3 +14,4 @@ export * from './map-toolbar/map-toolbar';
 export * from './map-toolbar/map-toolbar.component';
 export * from './movable-panel.directive';
 export * from './image-zoom';
+export * from './scroll-pager.directive';
