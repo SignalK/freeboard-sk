@@ -931,6 +931,26 @@ describe('AppComponent', () => {
       expect(ids.slice(-2)).toEqual(['mob', 'routePanel']);
     });
 
+    it('never hides in kiosk mode, where there is no toolbar to bring it back', () => {
+      narrowScreen(false);
+      TestBed.inject(AppFacade).kioskMode.set(true);
+      const fixture = setup();
+      const full = titles(fixture);
+
+      press(fixture);
+      expect(modeButton(fixture).getAttribute('aria-label')).toBe('Full view');
+      press(fixture);
+      expect(titles(fixture)).toEqual(full);
+    });
+
+    it('shows a bar hidden earlier when kiosk mode is on', () => {
+      narrowScreen(false);
+      localStorage.setItem(NAVDATA_MODE_KEY, 'hidden');
+      TestBed.inject(AppFacade).kioskMode.set(true);
+      const fixture = setup();
+      expect(el(fixture).querySelector('.navdataPanel')).not.toBeNull();
+    });
+
     it('has a move handle under the mode button', () => {
       narrowScreen(true);
       const fixture = setup();
