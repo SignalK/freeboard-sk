@@ -22,7 +22,7 @@ export type TemplateFieldValue = string | number | boolean;
 
 /** The `<signalk>` children Freeboard writes for itself, which a field of
  *  the same name cannot share. */
-const SIGNALK_KEYS = new Set(['uuid', 'template']);
+const SIGNALK_KEYS = new Set(['uuid', 'template', 'skIcon']);
 
 /** Whether a key can name an XML element: no namespace prefix, and not one
  *  of the names XML reserves. Letters may be any script's, so a key such as
@@ -130,4 +130,24 @@ export const readTemplateExtensions = (
     }
   }
   return { type, fields };
+};
+
+/**
+ * A waypoint's icon in GPX: `skIcon` travels as `<extensions><signalk><skIcon>`,
+ * whether or not the waypoint has a template. `<sym>` reaches only the
+ * symbols with a GPX mapping, so this is what brings back a custom or
+ * provider symbol.
+ */
+export const iconExtension = (skIcon: unknown): Record<string, string> =>
+  typeof skIcon === 'string' && skIcon.trim() !== '' ? { skIcon } : {};
+
+/** The icon a waypoint's `<signalk>` extension restores, or undefined when
+ *  it has none, so a file without one imports as before. */
+export const readIconExtension = (
+  signalk: Record<string, unknown> | undefined
+): string | undefined => {
+  const raw = signalk?.['skIcon'];
+  // a hand-edited or pretty-printed file may pad the reference
+  const icon = typeof raw === 'string' ? raw.trim() : '';
+  return icon === '' ? undefined : icon;
 };
