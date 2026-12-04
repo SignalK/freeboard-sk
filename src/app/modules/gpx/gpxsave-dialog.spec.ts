@@ -10,7 +10,13 @@ import { AppFacade } from '../../app.facade';
 import { SKResourceService } from '../skresources/resources.service';
 import { TrackHistoryService } from '../skstream/track-history.service';
 import type { GpxTrackData, TrackExportChoice } from './track-export';
-import type { Position } from '../../types';
+import type { FBWaypoint, Position } from '../../types';
+import { MatDialog } from '@angular/material/dialog';
+import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
+import {
+  BUILTIN_WAYPOINT_TEMPLATES,
+  mergeTemplates
+} from '../skresources/templates/resource-templates';
 
 const CTX = 'vessels.urn:mrn:imo:mmsi:366000012';
 const displayedLine: Position[] = [
@@ -25,6 +31,12 @@ interface DialogUnderTest {
   customTo: string;
   canSave: boolean;
   save(): Promise<void>;
+  wptShown(): number[];
+  wptSel(): { count: number; all: boolean; some: boolean };
+  wptFilter(): string[];
+  checkWpt(checked: boolean, idx?: number): void;
+  addWptFilter(): Promise<void>;
+  removeWptFilter(id: string): void;
 }
 
 /** A single-context Track API response. */
@@ -50,6 +62,10 @@ function setup(opts: {
   initialChoice?: TrackExportChoice;
   get?: ReturnType<typeof vi.fn>;
   templatesReady?: Promise<void>;
+  /** Opens the dialog on these waypoints (and no tracks). */
+  waypoints?: FBWaypoint[];
+  /** What the Add filter dialog returns. */
+  pick?: { id: string };
 }) {
   const saveToFile = vi.fn();
   const showAlert = vi.fn();
@@ -66,6 +82,30 @@ function setup(opts: {
     tracksOnly: true,
     initialChoice: opts.initialChoice
   };
+  if (opts.waypoints) {
+    data.tracks = [];
+    data.tracksOnly = false;
+  }
+  // MatDialogModule in the component's imports provides its own MatDialog,
+  // so a root provider would never be used.
+  const waypointTemplates = signal(
+    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+      {
+        resourceType: 'waypoints',
+        id: 'marina',
+        name: 'Marina',
+        schema: { type: 'object', properties: {} }
+      }
+    ])
+  );
+  const openDialog = vi
+    .spyOn(MatDialog.prototype, 'open')
+    .mockImplementation(
+      () =>
+        ({ afterClosed: () => of(opts.pick) }) as unknown as ReturnType<
+          MatDialog['open']
+        >
+    );
   TestBed.configureTestingModule({
     imports: [GPXExportDialog],
     providers: [
@@ -78,14 +118,27 @@ function setup(opts: {
           showAlert
         }
       },
-      { provide: SKResourceService, useValue: {} },
+      {
+        provide: SKResourceService,
+        useValue: {
+          waypointsSettled: () => Promise.resolve(),
+          waypoints: () => opts.waypoints ?? []
+        }
+      },
+      {
+        provide: ResourceTemplatesService,
+        useValue: {
+          waypointTemplates,
+          refresh: () => Promise.resolve()
+        }
+      },
       {
         provide: GPXSaveFacade,
         useValue: {
           result$: new Subject<number>(),
           prepData: (d: GPXExportData) => ({
             routes: d.routes,
-            waypoints: d.waypoints,
+            waypoints: (d.waypoints ?? []).map((w) => w[1]),
             tracks: d.tracks
           }),
           saveToFile,
@@ -112,11 +165,26 @@ function setup(opts: {
   const dialog = fixture.componentInstance as unknown as DialogUnderTest;
   const savedTracks = (): GpxTrackData[] =>
     saveToFile.mock.calls[0]?.[1]?.trk?.tracks;
-  return { dialog, fixture, get, saveToFile, showAlert, savedTracks };
+  const savedWaypoints = (): boolean[] =>
+    saveToFile.mock.calls[0]?.[1]?.wpt?.selected;
+  return {
+    dialog,
+    fixture,
+    get,
+    saveToFile,
+    showAlert,
+    savedTracks,
+    savedWaypoints,
+    openDialog,
+    waypointTemplates
+  };
 }
 
 describe('GPXExportDialog track export', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
 
   it('saves the displayed track without asking the server', async () => {
     const { dialog, get, savedTracks } = setup({});
@@ -241,5 +309,126 @@ describe('GPXExportDialog track export', () => {
       setup({ initialChoice: 'history', historyShown: true, tracksApi: false })
         .dialog.trackChoice
     ).toBe('displayed');
+  });
+});
+
+const wpt = (id: string, name: string, type?: string): FBWaypoint =>
+  [
+    id,
+    {
+      name,
+      type,
+      feature: {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-80, 25] },
+        properties: {}
+      }
+    },
+    false
+  ] as unknown as FBWaypoint;
+
+describe('GPXExportDialog waypoint template filter', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+
+  // sorted by name on load: Alpha, Bravo, Charlie, Delta
+  const waypoints = () => [
+    wpt('a', 'Alpha'),
+    wpt('b', 'Bravo', 'marina'),
+    wpt('c', 'Charlie', 'gpx-thing'),
+    wpt('d', 'Delta', 'marina')
+  ];
+
+  async function opened(opts: { pick?: { id: string } } = {}) {
+    const s = setup({ waypoints: waypoints(), ...opts });
+    await s.fixture.whenStable();
+    return s;
+  }
+
+  it('opens on the Waypoint chip, listing plain and unmatched waypoints', async () => {
+    const { dialog } = await opened();
+    expect(dialog.wptFilter()).toEqual(['waypoint']);
+    expect(dialog.wptShown()).toEqual([0, 2]);
+  });
+
+  it('adds the template picked in the Add filter dialog', async () => {
+    const { dialog, openDialog } = await opened({ pick: { id: 'marina' } });
+    await dialog.addWptFilter();
+    const offered = (
+      openDialog.mock.calls[0] as unknown as [
+        unknown,
+        { data: { items: { id: string; name: string }[] } }
+      ]
+    )[1].data.items;
+    expect(offered).toContainEqual({ id: 'marina', name: 'Marina (2)' });
+    expect(offered.map((o) => o.id)).not.toContain('waypoint');
+    expect(dialog.wptFilter()).toEqual(['waypoint', 'marina']);
+    expect(dialog.wptShown()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('Select shown ticks only the listed waypoints', async () => {
+    const { dialog, savedWaypoints } = await opened();
+    dialog.checkWpt(true, -1);
+    expect(dialog.wptSel()).toEqual({ count: 2, all: true, some: false });
+    await dialog.save();
+    expect(savedWaypoints()).toEqual([true, false, true, false]);
+  });
+
+  it('exports only waypoints both ticked and shown, and keeps hidden ticks', async () => {
+    const { dialog, savedWaypoints } = await opened({
+      pick: { id: 'marina' }
+    });
+    await dialog.addWptFilter();
+    dialog.checkWpt(true, 1);
+    dialog.checkWpt(true, 2);
+    expect(dialog.wptSel().count).toBe(2);
+
+    dialog.removeWptFilter('marina');
+    expect(dialog.wptShown()).toEqual([0, 2]);
+    expect(dialog.wptSel()).toEqual({ count: 1, all: false, some: true });
+
+    await dialog.addWptFilter();
+    expect(dialog.wptSel().count).toBe(2);
+    dialog.removeWptFilter('marina');
+    await dialog.save();
+    expect(savedWaypoints()).toEqual([false, false, true, false]);
+  });
+
+  it('exports the selection made when Save was chosen, though a template arrives meanwhile', async () => {
+    let loaded!: () => void;
+    const templatesReady = new Promise<void>((r) => (loaded = r));
+    const { dialog, fixture, savedWaypoints, waypointTemplates } = setup({
+      waypoints: waypoints(),
+      templatesReady
+    });
+    await fixture.whenStable();
+    dialog.checkWpt(true, 2);
+    const saving = dialog.save();
+    // Charlie's type gets a template while the save waits, so it leaves the
+    // Waypoint list
+    waypointTemplates.update((t) => [
+      ...t,
+      {
+        resourceType: 'waypoints',
+        id: 'gpx-thing',
+        name: 'GPX thing',
+        schema: { type: 'object', properties: {} }
+      }
+    ]);
+    expect(dialog.wptShown()).toEqual([0]);
+    loaded();
+    await saving;
+    expect(savedWaypoints()).toEqual([false, false, true, false]);
+  });
+
+  it('lists nothing and cannot save waypoints once the last chip is removed', async () => {
+    const { dialog } = await opened();
+    dialog.checkWpt(true, -1);
+    dialog.removeWptFilter('waypoint');
+    expect(dialog.wptShown()).toEqual([]);
+    expect(dialog.wptSel().count).toBe(0);
+    expect(dialog.canSave).toBe(false);
   });
 });

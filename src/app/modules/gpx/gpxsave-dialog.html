@@ -42,27 +42,62 @@
             &nbsp;<b>Waypoints:</b>
           </mat-panel-title>
           <mat-panel-description>
-            <div class="panel-description">
+            <div class="panel-description wpt-select">
+              <span class="sel-count"
+                >({{ wptSel().count }} of {{ wptShown().length }})</span
+              >
               <mat-checkbox
-                [indeterminate]="display.someWptChecked"
-                [checked]="display.allWaypointsChecked"
-                [disabled]="resData.waypoints.length===0"
+                [indeterminate]="wptSel().some"
+                [checked]="wptSel().all"
+                [disabled]="wptShown().length === 0"
                 (change)="checkWpt($event.checked, -1)"
                 (click)="$event.cancelBubble=true"
-                matTooltip="Select all Waypoints"
+                matTooltip="Select shown Waypoints"
                 matTooltipPosition="before"
               ></mat-checkbox>
             </div>
           </mat-panel-description>
         </mat-expansion-panel-header>
 
+        <fieldset class="wpt-filter-box">
+          <legend>Waypoint types to include</legend>
+          <mat-chip-set
+            class="wpt-filter"
+            aria-label="Waypoint templates shown"
+          >
+            @for (c of wptChips(); track c.id) {
+            <mat-chip (removed)="removeWptFilter(c.id)">
+              {{ c.name }}
+              <button
+                matChipRemove
+                [tabIndex]="0"
+                [attr.aria-label]="'Remove ' + c.name"
+              >
+                <mat-icon>cancel</mat-icon>
+              </button>
+            </mat-chip>
+            } @if (wptCanAdd()) {
+            <mat-chip
+              class="wpt-filter-add"
+              role="button"
+              tabindex="0"
+              (click)="addWptFilter()"
+              (keydown.enter)="addWptFilter()"
+              (keydown.space)="$event.preventDefault(); addWptFilter()"
+            >
+              <mat-icon matChipAvatar>add</mat-icon>Add filter
+            </mat-chip>
+            }
+          </mat-chip-set>
+        </fieldset>
+
         <div class="list-container-scrollable">
-          @for(w of resData.waypoints;track w;let i=$index) {
+          @for(i of wptShown(); track i) { @let w = resData.waypoints[i];
           <div class="item-row">
             <div class="name">{{w.name}}</div>
             <div class="check">
               <mat-checkbox
-                [checked]="selWaypoints[i]"
+                [checked]="wptTicks()[i]"
                 #wval
                 (change)="checkWpt(wval.checked, i)"
                 matTooltip="Select Waypoint"
@@ -70,6 +105,11 @@
               >
               </mat-checkbox>
             </div>
+          </div>
+          } @empty {
+          <div class="wpt-filter-hint">
+            {{ wptChips().length === 0 ? 'Add a filter to list waypoints.' : 'No
+            waypoints of these types.' }}
           </div>
           }
         </div>
