@@ -498,6 +498,27 @@ The predicate (`passesFilter`: `ids`, then every `match` condition, inverted for
 `exclude`) and the condition evaluator live in `filter-condition.ts`, shared
 with action targets.
 
+### Freeboard's own filter: the Waypoints list
+
+The Waypoints list's filter (its name filter and its template, field and
+distance search) also filters the map, so the map always shows what the list
+does. It is an entry in the same table, `resourceFilters`, under the reserved
+source `HOST_FILTER_SOURCE` (`freeboard:list`), which no extension id can be:
+
+- **It stacks** with extension filters and exempts `alwaysShownWaypoints`, as
+  they do, and it gets the same chip.
+- **It is a `HostResourceFilter`, not a `ResourceFilterSpec`.** It applies the
+  list's own test (`WaypointSearchService.matches`), because "within N of the
+  vessel" depends on where the vessel is now. The test reads the service's
+  signals, so the map follows the filter, the boat and later-loaded waypoints
+  without the entry being replaced.
+- **No extension is told of it:** no `filters.changed` is published for it.
+- **Clearing works both ways.** The chip's ✕ calls the entry's `onClear`, which
+  clears the list's filter. Clearing the filter in the list removes the entry.
+- **It outlives the panel and lasts the session.** It lives in
+  `WaypointSearchService`, not in the list component, and it is never saved,
+  so a reload starts unfiltered, as extension filters do.
+
 ### Error reasons
 
 `INVALID_FILTER` (missing `type`, or a filter without a valid `mode` and
@@ -513,6 +534,7 @@ does not exist is a no-op.
 |------|------|
 | `src/app/modules/plotterext/plotterext.service.ts` | `resourceFilters`, `visibleNotes` / `visibleWaypoints`, `alwaysShownWaypoints`, `filterChips`, the `resources.setFilter` / `clearFilter` handlers |
 | `src/app/modules/plotterext/filter-condition.ts` | `passesFilter`, `evalCondition`, condition validation |
+| `src/app/modules/skresources/templates/waypoint-search.service.ts` | the Waypoints list's filter and its entry in `resourceFilters` |
 | `src/app/modules/map/fb-map.component.html` | binds the notes and waypoints layers to the filtered lists |
 
 ## The `resources.display` capability

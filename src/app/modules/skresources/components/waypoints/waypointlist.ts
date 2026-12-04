@@ -7,7 +7,6 @@ import {
   inject,
   input,
   DestroyRef,
-  computed,
   untracked
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -41,13 +40,6 @@ import {
 import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
 import { summaryLine } from '../../templates/template-display';
-import { templateFields } from '../../templates/resource-templates';
-import { fieldUnit } from '../../templates/template-units';
-import {
-  criterionLabel,
-  distanceLabel,
-  matchesSearch
-} from '../../templates/waypoint-search';
 import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
 import {
@@ -56,9 +48,6 @@ import {
   WaypointSearchDialogResult
 } from './waypoint-search-dialog';
 import { DisplayBaseline, showModeOf } from '../../waypoint-display';
-
-/** How often a distance search is checked again as the boat moves. */
-const DISTANCE_RECHECK_MS = 10_000;
 
 @Component({
   selector: 'waypoint-list',
@@ -169,61 +158,9 @@ export class WaypointListComponent extends ResourceListBase {
   private templates = inject(ResourceTemplatesService);
   protected searchSvc = inject(WaypointSearchService);
   private skstream = inject(SKStreamFacade);
-  /** Where the vessel was when the list was last filtered by distance. */
-  private vesselAt: Position | null = null;
-  /** Bumped by each distance re-check, so the chips re-read the position
-   *  fix, which is not a signal. */
-  private readonly recheck = signal(0);
 
   /** The search's chips: the template, then one per field condition. */
-  protected readonly searchChips = computed(() => {
-    const search = this.searchSvc.active();
-    if (!search) {
-      return null;
-    }
-    this.recheck();
-    const template = this.templates
-      .waypointTemplates()
-      .find((t) => t.id === search.templateId);
-    const fields = new Map(templateFields(template).map((f) => [f.key, f]));
-    const baseUnits = this.templates.baseUnits();
-    const distance =
-      search.withinMetres === undefined
-        ? null
-        : {
-            label: distanceLabel(
-              search.withinMetres,
-              fieldUnit(
-                { kind: 'number', category: 'distance' },
-                baseUnits,
-                this.app.config.units
-              )
-            ),
-            noFix: !this.vesselPosition()
-          };
-    return {
-      template:
-        search.templateId === null
-          ? null
-          : (template?.name ?? search.templateId),
-      distance,
-      criteria: search.criteria.flatMap((c) => {
-        const f = fields.get(c.key);
-        return f
-          ? [
-              {
-                key: c.key,
-                label: criterionLabel(
-                  c,
-                  f,
-                  fieldUnit(f, baseUnits, this.app.config.units)
-                )
-              }
-            ]
-          : [];
-      })
-    };
-  });
+  protected readonly searchChips = this.searchSvc.chips;
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -232,32 +169,21 @@ export class WaypointListComponent extends ResourceListBase {
       const cache = this.skres.waypoints();
       untracked(() => this.listCache(cache));
     });
-    // A search change re-filters, and so does a template change (a new
-    // template can change which template a loaded waypoint has) and the
-    // vessel's position fix coming or going.
+    // The filter lives in the search service, so it outlives the list and
+    // the map's filter chip can clear it. A change to it re-filters, and so
+    // does a template change (a new template can change which template a
+    // loaded waypoint has) and each distance re-check.
+    this.filterText = this.searchSvc.name();
     effect(() => {
+      const name = this.searchSvc.name();
       this.searchSvc.active();
+      this.searchSvc.vesselAt();
       this.templates.waypointTemplates();
-      this.skstream.selfPositionStale();
-      untracked(() => this.doFilter());
-    });
-    // A distance search follows the boat, re-checked now and then rather
-    // than on every position update, so rows don't flicker at the limit.
-    const timer = setInterval(() => {
-      if (this.searchSvc.active()?.withinMetres !== undefined) {
+      untracked(() => {
+        this.filterText = name;
         this.doFilter();
-        this.recheck.update((n) => n + 1);
-      }
-    }, DISTANCE_RECHECK_MS);
-    this.destroyRef.onDestroy(() => clearInterval(timer));
-  }
-
-  protected override doFilter() {
-    this.vesselAt =
-      this.searchSvc.active()?.withinMetres !== undefined
-        ? this.vesselPosition()
-        : null;
-    super.doFilter();
+      });
+    });
   }
 
   /** The vessel's position, or null without a current fix. */
@@ -314,22 +240,19 @@ export class WaypointListComponent extends ResourceListBase {
     return getResourceIcon('waypoints', w);
   }
 
+  /** The list's test is the map's: the search service's. */
   protected override includeItem(item: FBWaypoint): boolean {
-    const search = this.searchSvc.active();
-    return (
-      !search ||
-      matchesSearch(
-        search,
-        this.templates.waypointTemplates(),
-        item[1],
-        this.vesselAt
-      )
-    );
+    return this.searchSvc.matches(item[1]);
+  }
+
+  protected override filterKeyUp(value: string) {
+    this.searchSvc.setName(value);
+    super.filterKeyUp(value);
   }
 
   /** Whether the list shows only some of the loaded waypoints. */
   protected isNarrowed(): boolean {
-    return this.filterText.length > 0 || !!this.searchSvc.active();
+    return this.searchSvc.filtering();
   }
 
   /** Open the search form; a chip opens it too, to change the search. */

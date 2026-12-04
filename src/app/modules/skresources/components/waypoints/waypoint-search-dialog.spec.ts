@@ -17,6 +17,7 @@ import {
 import { FALLBACK_BASE_UNITS } from '../../templates/template-units';
 import { WaypointSearch } from '../../templates/waypoint-search';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
+import { PlotterExtensionService } from '../../../plotterext/plotterext.service';
 import {
   WaypointSearchDialog,
   WaypointSearchDialogResult
@@ -75,6 +76,10 @@ async function open(
         }
       },
       { provide: MatDialogRef, useValue: { close } },
+      {
+        provide: PlotterExtensionService,
+        useValue: { setHostResourceFilter: () => {} }
+      },
       {
         provide: MAT_DIALOG_DATA,
         useValue: {

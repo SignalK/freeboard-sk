@@ -17,6 +17,7 @@ import {
 } from '../../templates/resource-templates';
 import { FALLBACK_BASE_UNITS } from '../../templates/template-units';
 import { WaypointSearchService } from '../../templates/waypoint-search.service';
+import { PlotterExtensionService } from '../../../plotterext/plotterext.service';
 import { SKStreamFacade } from 'src/app/modules/skstream/skstream.facade';
 import type { DisplayChoices, DisplayBaseline } from '../../waypoint-display';
 
@@ -96,6 +97,10 @@ describe('WaypointListComponent', () => {
         },
         { provide: SKStreamFacade, useValue: { selfPositionStale: stale } },
         { provide: MatDialog, useValue: {} },
+        {
+          provide: PlotterExtensionService,
+          useValue: { setHostResourceFilter: () => {} }
+        },
         { provide: SKResourceGroupService, useValue: {} },
         {
           provide: ResourceTemplatesService,
@@ -223,6 +228,33 @@ describe('WaypointListComponent', () => {
       expect(listed(list)).toEqual(['m2']);
     });
 
+    it('keeps the name filter after the list is closed and opened again', () => {
+      const first = create();
+      first.ngOnInit();
+      first.filterKeyUp('m');
+      const reopened = create();
+      reopened.ngOnInit();
+      expect(listed(reopened)).toEqual(['m1', 'm2']);
+      expect(reopened.isNarrowed()).toBe(true);
+    });
+
+    it("lists everything again when the map chip's ✕ clears the filter", () => {
+      const list = create();
+      list.ngOnInit();
+      list.filterKeyUp('m');
+      TestBed.inject(WaypointSearchService).set({
+        templateId: 'custom:marina',
+        criteria: [{ key: 'diesel', kind: 'boolean', equals: true }]
+      });
+      TestBed.tick();
+      expect(listed(list)).toEqual(['m1']);
+      TestBed.inject(WaypointSearchService).clear();
+      TestBed.tick();
+      expect(listed(list)).toEqual(['m1', 'm2', 'w1']);
+      expect(list.isNarrowed()).toBe(false);
+      expect((list as unknown as { filterText: string }).filterText).toBe('');
+    });
+
     it('Check all shows only the listed rows while a search is on', () => {
       const list = create();
       list.ngOnInit();
@@ -337,8 +369,10 @@ describe('WaypointListComponent', () => {
 
         self.position = [-80.45, 25.1];
         vi.advanceTimersByTime(9_000);
+        TestBed.tick();
         expect(listed(list)).toEqual(['m1', 'w1']);
         vi.advanceTimersByTime(1_000);
+        TestBed.tick();
         expect(listed(list)).toEqual(['m2']);
       });
     });
