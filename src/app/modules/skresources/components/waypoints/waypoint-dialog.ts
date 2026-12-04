@@ -722,7 +722,9 @@ export class WaypointDialog {
     () => this.pickedTemplate() ?? this.openedTemplate()
   );
   /** The picker's entries: a provider-managed template is offered only
-   * as the one the waypoint has or the one picked (#1450). */
+   * as the one the waypoint has, or the one picked should a registry
+   * refresh withdraw it while the dialog is open (#1450). Without it the
+   * select would show blank. */
   protected templateOptions = computed(() =>
     offeredTemplates(
       this.templateList(),

@@ -1078,6 +1078,27 @@ describe('waypoint dialog templates', () => {
       expect(names).not.toContain('AC Marina');
     });
 
+    it('is not offered on a waypoint that has another template', async () => {
+      const { fixture } = await open([10, 20], 'XY', 'custom:marina', {
+        templates: templatesStub([marina, managed])
+      });
+      expect(await templateNames(fixture)).not.toContain('AC Marina');
+    });
+
+    it('stays the selected entry when a refresh withdraws the one picked', async () => {
+      const templates = templatesStub([marina]);
+      const { fixture } = await open([10, 20], 'XY', 'waypoint', { templates });
+      await pickTemplate(fixture, 'Marina');
+      templates.waypointTemplates.set(
+        mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+          { ...marina, userCreatable: false }
+        ])
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(selectedTemplate(fixture)).toBe('Marina');
+    });
+
     it('stays selected, with its fields, on a waypoint that has it', async () => {
       const { fixture, close } = await open([10, 20], 'XY', 'actcapt:marina', {
         templates: templatesStub([marina, managed]),
