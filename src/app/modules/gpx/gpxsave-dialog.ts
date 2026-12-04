@@ -325,6 +325,10 @@ export class GPXExportDialog implements OnInit {
 
   // ** load selected resources **
   async save() {
+    // The selection as it stands when Save is chosen: a template arriving
+    // during the waits below would otherwise move ticked waypoints out of
+    // the list, and out of the export.
+    const wpt = exportedTicks(this.wptTicks(), this.wptShown());
     let tracks: GpxTrackData[] | null;
     try {
       tracks = await this.selectedTracks();
@@ -348,7 +352,7 @@ export class GPXExportDialog implements OnInit {
     }
     this.facade.saveToFile(this.resData, {
       rte: { selected: this.selRoutes },
-      wpt: { selected: exportedTicks(this.wptTicks(), this.wptShown()) },
+      wpt: { selected: wpt },
       trk: { tracks }
     });
   }
@@ -489,8 +493,12 @@ export class GPXExportDialog implements OnInit {
   }
 
   /** Offer the templates without a chip; the one picked gets a chip. */
-  protected addWptFilter() {
-    this.templates.refresh();
+  protected async addWptFilter() {
+    // so a template installed since the dialog opened is offered
+    await this.templates.refresh();
+    if (this.closed) {
+      return;
+    }
     const items = filterOptions(
       this.templates.waypointTemplates(),
       this.wptList(),

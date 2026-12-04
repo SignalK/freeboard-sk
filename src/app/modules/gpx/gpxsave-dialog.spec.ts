@@ -35,7 +35,7 @@ interface DialogUnderTest {
   wptSel(): { count: number; all: boolean; some: boolean };
   wptFilter(): string[];
   checkWpt(checked: boolean, idx?: number): void;
-  addWptFilter(): void;
+  addWptFilter(): Promise<void>;
   removeWptFilter(id: string): void;
 }
 
@@ -88,6 +88,16 @@ function setup(opts: {
   }
   // MatDialogModule in the component's imports provides its own MatDialog,
   // so a root provider would never be used.
+  const waypointTemplates = signal(
+    mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
+      {
+        resourceType: 'waypoints',
+        id: 'marina',
+        name: 'Marina',
+        schema: { type: 'object', properties: {} }
+      }
+    ])
+  );
   const openDialog = vi
     .spyOn(MatDialog.prototype, 'open')
     .mockImplementation(
@@ -118,16 +128,7 @@ function setup(opts: {
       {
         provide: ResourceTemplatesService,
         useValue: {
-          waypointTemplates: signal(
-            mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
-              {
-                resourceType: 'waypoints',
-                id: 'marina',
-                name: 'Marina',
-                schema: { type: 'object', properties: {} }
-              }
-            ])
-          ),
+          waypointTemplates,
           refresh: () => Promise.resolve()
         }
       },
@@ -174,7 +175,8 @@ function setup(opts: {
     showAlert,
     savedTracks,
     savedWaypoints,
-    openDialog
+    openDialog,
+    waypointTemplates
   };
 }
 
@@ -353,7 +355,7 @@ describe('GPXExportDialog waypoint template filter', () => {
 
   it('adds the template picked in the Add filter dialog', async () => {
     const { dialog, openDialog } = await opened({ pick: { id: 'marina' } });
-    dialog.addWptFilter();
+    await dialog.addWptFilter();
     const offered = (
       openDialog.mock.calls[0] as unknown as [
         unknown,
@@ -378,7 +380,7 @@ describe('GPXExportDialog waypoint template filter', () => {
     const { dialog, savedWaypoints } = await opened({
       pick: { id: 'marina' }
     });
-    dialog.addWptFilter();
+    await dialog.addWptFilter();
     dialog.checkWpt(true, 1);
     dialog.checkWpt(true, 2);
     expect(dialog.wptSel().count).toBe(2);
@@ -387,10 +389,37 @@ describe('GPXExportDialog waypoint template filter', () => {
     expect(dialog.wptShown()).toEqual([0, 2]);
     expect(dialog.wptSel()).toEqual({ count: 1, all: false, some: true });
 
-    dialog.addWptFilter();
+    await dialog.addWptFilter();
     expect(dialog.wptSel().count).toBe(2);
     dialog.removeWptFilter('marina');
     await dialog.save();
+    expect(savedWaypoints()).toEqual([false, false, true, false]);
+  });
+
+  it('exports the selection made when Save was chosen, though a template arrives meanwhile', async () => {
+    let loaded!: () => void;
+    const templatesReady = new Promise<void>((r) => (loaded = r));
+    const { dialog, fixture, savedWaypoints, waypointTemplates } = setup({
+      waypoints: waypoints(),
+      templatesReady
+    });
+    await fixture.whenStable();
+    dialog.checkWpt(true, 2);
+    const saving = dialog.save();
+    // Charlie's type gets a template while the save waits, so it leaves the
+    // Waypoint list
+    waypointTemplates.update((t) => [
+      ...t,
+      {
+        resourceType: 'waypoints',
+        id: 'gpx-thing',
+        name: 'GPX thing',
+        schema: { type: 'object', properties: {} }
+      }
+    ]);
+    expect(dialog.wptShown()).toEqual([0]);
+    loaded();
+    await saving;
     expect(savedWaypoints()).toEqual([false, false, true, false]);
   });
 
