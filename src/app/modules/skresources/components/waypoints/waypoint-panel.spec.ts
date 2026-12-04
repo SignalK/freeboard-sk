@@ -249,6 +249,21 @@ describe('waypoint panel views and description', () => {
     }
   });
 
+  it('renders every heading level in the description and the view', () => {
+    const el = render('custom:marina', bag, undefined, {
+      template: withViews('##### Five\n\n###### Six'),
+      description: '##### Desc five\n\n###### Desc six'
+    });
+    expect(el.querySelector('.wpt-view h5')?.textContent).toBe('Five');
+    expect(el.querySelector('.wpt-view h6')?.textContent).toBe('Six');
+    expect(el.querySelector('.wpt-description h5')?.textContent).toBe(
+      'Desc five'
+    );
+    expect(el.querySelector('.wpt-description h6')?.textContent).toBe(
+      'Desc six'
+    );
+  });
+
   it('keeps raw HTML in a view sanitized', () => {
     const el = render('custom:marina', bag, undefined, {
       template: withViews('<img src="x" onerror="alert(1)"> {{fuel}}')
