@@ -4,7 +4,8 @@ import {
   computed,
   Signal,
   output,
-  inject
+  inject,
+  signal
 } from '@angular/core';
 
 import { MatTooltip } from '@angular/material/tooltip';
@@ -15,6 +16,14 @@ import { MatToolbarModule } from '@angular/material/toolbar';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
 import { Measurements } from './measurements.component';
 import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component';
+import { MovablePanelDirective } from './movable-panel.directive';
+import {
+  loadNavPanelMode,
+  saveNavPanelMode
+} from 'src/app/lib/navdata-panel-mode';
+
+/** The localStorage key the route editing card's compact choice is kept under. */
+export const ROUTE_EDIT_MODE_KEY = 'fb-route-edit-panel-mode';
 
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,6 +34,7 @@ import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component
     MatTooltip,
     MatToolbarModule,
     Measurements,
+    MovablePanelDirective,
     PopoverComponent
   ],
   template: `
@@ -57,7 +67,11 @@ import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component
     } @else if (isRouteEditing()) {
       <!-- Unified route draw/modify helper: same ap-popover card as the
            feature popover (#2), docked in place. Finish = keep, ✕ = cancel. -->
-      <div class="_ap_interact_dock">
+      <div
+        class="_ap_interact_dock"
+        [class._ap_compact]="compact()"
+        fbMovablePanel="fb-route-edit-panel-position"
+      >
         <ap-popover
           [docked]="true"
           [canClose]="true"
@@ -65,37 +79,66 @@ import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component
           [icon]="{ class: '', name: mode.iconName }"
           (closed)="close()"
         >
-          <fb-measurements
-            [coords]="mapInteract.measurement().coords"
-            [index]="mapInteract.measurement().index"
-            [totalOnly]="mapInteract.isDrawing()"
-            [card]="true"
-          >
-          </fb-measurements>
-          @if (mode.steps.length !== 0) {
-            <ol class="_ap_steps">
-              @for (step of mode.steps; track step) {
-                <li>{{ step }}</li>
-              }
-            </ol>
+          <div popoverTitleActions class="_ap_title_actions">
+            <!-- Not a button: a press here moves the card. -->
+            <div
+              class="_ap_move_handle"
+              data-fb-move-handle
+              matTooltip="Drag to move"
+              matTooltipTouchGestures="off"
+            >
+              <mat-icon>open_with</mat-icon>
+            </div>
+            <button
+              mat-icon-button
+              [matTooltip]="compact() ? 'Show details' : 'Compact view'"
+              [attr.aria-label]="compact() ? 'Show details' : 'Compact view'"
+              (click)="toggleCompact()"
+            >
+              <mat-icon>{{
+                compact() ? 'open_in_full' : 'close_fullscreen'
+              }}</mat-icon>
+            </button>
+          </div>
+          @if (!compact()) {
+            <fb-measurements
+              [coords]="mapInteract.measurement().coords"
+              [index]="mapInteract.measurement().index"
+              [totalOnly]="mapInteract.isDrawing()"
+              [card]="true"
+            >
+            </fb-measurements>
+            @if (mode.steps.length !== 0) {
+              <ol class="_ap_steps">
+                @for (step of mode.steps; track step) {
+                  <li>{{ step }}</li>
+                }
+              </ol>
+            }
           }
           <div class="_ap_action_row">
             <div class="_ap_action_button">
               <button
                 mat-button
+                aria-label="Undo"
                 [disabled]="!mapInteract.canUndo()"
                 (click)="undoLast()"
                 matTooltip="Undo last change (Ctrl/Cmd-Z)"
                 matTooltipPosition="after"
               >
                 <mat-icon>undo</mat-icon>
-                UNDO
+                @if (!compact()) {
+                  UNDO
+                }
               </button>
             </div>
             <div class="_ap_action_button">
               <button
                 mat-button
                 color="primary"
+                [attr.aria-label]="
+                  mapInteract.isModifying() ? 'Save' : 'Finish'
+                "
                 [disabled]="!canFinish()"
                 (click)="finishEditing()"
                 [matTooltip]="
@@ -106,19 +149,24 @@ import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component
                 matTooltipPosition="after"
               >
                 <mat-icon>check</mat-icon>
-                {{ mapInteract.isModifying() ? 'SAVE' : 'FINISH' }}
+                @if (!compact()) {
+                  {{ mapInteract.isModifying() ? 'SAVE' : 'FINISH' }}
+                }
               </button>
             </div>
             <div class="_ap_action_button">
               <button
                 mat-button
                 class="icon-warn"
+                aria-label="Cancel"
                 (click)="close()"
                 matTooltip="Cancel — discard changes"
                 matTooltipPosition="after"
               >
                 <mat-icon class="icon-warn">close</mat-icon>
-                CANCEL
+                @if (!compact()) {
+                  CANCEL
+                }
               </button>
             </div>
           </div>
@@ -215,12 +263,37 @@ import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component
         overflow-y: auto;
       }
 
+      /* Absolute, not fixed: a movable panel is placed in its offset parent. */
       ._ap_interact_dock {
-        position: fixed;
+        position: absolute;
+        z-index: 4901;
         top: 60px;
         left: 50px;
         font-family: roboto;
         font-size: 10pt;
+      }
+
+      ._ap_title_actions {
+        display: flex;
+        align-items: center;
+      }
+
+      ._ap_move_handle {
+        display: flex;
+        align-items: center;
+        padding: 0 4px;
+        cursor: grab;
+        opacity: 0.6;
+        touch-action: none;
+      }
+
+      /* Compact: the title bar and the action buttons as icons, side by side. */
+      ._ap_compact ._ap_action_row {
+        flex-wrap: nowrap;
+        justify-content: space-around;
+      }
+      ._ap_compact ._ap_action_button {
+        flex: none;
       }
 
       ._ap_steps {
@@ -263,6 +336,17 @@ import { PopoverComponent } from 'src/app/modules/map/popovers/popover.component
   ]
 })
 export class InteractionHelpComponent {
+  private loadMode() {
+    const m = loadNavPanelMode(ROUTE_EDIT_MODE_KEY);
+    return m === 'hidden' ? null : m;
+  }
+
+  protected toggleCompact() {
+    const mode = this.compact() ? 'full' : 'simple';
+    this.chosenMode.set(mode);
+    saveNavPanelMode(mode, ROUTE_EDIT_MODE_KEY);
+  }
+
   finish = output<void>();
   cancel = output<void>();
   undo = output<void>();
@@ -303,6 +387,14 @@ export class InteractionHelpComponent {
 
   protected app = inject(AppFacade);
   protected mapInteract = inject(FBMapInteractService);
+
+  /** The choice made on this device, if any; the route bar's 'hidden' does not apply. */
+  private chosenMode = signal(this.loadMode());
+  /**
+   * The route editing card shows only its title and icon buttons. It opens
+   * in full, with the steps a first-time user needs, until the user picks.
+   */
+  protected compact = computed(() => this.chosenMode() === 'simple');
 
   constructor() {
     this.showHelpPanel = computed(() => {
