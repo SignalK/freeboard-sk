@@ -116,9 +116,7 @@ describe('WaypointListComponent', () => {
           useValue: {
             refresh: () => {},
             waypointTemplates: templates,
-            waypointTemplate: (t?: string) =>
-              templates().find((x) => x.id === t),
-            viewFormatters: {},
+            waypointSummary: (w: { type?: string }) => `summary of ${w.type}`,
             baseUnits: signal(FALLBACK_BASE_UNITS)
           }
         }
@@ -145,42 +143,9 @@ describe('WaypointListComponent', () => {
         }
     );
 
-  describe('the row summary', () => {
-    const marinaWpt = (diesel: boolean) => ({
-      name: 'Boot Key',
-      type: 'custom:marina',
-      feature: {
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [-81.1, 24.7] },
-        properties: { diesel }
-      }
-    });
-    const viewed = (text: string) =>
-      templates.set(
-        mergeTemplates(BUILTIN_WAYPOINT_TEMPLATES, [
-          { ...marina, summary: ['diesel'], views: { summary: { text } } }
-        ])
-      );
-
-    it('comes from the summary view, as plain text', () => {
-      viewed(
-        '**Fuel:** {{#diesel}}diesel{{/diesel}}{{^diesel}}none{{/diesel}}'
-      );
-      expect(create().summaryOf(marinaWpt(true))).toBe('Marina · Fuel: diesel');
-      expect(create().summaryOf(marinaWpt(false))).toBe('Marina · Fuel: none');
-    });
-
-    it('falls back to the summary fields when the view does not render', () => {
-      viewed('{{#diesel}}unclosed');
-      expect(create().summaryOf(marinaWpt(true))).toBe('Marina · Diesel');
-      expect(create().summaryOf(marinaWpt(false))).toBe('Marina');
-    });
-
-    it('is empty for a plain waypoint', () => {
-      expect(create().summaryOf({ ...marinaWpt(true), type: 'other' })).toBe(
-        ''
-      );
-    });
+  it('shows the template summary in the row', () => {
+    const w = { type: 'custom:marina' };
+    expect(create().summaryOf(w)).toBe('summary of custom:marina');
   });
 
   it('cleans explicit shows on opening only after a complete refresh', () => {

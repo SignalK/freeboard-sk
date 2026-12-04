@@ -72,3 +72,84 @@ describe('ResourceTemplatesService, templates overriding a built-in', () => {
     ).toEqual([true]);
   });
 });
+
+/**
+ * A templated waypoint's one-line summary, shared by the list row and the
+ * map popover (#1468): the template's name, then its summary view as plain
+ * text, or else its summary fields.
+ */
+describe('ResourceTemplatesService.waypointSummary', () => {
+  const marina = (views?: Record<string, { text: string }>) => ({
+    resourceType: 'waypoints',
+    id: 'custom:marina',
+    name: 'Marina',
+    schema: {
+      type: 'object',
+      properties: { diesel: { type: 'boolean', title: 'Diesel' } }
+    },
+    summary: ['diesel'],
+    ...(views ? { views } : {})
+  });
+  const wpt = (diesel: boolean, type = 'custom:marina') => ({
+    name: 'Boot Key',
+    type,
+    feature: {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [-81.1, 24.7] },
+      properties: { diesel }
+    }
+  });
+
+  async function service(template: Record<string, unknown>) {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: AppFacade,
+          useValue: {
+            skApiVersion: 2,
+            debug: vi.fn(),
+            config: { units: { positionFormat: 'XY' } },
+            formatValueForDisplay: (v: number) => String(v)
+          }
+        },
+        {
+          provide: SignalKClient,
+          useValue: {
+            api: { get: () => of({ 'waypoints:custom:marina': template }) },
+            get: () => of({})
+          }
+        }
+      ]
+    });
+    const svc = TestBed.inject(ResourceTemplatesService);
+    await svc.refresh();
+    return svc;
+  }
+
+  it('comes from the summary view, as plain text', async () => {
+    const svc = await service(
+      marina({
+        summary: {
+          text: '**Fuel:** {{#diesel}}diesel{{/diesel}}{{^diesel}}none{{/diesel}}'
+        }
+      })
+    );
+    expect(svc.waypointSummary(wpt(true))).toBe('Marina · Fuel: diesel');
+    expect(svc.waypointSummary(wpt(false))).toBe('Marina · Fuel: none');
+  });
+
+  it('falls back to the summary fields when the view does not render', async () => {
+    const svc = await service(
+      marina({ summary: { text: '{{#diesel}}unclosed' } })
+    );
+    expect(svc.waypointSummary(wpt(true))).toBe('Marina · Diesel');
+    expect(svc.waypointSummary(wpt(false))).toBe('Marina');
+  });
+
+  it('is empty for a plain waypoint or a built-in template', async () => {
+    const svc = await service(marina());
+    expect(svc.waypointSummary(wpt(true, 'other'))).toBe('');
+    expect(svc.waypointSummary(wpt(true, 'pseudoaton'))).toBe('');
+    expect(svc.waypointSummary({})).toBe('');
+  });
+});
