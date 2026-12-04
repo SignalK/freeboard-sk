@@ -501,9 +501,11 @@ with action targets.
 ### Freeboard's own filter: the Waypoints list
 
 The Waypoints list's filter (its name filter and its template, field and
-distance search) also filters the map, so the map always shows what the list
-does. It is an entry in the same table, `resourceFilters`, under the reserved
-source `HOST_FILTER_SOURCE` (`freeboard:list`), which no extension id can be:
+distance search) also filters the map, so the map shows the same matches as
+the list. A change to the name reaches the map 300 ms after the last keystroke
+(`MAP_NAME_DELAY_MS`), so typing redraws the waypoint layer once. It is an
+entry in the same table, `resourceFilters`, under the reserved source
+`HOST_FILTER_SOURCE` (`freeboard:list`), which no extension id can be:
 
 - **It stacks** with extension filters and exempts `alwaysShownWaypoints`, as
   they do, and it gets the same chip.
