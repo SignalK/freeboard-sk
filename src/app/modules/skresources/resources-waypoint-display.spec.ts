@@ -10,6 +10,7 @@ import { FBMapInteractService } from '../map/fbmap-interact.service';
 import { SKWorkerService } from '../skstream/skstream.service';
 import type { FBWaypoint, FBWaypoints } from '../../types/resources/freeboard';
 import type { DisplayChoices } from './waypoint-display';
+import { defaultConfig } from '../../app.config';
 
 /**
  * Waypoint display choices (`resources.displayMatch`): show rules and a
@@ -101,6 +102,22 @@ describe('SKResourceService waypoint display choices', () => {
       .filter((w) => w[2])
       .map((w) => w[0])
       .sort();
+
+  it('shows every loaded waypoint under the default choices, an untick only for the session', async () => {
+    config.selections.waypointDisplay =
+      defaultConfig().selections.waypointDisplay;
+    await s.refreshWaypoints();
+    expect(shown()).toEqual(['a1', 'a2', 'm1', 'm2']);
+
+    s.setWaypointsShown(['a1'], false);
+    expect(shown()).toEqual(['a2', 'm1', 'm2']);
+    // Nothing saved: the next load shows it again.
+    expect(config.selections.waypointDisplay).toEqual({
+      baseline: 'all',
+      rules: []
+    });
+    expect(config.selections.waypoints).toEqual([]);
+  });
 
   it('shows a matching waypoint loaded after the rule, with no store read', () => {
     loadArea(NORTH);

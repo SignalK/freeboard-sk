@@ -336,10 +336,12 @@ export const AppConfigSchema = Type.Object({
     // Waypoints shown by id: the user's ticks and resources.show({ ids }).
     waypoints: strings(),
     // Waypoints shown by property or as a whole (resources.displayMatch, the
-    // list's check-all). Kept as rules, never expanded into ids.
+    // list's check-all). Kept as rules, never expanded into ids. Every loaded
+    // waypoint shows by default; a config saved without this section (3.5 and
+    // earlier) gets the default too, so upgraded installs show them as well.
     waypointDisplay: Type.Object({
       baseline: Type.Unsafe<DisplayBaseline>(
-        Type.Union([Type.String(), displaySelection], { default: 'none' })
+        Type.Union([Type.String(), displaySelection], { default: 'all' })
       ),
       rules: Type.Unsafe<DisplaySelection[]>(
         Type.Array(displaySelection, { default: [] })

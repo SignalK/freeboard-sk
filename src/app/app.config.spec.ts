@@ -669,6 +669,42 @@ describe('cleanConfig() for sections saved before a setting existed', () => {
     expect(cfg.selections.infolayers).toEqual([]);
   });
 
+  it('shows every loaded waypoint by default', () => {
+    expect(defaultConfig().selections.waypointDisplay).toEqual({
+      baseline: 'all',
+      rules: []
+    });
+  });
+
+  it('shows every waypoint for a config saved by 3.5, before waypoint display choices', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    unset(cfg.selections, 'waypointDisplay');
+    // 3.5's check-all saved null here, which the list type does not allow.
+    (cfg.selections as { waypoints: unknown }).waypoints = null;
+    cleanConfig(cfg, {});
+    expect(cfg.selections.waypointDisplay).toEqual({
+      baseline: 'all',
+      rules: []
+    });
+    expect(cfg.selections.waypoints).toEqual([]);
+  });
+
+  it('keeps the waypoint display choices a config was saved with', () => {
+    const marinas = {
+      match: [{ path: 'type', op: 'eq' as const, value: 'custom:marina' }]
+    };
+    const choices: IAppConfig['selections']['waypointDisplay'][] = [
+      { baseline: 'none', rules: [] },
+      { baseline: { ids: ['a1'] }, rules: [marinas] }
+    ];
+    for (const saved of choices) {
+      const cfg = defaultConfig();
+      cfg.selections.waypointDisplay = structuredClone(saved);
+      cleanConfig(cfg, {});
+      expect(cfg.selections.waypointDisplay).toEqual(saved);
+    }
+  });
+
   it('keeps note groups free of a position for a config saved without resources', () => {
     const cfg: LegacyAppConfig = defaultConfig();
     unset(cfg, 'resources');
