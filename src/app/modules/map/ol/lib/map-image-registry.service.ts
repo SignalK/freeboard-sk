@@ -118,8 +118,11 @@ export class MapImageRegistry {
   private oceanCurrentArrowIcon?: Icon;
   private tidalCurrentArrowIcon?: Icon;
 
-  /** Icons built from a symbol provider's definitions. */
-  private providerIcons = new WeakSet<object>();
+  /**
+   * Image URLs of the icons built from a symbol provider's definitions. Kept by
+   * URL so a style's clone of the icon is recognised too.
+   */
+  private providerSrcs = new Set<string>();
 
   /** Definitions for external symbols registered by SymbolService. */
   private symbolDefs: { [ref: string]: MapIconDef } = Object.create(null);
@@ -283,7 +286,7 @@ export class MapImageRegistry {
    * so its label is placed from its size instead of a fixed offset.
    */
   isProviderSymbol(image: object | null | undefined): boolean {
-    return !!image && this.providerIcons.has(image);
+    return image instanceof Icon && this.providerSrcs.has(image.getSrc() ?? '');
   }
 
   /**
@@ -493,7 +496,7 @@ export class MapImageRegistry {
     });
     group[cacheKey] = icon;
     if (iconDef === this.symbolDefs) {
-      this.providerIcons.add(icon);
+      this.providerSrcs.add(iconDef[id].path);
     }
   }
 }

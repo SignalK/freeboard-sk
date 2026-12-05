@@ -127,3 +127,20 @@ describe('FBFeatureLayerComponent.labelOffsetFor', () => {
     expect(restyled).not.toHaveBeenCalled();
   });
 });
+
+// A split view's map is cleared before its layers are destroyed; the layer is
+// still marked destroyed, so a provider image that loads later restyles
+// nothing (#1472).
+describe('FBFeatureLayerComponent.ngOnDestroy', () => {
+  it('marks the layer destroyed when the map has gone first', () => {
+    const c = Object.create(
+      FBFeatureLayerComponent.prototype
+    ) as FBFeatureLayerComponent;
+    Object.assign(c, {
+      layer: new VectorLayer(),
+      mapComponent: { getMap: (): null => null }
+    });
+    c.ngOnDestroy();
+    expect(c['layer']).toBeUndefined();
+  });
+});

@@ -47,10 +47,10 @@ export class FreeboardNoteLayerComponent extends FBFeatureLayerComponent {
     }
   }
 
-  /** A note's label offset is fixed in its style: rebuild them. */
   protected override onLabelImageLoaded() {
-    this.source?.clear();
-    this.parseFBNotes(this.notes);
+    this.refitLabels('above', (image) =>
+      this.mapImages.isProviderSymbol(image)
+    );
   }
 
   parseFBNotes(notes: FBNotes = this.notes) {

@@ -197,10 +197,12 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
     whenImageLoaded(icon, this.awaitedIcons, () => this.source?.changed());
   }
 
-  /** A waypoint's label offset is fixed in its base style: rebuild them. */
   protected override onLabelImageLoaded() {
-    this.source?.clear();
-    this.reloadWaypoints();
+    this.refitLabels(
+      'above',
+      (image) => this.mapImages.isProviderSymbol(image),
+      (f) => f.get('baseStyle')
+    );
   }
 
   /** Labels live on each feature's base style; its style is a function. */

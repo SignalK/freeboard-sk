@@ -116,8 +116,10 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
     if (this.layer && map) {
       map.removeLayer(this.layer);
       map.render();
-      this.layer = undefined;
     }
+    // also when the map went first (a closing split view): marks the layer
+    // destroyed for callbacks still pending
+    this.layer = undefined;
   }
 
   protected handleAttributeChanges(changes: SimpleChanges) {
@@ -220,6 +222,35 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
    */
   protected onLabelImageLoaded() {
     // overridable
+  }
+
+  /**
+   * Re-place the label of each feature drawn with a provider icon whose size is
+   * now known. The styles are updated in place: rebuilding the features would
+   * drop one being edited (OL Modify holds the feature itself).
+   * @param styleOf the feature's style that holds its icon and label
+   */
+  protected refitLabels(
+    placement: LabelPlacement,
+    isProviderSymbol: (image: ImageStyle) => boolean,
+    styleOf: (f: Feature) => Style | undefined = (f) =>
+      f.getStyle() as Style | undefined
+  ) {
+    if (!this.source) {
+      return;
+    }
+    for (const f of this.source.getFeatures()) {
+      const style = styleOf(f);
+      const image = style?.getImage?.();
+      const text = style?.getText?.();
+      if (image && text && isProviderSymbol(image)) {
+        const offset = labelOffsetY(image, placement);
+        if (offset !== null) {
+          text.setOffsetY(offset);
+        }
+      }
+    }
+    this.source.changed();
   }
 
   /** return a Style with supplied label text

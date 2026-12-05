@@ -31,9 +31,11 @@ export function labelOffsetY(
     return null;
   }
   const sy = image.getScaleArray()[1];
+  // a negative scale flips the icon, so take whichever edge is drawn higher
+  const edges = [-anchor[1] * sy, (size[1] - anchor[1]) * sy];
   return placement === 'above'
-    ? -(anchor[1] * sy) - LABEL_GAP_ABOVE
-    : (size[1] - anchor[1]) * sy + LABEL_GAP_BELOW;
+    ? Math.min(...edges) - LABEL_GAP_ABOVE
+    : Math.max(...edges) + LABEL_GAP_BELOW;
 }
 
 /**

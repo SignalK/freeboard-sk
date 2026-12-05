@@ -232,6 +232,13 @@ describe('MapImageRegistry.isProviderSymbol (#1472)', () => {
     reg.registerSymbolMarker('waypoint', { path: './chest.svg' });
     expect(reg.isProviderSymbol(reg.getSymbol('custom:chest'))).toBe(true);
     expect(reg.isProviderSymbol(reg.getWaypoint('waypoint'))).toBe(true);
+    // a style's copy of the icon, as each feature draws it
+    expect(reg.isProviderSymbol(reg.getSymbol('custom:chest1').clone())).toBe(
+      false
+    );
+    expect(reg.isProviderSymbol(reg.getSymbol('custom:chest').clone())).toBe(
+      true
+    );
   });
 
   it('is false for built-in artwork', () => {
