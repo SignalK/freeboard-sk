@@ -40,30 +40,47 @@ plugin that publishes symbols in the standard way works.
 ## How overriding works
 
 Each symbol has a short **id** (e.g. `dive-site`) in a **namespace** (e.g.
-`user`), giving a canonical reference `<namespace>:<id>` (e.g. `user:dive-site`).
-There are two override mechanisms:
+`custom`), giving a canonical reference `<namespace>:<id>` (e.g.
+`custom:dive-site`). Freeboard treats two namespaces specially:
+
+- **`fsk`** — Freeboard's own override table. A symbol with the alias
+  `fsk:<id>`, where `<id>` is a built-in id from the reference below,
+  **replaces** that built-in.
+- **`custom`** — user symbols. A symbol with a `custom:<id>` alias is offered
+  in the note and waypoint pickers as an extra icon. It never replaces a
+  built-in, even when its id matches one: `custom:marina` does not change the
+  built-in `marina` marker.
+
+Any other namespace is neither offered nor used as an override, but a note or
+waypoint that names it in full (`garmin:anchor`) still draws it. See *Rendering
+versus adoption* in [`../api/symbols-api.md`](../api/symbols-api.md). One
+symbol can carry several aliases, e.g. both `custom:dive-flag` and
+`fsk:dive-site`, to be a picker entry and an override at once.
+
+An `fsk:` override applies in two ways:
 
 1. **Per-feature `skIcon` (user-assigned).** Notes and waypoints store a
    user-chosen icon in `feature.properties.skIcon`. The value may be a bare
-   built-in id (`dive-site`) or a qualified ref (`user:dive-site`). At render
-   time it resolves **external-first**, so creating a symbol whose id matches a
-   built-in transparently overrides it everywhere that built-in is used — no need
-   to re-edit existing notes/waypoints.
+   built-in id (`dive-site`) or a qualified ref (`custom:dive-site`). A bare id
+   resolves to its `fsk:` override when one exists, so an override applies
+   everywhere that built-in is used, with no need to re-edit existing notes or
+   waypoints.
 2. **Well-known marker ids (global).** Some markers are chosen by the app from
-   data, not picked per feature (AIS type, route-vertex role, own vessel). These
-   are overridden by creating a symbol whose **id matches a reserved well-known
-   id** (below). The override is global — every marker of that kind uses it.
+   data, not picked per feature (AIS type, route-vertex role, own vessel). An
+   `fsk:` symbol with the matching well-known id (below) overrides them
+   globally: every marker of that kind uses it.
 
-In the pickers, a custom version of a built-in **replaces** the built-in entry
+In the pickers, an `fsk:` override of a built-in **replaces** the built-in entry
 (you see one entry, not two). A **"Show all symbols"** toggle reveals everything
-— every custom symbol plus the original built-ins — so you can still pick the
-original. If you explicitly pick a built-in this way, Freeboard persists the
-unqualified id and won't silently swap in a custom version later.
+— every `custom:` symbol plus the original built-ins — so you can still pick the
+original. If you explicitly pick a built-in this way, Freeboard persists it as
+`default:<id>` and won't silently swap in the override later.
 
 **Roles.** A symbol's optional `roles` array (`note`, `waypoint`, …) controls
-only where it is *offered* in the pickers, keeping each picker tidy. Roles do
-**not** affect map rendering — a symbol overrides a marker whenever its id
-matches, regardless of roles. "Show all symbols" ignores the role filter.
+only where a `custom:` symbol is *offered* in the pickers, keeping each picker
+tidy. Roles do **not** affect map rendering — an `fsk:` symbol overrides a
+marker whenever its id matches, regardless of roles. "Show all symbols" ignores
+the role filter.
 
 **Rotation.** Markers that rotate to a heading/bearing keep rotating when
 overridden: AIS vessels and AtoNs rotate to `orientation`, route waypoint markers
@@ -79,15 +96,17 @@ overrides behave like the built-ins.
 | Waypoint markers (the **Waypoints** category) | Yes |
 | Own vessel | Yes |
 | AIS vessels | Yes |
-| Aids to Navigation (AtoNs) | Yes |
+| Aids to Navigation (AtoNs), including weather-station wind barbs | Yes |
 | Route start / turn / end markers | Yes |
+| Wind, ocean-current and tidal-current arrows | Yes |
 | Specialized waypoint types (start pin, start boat, sightings, alarms, pseudo-AtoN) | No — keep built-in icons |
 | Region area shading | No |
 | Moored-vessel dots | No |
 
 ## Overridable id reference
 
-To replace a built-in, create a custom symbol with the matching id.
+To replace a built-in, publish a symbol with the alias `fsk:<id>`, using an id
+below. A symbol in any other namespace with the same id does not replace it.
 
 **Note / waypoint POI icons** (notes, and waypoint icons in the **Waypoints**
 category):
@@ -96,26 +115,37 @@ category):
 anchorage   boatramp   bridge      business    dam
 dive-site   ferry      hazard      inlet       lock
 marina      dock       turning-basin           radio-call-point
-transhipment-dock      notice-to-mariners      diver-down
+transhipment-dock      notice-to-mariners
 navigation-structure   fuel        tunnel      waterway-guage
 ```
 
+**Default note marker:** `default`, drawn on the map for a note with no
+`skIcon`. `fsk:default` replaces it on the map only; the note list and dialogs
+keep their own icon. Don't confuse it with the reserved `default:` *namespace*
+(`default:marina`), which forces a built-in.
+
 **Generic waypoint marker:** `waypoint` (the default for the Waypoints category).
 
-**Own vessel:** `vessel-self` (rotates to heading; upright when position is fixed
-/ no heading). It replaces only the **Default vessel symbol** choice in
+**Own vessel:** `vessel-self` (rotates to heading; upright when there is no
+heading). It replaces only the **Default vessel symbol** choice in
 Settings → Vessels → Vessel icon; the other icon types always draw their
-built-in shape.
+built-in shape. It is drawn at the user's vessel icon size, not the symbol's
+`scale` (see *Drawing an override*). In **Fixed Location Mode**
+(Settings → Vessels) the own vessel draws a different built-in, which can't be
+overridden.
 
 **AIS vessel icons** (by ship class/state; rotate to `orientation`):
 
 ```
 ais_active   ais_highspeed   ais_special   ais_passenger   ais_cargo
 ais_tanker   ais_other       ais_inactive  ais_buddy       ais_self
+ais_fishing
 ```
 
 (`ais_self` is the *focused* AIS target, **not** your own boat — that is
-`vessel-self`.)
+`vessel-self`. `ais_fishing` is AIS ship type 30.) An AIS override changes the
+**map only**: the AIS list, the AIS properties dialog and the vessel popover
+keep the built-in icons.
 
 **Aids to Navigation** — each is a *real* (physical) and *virtual* (AIS-only)
 form, `real-…` / `virtual-…` (matching the built-in SVG basenames; rotate to
@@ -130,6 +160,20 @@ real-special / virtual-special      real-basestation / virtual-basestation
 real-weatherStation / virtual-weatherStation
 real-aton   / virtual-aton          (generic / fallback AtoN)
 ```
+
+**Weather-station wind barbs** — a weather station reporting at least 5 kn of
+wind draws a barb for its speed, in 5-knot steps up to 75 kn, rotated to the
+reported wind direction. Each step is a separate id, in real and virtual forms
+(30 ids):
+
+```
+real-weatherStation-5     real-weatherStation-10    …  real-weatherStation-75
+virtual-weatherStation-5  virtual-weatherStation-10 …  virtual-weatherStation-75
+```
+
+Below 5 kn, or with no wind reported, the station draws `real-weatherStation` /
+`virtual-weatherStation` (the windsock). The `real-` barbs and windsock also
+draw the weather-forecast wind overlay when its wind indicator is set to barbs.
 
 **Route markers:** `route-start`, `route-waypoint` (cloned per segment, rotated
 to bearing), `route-end`. An override applies in every setting of
@@ -152,10 +196,32 @@ reported direction:
 > will look muddy or wrong). The wind arrow is **not** tinted, so its override
 > renders in its own colours.
 
+The current arrows are also **sized by speed**, so their symbol's `scale` is
+not used (see *Drawing an override*).
+
 The route, own-vessel, AIS, AtoN, and weather-indicator markers are chosen
 automatically by Freeboard rather than picked per feature, so they override
-**globally**: create a symbol with the matching id and every marker of that kind
-uses it.
+**globally**: publish an `fsk:` symbol with the matching id and every marker of
+that kind uses it.
+
+## Drawing an override
+
+- **`anchor` is in pixels** of the symbol's image, measured from its top-left
+  corner, before `scale` is applied. Set it on every symbol. Without one the
+  renderer's default `[0.5, 0.5]` is read as half a pixel, so the marker is
+  pinned by its top-left corner instead of its centre. A rotated marker turns
+  about its anchor.
+- **`scale` is honoured, except in three places**, where Freeboard sets the
+  size itself:
+  - **`vessel-self`** is drawn at the user's vessel icon size (Settings →
+    Vessels; default 0.9). With *actual size* on, it is also stretched on each
+    axis to the vessel's length and beam when those are larger than that size.
+  - **`oceanCurrentIndicator-arrow`** is scaled from 0.65 to 1.15 by current
+    speed.
+  - **`tidalCurrentIndicator-arrow`** is scaled to `pixelSize / 24`, where
+    `pixelSize` runs from 16 to 40 px by drift speed. That assumes a 24 px
+    image, so draw the override at 24 × 24 px for it to come out the intended
+    size.
 
 ## What is NOT overridable (and why)
 
@@ -164,6 +230,8 @@ uses it.
 | **Specialized waypoint types** (`start-pin`, `start-boat`, `whale`, `pob`, `pseudoaton`) | Only the `waypoint` category resolves an override of a **bare** id (its `type` is `waypoint`, missing, or a value Freeboard doesn't recognise — see `waypointCategory()`); for these types a bare `skIcon` keeps its built-in icon. A provider symbol named in full (`namespace:id`) is drawn for any type, as a template overriding one of these types saves it (#1430). |
 | **Region polygons** (e.g. a `hazard` area) | Rendered as an OL area fill/stroke `Style`, not a point icon. Belongs to the future `mapStyles` resource provider. |
 | **Moored AIS vessels** | Rendered as a small colored `Circle` dot (`AIS_MOORED_STYLE_IDS`), not an icon. |
+| **AIS flag** (the flag on flagged targets) | `ais_flag.svg` is in the AIS icon set, but `layer-aisflags.component.ts` loads it by a fixed path, not through the registry. |
+| **Own vessel in Fixed Location Mode** | Drawn as the built-in `self_fixed.png` (`fixedVesselStyle` in `layer-vessel.component.ts`), not through `vessel-self`. |
 
 ## GPX import / export
 
@@ -192,14 +260,15 @@ A waypoint's icon travels through GPX in two ways:
 
 ## Implementation notes (for agents)
 
-When `SymbolService` loads, each symbol is registered twice:
+When `SymbolService` loads, each alias of each symbol is registered twice
+(`indexSymbol()`):
 
 1. With **Angular Material** under `namespace:id` (for selectors and `<mat-icon>`).
-2. With **`MapImageRegistry`** as a map-marker definition under **both**
-   `namespace:id` and the bare `id` (the bare id is an alias; the first namespace
-   registered for a given bare id wins). The registry uses the symbol's `scale`
-   and `anchor` when present; absent, placement/size are best-effort renderer
-   defaults.
+2. With **`MapImageRegistry`** as a map-marker definition under `namespace:id`.
+   An **`fsk:`** alias is also registered under its bare `id`, which is what
+   makes it an override; no other namespace gets a bare-id entry. `buildIcon()`
+   uses the symbol's `scale` and its `anchor` in pixels (see *Drawing an
+   override* for where a layer replaces the scale).
 
 Consumption rules Freeboard follows (per the symbol resource contract):
 
