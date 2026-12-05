@@ -301,6 +301,12 @@ the code. Use the DeepWiki MCP (or the web URLs) before guessing at architecture
   `routes` capability).
 - [`freeboard-symbol-support.md`](docs/freeboard/freeboard-symbol-support.md) — how
   Freeboard consumes custom map symbols.
+- [`freeboard-resource-templates.md`](docs/freeboard/freeboard-resource-templates.md)
+  — resource templates and structured waypoints: a summary of the contract
+  (SignalK/signalk-server#3407 and #3077, which stay authoritative), how
+  Freeboard implements it, and the invariants not to break. **Read it before
+  touching waypoint types, templates, the waypoint dialog, details, views,
+  waypoint loading or visibility.**
 - [`DEV-LESSONS-LEARNED.md`](docs/freeboard/DEV-LESSONS-LEARNED.md) — the lessons
   log: non-obvious, repo-specific traps grouped by work phase (reading, coding,
   testing, building, PR). The *Hard-won knowledge* section above points here; read
