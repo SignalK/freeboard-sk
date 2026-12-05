@@ -49,7 +49,7 @@
         <div>
           <mat-checkbox
             #selall
-            [disabled]="app.config.selections.aisFilterByShipType"
+            [disabled]="filteredList().length === 0 || app.config.selections.aisFilterByShipType"
             [checked]="allSel"
             [indeterminate]="someSel"
             (change)="toggleAll($event.checked)"
