@@ -47,6 +47,12 @@ export class FreeboardNoteLayerComponent extends FBFeatureLayerComponent {
     }
   }
 
+  protected override onLabelImageLoaded() {
+    this.refitLabels('above', (image) =>
+      this.mapImages.isProviderSymbol(image)
+    );
+  }
+
   parseFBNotes(notes: FBNotes = this.notes) {
     const fa: Feature[] = [];
     for (const n of notes) {
@@ -79,7 +85,12 @@ export class FreeboardNoteLayerComponent extends FBFeatureLayerComponent {
         text: new Text({
           text: '',
           offsetX: 0,
-          offsetY: -12
+          offsetY: this.labelOffsetFor(
+            icon,
+            this.mapImages.isProviderSymbol(icon),
+            'above',
+            -12
+          )
         })
       });
     } else {

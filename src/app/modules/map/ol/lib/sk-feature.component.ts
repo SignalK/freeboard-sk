@@ -18,10 +18,16 @@ import { Feature } from 'ol';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { Style, Fill, Text } from 'ol/style';
+import ImageStyle from 'ol/style/Image';
 import { MapComponent } from './map.component';
 import { Extent } from './models';
 import { AsyncSubject } from 'rxjs';
 import { LightTheme, DarkTheme } from './themes';
+import {
+  LabelPlacement,
+  labelOffsetY,
+  whenImageLoaded
+} from './resources/label-offset';
 
 @Component({
   selector: 'ol-map > fb-feature-layer',
@@ -35,6 +41,8 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
   public source?: VectorSource;
   protected theme = LightTheme;
   protected labelPrefixes: string[] = [];
+  /** Provider icons this layer is waiting on to place their labels. */
+  private labelImages?: WeakSet<ImageStyle>;
 
   /**
    * This event is triggered after the layer is initialized
@@ -108,8 +116,10 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
     if (this.layer && map) {
       map.removeLayer(this.layer);
       map.render();
-      this.layer = undefined;
     }
+    // also when the map went first (a closing split view): marks the layer
+    // destroyed for callbacks still pending
+    this.layer = undefined;
   }
 
   protected handleAttributeChanges(changes: SimpleChanges) {
@@ -175,6 +185,74 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
         f.setStyle(this.setTextLabel(s, f.get('name')));
       }
     });
+  }
+
+  /**
+   * The label `offsetY` for a marker drawn with `image`. A symbol provider's
+   * icon can be any size, so its label is placed clear of the icon once its
+   * size is known, and `onLabelImageLoaded()` then restyles the layer; until
+   * then, and for Freeboard's own artwork, the label keeps `fixed`, the offset
+   * laid out for the built-in icon.
+   * @param rotates the icon turns with its feature: see labelOffsetY()
+   */
+  protected labelOffsetFor(
+    image: ImageStyle | null | undefined,
+    isProviderSymbol: boolean,
+    placement: LabelPlacement,
+    fixed: number,
+    rotates = false
+  ): number {
+    if (!image || !isProviderSymbol) {
+      return fixed;
+    }
+    const offset = labelOffsetY(image, placement, rotates);
+    if (offset === null) {
+      this.labelImages ??= new WeakSet();
+      whenImageLoaded(image, this.labelImages, () => {
+        // a layer destroyed while the image loaded has nothing to restyle
+        if (this.layer) {
+          this.onLabelImageLoaded();
+        }
+      });
+      return fixed;
+    }
+    return offset;
+  }
+
+  /** Called when a provider icon's size becomes known, to re-place labels.
+   * @override
+   */
+  protected onLabelImageLoaded() {
+    // overridable
+  }
+
+  /**
+   * Re-place the label of each feature drawn with a provider icon whose size is
+   * now known. The styles are updated in place: rebuilding the features would
+   * drop one being edited (OL Modify holds the feature itself).
+   * @param styleOf the feature's style that holds its icon and label
+   */
+  protected refitLabels(
+    placement: LabelPlacement,
+    isProviderSymbol: (image: ImageStyle) => boolean,
+    styleOf: (f: Feature) => Style | undefined = (f) =>
+      f.getStyle() as Style | undefined
+  ) {
+    if (!this.source) {
+      return;
+    }
+    for (const f of this.source.getFeatures()) {
+      const style = styleOf(f);
+      const image = style?.getImage?.();
+      const text = style?.getText?.();
+      if (image && text && isProviderSymbol(image)) {
+        const offset = labelOffsetY(image, placement);
+        if (offset !== null) {
+          text.setOffsetY(offset);
+        }
+      }
+    }
+    this.source.changed();
   }
 
   /** return a Style with supplied label text

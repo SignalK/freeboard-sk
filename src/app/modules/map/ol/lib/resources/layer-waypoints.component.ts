@@ -8,7 +8,6 @@ import {
 import { Feature } from 'ol';
 import { Style, Text, Circle, Fill, Icon, Stroke } from 'ol/style';
 import { Point } from 'ol/geom';
-import ImageState from 'ol/ImageState';
 import { fromLonLat } from 'ol/proj';
 import { MapComponent } from '../map.component';
 import { FBFeatureLayerComponent } from '../sk-feature.component';
@@ -21,6 +20,7 @@ import {
   ROUTE_MARKER_START
 } from '../map-image-registry.service';
 import { RouteEnd, joinOverlap, routeEndsAt } from './route-waypoint-overlap';
+import { whenImageLoaded } from './label-offset';
 
 /**
  * Drawn in place of the icon at a route's start or end: invisible (OL still
@@ -63,6 +63,8 @@ export function iconHitTarget(icon: Icon): Circle | null {
   iconHitTargets.set(icon, target);
   return target;
 }
+/** Label offset laid out for the built-in waypoint icon. */
+const WAYPOINT_LABEL_OFFSET_Y = -28;
 /** Label offset sized to a drawn route start/end shape rather than an icon. */
 const ROUTE_END_LABEL_OFFSET_Y = -12;
 
@@ -139,12 +141,25 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
       return style;
     }
     const markers = ends.map((end) => this.routeEndMarker(end));
-    // A flag (or a provider icon) at the route end is as tall as a waypoint
-    // icon, so the waypoint keeps its own label position above it.
+    // The label goes above the tallest marker drawn in the waypoint's place:
+    // a flag (or a provider's override) like a waypoint icon, a drawn shape
+    // at the short offset laid out for it.
+    const offsetY = Math.min(
+      ...markers.map((m) =>
+        m.icon
+          ? this.labelOffsetFor(
+              m.icon,
+              this.mapImages.isProviderSymbol(m.icon),
+              'above',
+              WAYPOINT_LABEL_OFFSET_Y
+            )
+          : ROUTE_END_LABEL_OFFSET_Y
+      )
+    );
     let text = style.getText() ?? undefined;
-    if (markers.every((m) => !m.tall)) {
-      text = text?.clone();
-      text?.setOffsetY(ROUTE_END_LABEL_OFFSET_Y);
+    if (text && text.getOffsetY() !== offsetY) {
+      text = text.clone();
+      text.setOffsetY(offsetY);
     }
     const targets = [...new Set(markers.map((m) => m.target))];
     return targets.map(
@@ -154,22 +169,22 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
 
   /**
    * The hit target over the marker the route layer draws at route end `end`,
-   * and whether that marker is tall. An icon (a bundled flag or a provider's
-   * override) gets a circle sized to it; a drawn shape, the centred circle.
+   * and the marker's icon: a bundled flag or a provider's override, which gets
+   * a circle sized to it. A drawn shape has no icon and gets the centred circle.
    */
-  private routeEndMarker(end: RouteEnd): { target: Circle; tall: boolean } {
+  private routeEndMarker(end: RouteEnd): { target: Circle; icon?: Icon } {
     const icon = this.mapImages.getRouteMarkerFor(
       end === 'start' ? ROUTE_MARKER_START : ROUTE_MARKER_END,
       this.routeStyle
     );
     if (!icon) {
-      return { target: ROUTE_END_HIT_TARGET, tall: false };
+      return { target: ROUTE_END_HIT_TARGET };
     }
     const target = iconHitTarget(icon);
     if (!target) {
       this.restyleWhenLoaded(icon);
     }
-    return { target: target ?? ROUTE_END_HIT_TARGET, tall: true };
+    return { target: target ?? ROUTE_END_HIT_TARGET, icon };
   }
 
   /**
@@ -178,25 +193,16 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
    * and OL re-runs its style functions only when the source or view changes.
    */
   private restyleWhenLoaded(icon: Icon) {
-    // An image that has already loaded (with no size) or failed won't change
-    // again, so a listener on it would never be removed.
-    const settled = [ImageState.LOADED, ImageState.ERROR];
     this.awaitedIcons ??= new WeakSet();
-    if (this.awaitedIcons.has(icon) || settled.includes(icon.getImageState())) {
-      return;
-    }
-    this.awaitedIcons.add(icon);
-    const onChange = () => {
-      const state = icon.getImageState();
-      if (state === ImageState.LOADED || state === ImageState.ERROR) {
-        icon.unlistenImageChange(onChange);
-        if (state === ImageState.LOADED) {
-          this.source?.changed();
-        }
-      }
-    };
-    icon.listenImageChange(onChange);
-    icon.load();
+    whenImageLoaded(icon, this.awaitedIcons, () => this.source?.changed());
+  }
+
+  protected override onLabelImageLoaded() {
+    this.refitLabels(
+      'above',
+      (image) => this.mapImages.isProviderSymbol(image),
+      (f) => f.get('baseStyle')
+    );
   }
 
   /** Labels live on each feature's base style; its style is a function. */
@@ -246,7 +252,12 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
         text: new Text({
           text: '',
           offsetX: 0,
-          offsetY: -28
+          offsetY: this.labelOffsetFor(
+            icon,
+            this.mapImages.isProviderSymbol(icon),
+            'above',
+            WAYPOINT_LABEL_OFFSET_Y
+          )
         })
       });
       return this.setTextLabel(s, wpt.name);
