@@ -63,3 +63,39 @@ describe('startNoteModify (#1479)', () => {
     }
   });
 });
+
+/**
+ * A note linked to no resource is cached with `href: ''`, which the server's
+ * schema rejects with a 400: the Move save must send it without one, as the
+ * note editor's save does (#1479).
+ */
+describe('updateNotePosition', () => {
+  function saving(href: string | undefined) {
+    const puts: Array<Record<string, unknown>> = [];
+    const s = Object.create(SKResourceService.prototype) as SKResourceService;
+    Object.assign(s as unknown as Record<string, unknown>, {
+      fromCache: () => ['n1', { name: 'Reef', href, properties: {} }],
+      putToServer: async (_c: string, _id: string, body: object) => {
+        puts.push({ ...body });
+        return {};
+      },
+      reopenRelatedDialog: (): void => undefined
+    });
+    return { s, puts };
+  }
+
+  it('saves a note linked to nothing without an empty href', async () => {
+    const { s, puts } = saving('');
+    await s.updateNotePosition('n1', [-80.5, 25.0]);
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).not.toHaveProperty('href');
+    expect(puts[0]['position']).toEqual({ latitude: 25.0, longitude: -80.5 });
+  });
+
+  it("keeps a linked note's href", async () => {
+    const href = '/resources/regions/a1479000-0000-4000-8000-000000000002';
+    const { s, puts } = saving(href);
+    await s.updateNotePosition('n1', [-80.5, 25.0]);
+    expect(puts[0]['href']).toBe(href);
+  });
+});

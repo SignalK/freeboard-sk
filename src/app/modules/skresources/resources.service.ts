@@ -4867,8 +4867,14 @@ export class SKResourceService {
     const note = t[1];
     position = GeoUtils.normaliseCoords(position);
     note['position'] = { latitude: position[1], longitude: position[0] };
+    // A note linked to no resource is cached with href '' (transformNote),
+    // which the server rejects: save it without one, as the note editor does.
+    const body = { ...note };
+    if (!body.href) {
+      delete body.href;
+    }
     try {
-      await this.putToServer('notes', id, note);
+      await this.putToServer('notes', id, body);
       this.reopenRelatedDialog();
     } catch (err) {
       this.app.parseHttpErrorResponse(err);
