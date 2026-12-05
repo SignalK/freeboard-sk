@@ -222,3 +222,23 @@ describe('MapImageRegistry.getWaypoint for built-in types', () => {
     );
   });
 });
+
+// A provider's icon can be any size, so layers place its label from its size
+// rather than at the built-in artwork's fixed offset (#1472).
+describe('MapImageRegistry.isProviderSymbol (#1472)', () => {
+  it('is true for an icon built from a provider symbol', () => {
+    const reg = new MapImageRegistry();
+    reg.registerSymbolMarker('custom:chest', { path: './chest.svg' });
+    reg.registerSymbolMarker('waypoint', { path: './chest.svg' });
+    expect(reg.isProviderSymbol(reg.getSymbol('custom:chest'))).toBe(true);
+    expect(reg.isProviderSymbol(reg.getWaypoint('waypoint'))).toBe(true);
+  });
+
+  it('is false for built-in artwork', () => {
+    const reg = new MapImageRegistry();
+    expect(reg.isProviderSymbol(reg.getSymbol('anchorage'))).toBe(false);
+    expect(reg.isProviderSymbol(reg.getWaypoint('waypoint'))).toBe(false);
+    expect(reg.isProviderSymbol(reg.getVessel(70))).toBe(false);
+    expect(reg.isProviderSymbol(null)).toBe(false);
+  });
+});

@@ -80,6 +80,11 @@ export class AISVesselsLayerComponent extends AISBaseLayerComponent {
     });
   }
 
+  /** A vessel's label offset is fixed in its style: restyle them all. */
+  protected override onLabelImageLoaded() {
+    this.onUpdateTargets(this.extractKeys(this.targets));
+  }
+
   // remove target features
   override onRemoveTargets(ids: Array<string>) {
     const source = this.source;
@@ -151,7 +156,14 @@ export class AISVesselsLayerComponent extends AISBaseLayerComponent {
         text: new Text({
           text: '',
           offsetX: 0,
-          offsetY: isMoored ? 12 : 22
+          offsetY: isMoored
+            ? 12
+            : this.labelOffsetFor(
+                icon,
+                this.mapImages.isProviderSymbol(icon),
+                'below',
+                22
+              )
         })
       });
     if (icon && typeof this.targetStyles === 'undefined') {

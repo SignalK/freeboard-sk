@@ -18,10 +18,16 @@ import { Feature } from 'ol';
 import VectorLayer from 'ol/layer/Vector';
 import VectorSource from 'ol/source/Vector';
 import { Style, Fill, Text } from 'ol/style';
+import ImageStyle from 'ol/style/Image';
 import { MapComponent } from './map.component';
 import { Extent } from './models';
 import { AsyncSubject } from 'rxjs';
 import { LightTheme, DarkTheme } from './themes';
+import {
+  LabelPlacement,
+  labelOffsetY,
+  whenImageLoaded
+} from './resources/label-offset';
 
 @Component({
   selector: 'ol-map > fb-feature-layer',
@@ -35,6 +41,8 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
   public source?: VectorSource;
   protected theme = LightTheme;
   protected labelPrefixes: string[] = [];
+  /** Provider icons this layer is waiting on to place their labels. */
+  private labelImages?: WeakSet<ImageStyle>;
 
   /**
    * This event is triggered after the layer is initialized
@@ -175,6 +183,38 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
         f.setStyle(this.setTextLabel(s, f.get('name')));
       }
     });
+  }
+
+  /**
+   * The label `offsetY` for a marker drawn with `image`. A symbol provider's
+   * icon can be any size, so its label is placed clear of the icon once its
+   * size is known, and `onLabelImageLoaded()` then restyles the layer; until
+   * then, and for Freeboard's own artwork, the label keeps `fixed`, the offset
+   * laid out for the built-in icon.
+   */
+  protected labelOffsetFor(
+    image: ImageStyle | null | undefined,
+    isProviderSymbol: boolean,
+    placement: LabelPlacement,
+    fixed: number
+  ): number {
+    if (!image || !isProviderSymbol) {
+      return fixed;
+    }
+    const offset = labelOffsetY(image, placement);
+    if (offset === null) {
+      this.labelImages ??= new WeakSet();
+      whenImageLoaded(image, this.labelImages, () => this.onLabelImageLoaded());
+      return fixed;
+    }
+    return offset;
+  }
+
+  /** Called when a provider icon's size becomes known, to re-place labels.
+   * @override
+   */
+  protected onLabelImageLoaded() {
+    // overridable
   }
 
   /** return a Style with supplied label text

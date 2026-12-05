@@ -47,6 +47,12 @@ export class FreeboardNoteLayerComponent extends FBFeatureLayerComponent {
     }
   }
 
+  /** A note's label offset is fixed in its style: rebuild them. */
+  protected override onLabelImageLoaded() {
+    this.source?.clear();
+    this.parseFBNotes(this.notes);
+  }
+
   parseFBNotes(notes: FBNotes = this.notes) {
     const fa: Feature[] = [];
     for (const n of notes) {
@@ -79,7 +85,12 @@ export class FreeboardNoteLayerComponent extends FBFeatureLayerComponent {
         text: new Text({
           text: '',
           offsetX: 0,
-          offsetY: -12
+          offsetY: this.labelOffsetFor(
+            icon,
+            this.mapImages.isProviderSymbol(icon),
+            'above',
+            -12
+          )
         })
       });
     } else {

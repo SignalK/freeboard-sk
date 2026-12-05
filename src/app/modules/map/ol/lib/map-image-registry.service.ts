@@ -118,6 +118,9 @@ export class MapImageRegistry {
   private oceanCurrentArrowIcon?: Icon;
   private tidalCurrentArrowIcon?: Icon;
 
+  /** Icons built from a symbol provider's definitions. */
+  private providerIcons = new WeakSet<object>();
+
   /** Definitions for external symbols registered by SymbolService. */
   private symbolDefs: { [ref: string]: MapIconDef } = Object.create(null);
 
@@ -272,6 +275,15 @@ export class MapImageRegistry {
   clearSymbolMarkers(): void {
     this.symbolDefs = Object.create(null);
     this.icons.symbols = Object.create(null);
+  }
+
+  /**
+   * @description Whether `image` was drawn from a symbol provider's definition
+   * rather than Freeboard's bundled artwork. A provider icon can be any size,
+   * so its label is placed from its size instead of a fixed offset.
+   */
+  isProviderSymbol(image: object | null | undefined): boolean {
+    return !!image && this.providerIcons.has(image);
   }
 
   /**
@@ -470,7 +482,7 @@ export class MapImageRegistry {
     cacheKey: number | string = id
   ) {
     if (!Object.hasOwn(iconDef, id)) return;
-    group[cacheKey] = new Icon({
+    const icon = new Icon({
       src: iconDef[id].path,
       scale: iconDef[id].scale,
       anchor: iconDef[id].anchor,
@@ -479,5 +491,9 @@ export class MapImageRegistry {
       rotateWithView: rotate,
       rotation: 0
     });
+    group[cacheKey] = icon;
+    if (iconDef === this.symbolDefs) {
+      this.providerIcons.add(icon);
+    }
   }
 }

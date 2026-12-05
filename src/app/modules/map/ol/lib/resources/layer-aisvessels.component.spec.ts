@@ -14,7 +14,7 @@ describe('AISVesselsLayerComponent.buildVesselStyle', () => {
     ) as AISVesselsLayerComponent;
     Object.assign(c, {
       targetStyles,
-      mapImages: { getVessel: () => icon }
+      mapImages: { getVessel: () => icon, isProviderSymbol: () => false }
     });
     return c.buildVesselStyle({
       id: 'urn:mrn:imo:mmsi:123456789',
@@ -51,7 +51,8 @@ describe('AISVesselsLayerComponent.buildVesselStyle icon (#1236)', () => {
         getVessel: (id: number | string, moored?: boolean) => {
           requests.push([id, moored]);
           return new Icon({ src: 'vessel.svg' });
-        }
+        },
+        isProviderSymbol: () => false
       }
     });
     c.buildVesselStyle({
@@ -75,5 +76,49 @@ describe('AISVesselsLayerComponent.buildVesselStyle icon (#1236)', () => {
   it('keeps sailing and pleasure craft on the type 30 icon', () => {
     expect(iconRequestFor(36)[0]).toBe(30);
     expect(iconRequestFor(37)[0]).toBe(30);
+  });
+});
+
+// A provider's vessel icon can be any size; its label must clear it (#1472).
+describe('AISVesselsLayerComponent.buildVesselStyle label offset (#1472)', () => {
+  // 32 x 64 px, anchored at its centre: 32 px of hull below the position
+  const tall = new Icon({
+    src: 'big-ship.svg',
+    size: [32, 64],
+    anchor: [16, 32],
+    anchorXUnits: 'pixels',
+    anchorYUnits: 'pixels'
+  });
+
+  function labelOffset(isProvider: boolean, state?: string) {
+    const c = Object.create(
+      AISVesselsLayerComponent.prototype
+    ) as AISVesselsLayerComponent;
+    Object.assign(c, {
+      mapImages: {
+        getVessel: () => tall,
+        isProviderSymbol: () => isProvider
+      }
+    });
+    return c
+      .buildVesselStyle({
+        id: 'urn:mrn:imo:mmsi:123456789',
+        type: { id: 70 },
+        state
+      } as unknown as SKVessel)
+      .getText()
+      ?.getOffsetY();
+  }
+
+  it("places the label below a provider icon's hull", () => {
+    expect(labelOffset(true)).toBe(38);
+  });
+
+  it('keeps the fixed offset for built-in artwork', () => {
+    expect(labelOffset(false)).toBe(22);
+  });
+
+  it('keeps the moored offset', () => {
+    expect(labelOffset(true, 'moored')).toBe(12);
   });
 });

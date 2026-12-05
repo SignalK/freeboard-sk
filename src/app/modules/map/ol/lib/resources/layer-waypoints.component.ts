@@ -8,7 +8,6 @@ import {
 import { Feature } from 'ol';
 import { Style, Text, Circle, Fill, Icon, Stroke } from 'ol/style';
 import { Point } from 'ol/geom';
-import ImageState from 'ol/ImageState';
 import { fromLonLat } from 'ol/proj';
 import { MapComponent } from '../map.component';
 import { FBFeatureLayerComponent } from '../sk-feature.component';
@@ -21,6 +20,7 @@ import {
   ROUTE_MARKER_START
 } from '../map-image-registry.service';
 import { RouteEnd, joinOverlap, routeEndsAt } from './route-waypoint-overlap';
+import { whenImageLoaded } from './label-offset';
 
 /**
  * Drawn in place of the icon at a route's start or end: invisible (OL still
@@ -178,25 +178,14 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
    * and OL re-runs its style functions only when the source or view changes.
    */
   private restyleWhenLoaded(icon: Icon) {
-    // An image that has already loaded (with no size) or failed won't change
-    // again, so a listener on it would never be removed.
-    const settled = [ImageState.LOADED, ImageState.ERROR];
     this.awaitedIcons ??= new WeakSet();
-    if (this.awaitedIcons.has(icon) || settled.includes(icon.getImageState())) {
-      return;
-    }
-    this.awaitedIcons.add(icon);
-    const onChange = () => {
-      const state = icon.getImageState();
-      if (state === ImageState.LOADED || state === ImageState.ERROR) {
-        icon.unlistenImageChange(onChange);
-        if (state === ImageState.LOADED) {
-          this.source?.changed();
-        }
-      }
-    };
-    icon.listenImageChange(onChange);
-    icon.load();
+    whenImageLoaded(icon, this.awaitedIcons, () => this.source?.changed());
+  }
+
+  /** A waypoint's label offset is fixed in its base style: rebuild them. */
+  protected override onLabelImageLoaded() {
+    this.source?.clear();
+    this.reloadWaypoints();
   }
 
   /** Labels live on each feature's base style; its style is a function. */
@@ -246,7 +235,12 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
         text: new Text({
           text: '',
           offsetX: 0,
-          offsetY: -28
+          offsetY: this.labelOffsetFor(
+            icon,
+            this.mapImages.isProviderSymbol(icon),
+            'above',
+            -28
+          )
         })
       });
       return this.setTextLabel(s, wpt.name);
