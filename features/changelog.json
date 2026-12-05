@@ -240,5 +240,8 @@
   { "feature": "s57-charts", "pr": 1467, "kind": "enhanced", "date": "2026-12-04", "title": "feat(charts): offer sea grass and weed areas as an S-57 layer, on by default" },
   { "feature": "gpx-export", "pr": 1447, "kind": "enhanced", "date": "2026-12-03", "title": "feat(gpx): round-trip a waypoint's template and fields through GPX" },
   { "feature": "gpx-export", "pr": 1453, "kind": "enhanced", "date": "2026-12-04", "title": "feat(gpx): round-trip a waypoint's icon (skIcon) through GPX" },
-  { "feature": "gpx-export", "pr": 1457, "kind": "enhanced", "date": "2026-12-04", "title": "feat(gpx): filter the export waypoint list by template" }
+  { "feature": "gpx-export", "pr": 1457, "kind": "enhanced", "date": "2026-12-04", "title": "feat(gpx): filter the export waypoint list by template" },
+  { "feature": "widget-panel", "pr": 1416, "kind": "new", "date": "2026-12-01", "title": "feat(plotterext): add a widget side panel on the Instruments button" },
+  { "feature": "widget-panel", "pr": 1421, "kind": "enhanced", "date": "2026-12-01", "title": "feat(plotterext): move widgets within the widget panel and between its pages" },
+  { "feature": null, "pr": 883, "kind": "skip", "reason": "removal: the Instruments panel and its Settings card are gone; the Widgets button and Widget Panel (#1416) replace it, and webapps move to the Freeboard Companion Apps plugin" }
 ]

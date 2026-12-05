@@ -17,6 +17,10 @@ which shows upcoming tides.
 Widgets sit in the corners of the screen and at the centre of the top and
 bottom edges *(the top-left corner is reserved for Freeboard's own menu)*.
 
+For readings you want only now and then, widgets can also go in the widget
+panel, a side panel of widget pages opened from the **Widgets** button (it
+replaced the old Instrument Panel). See Widget Panel.
+
 **To add a widget**, press and hold an empty spot in one of these areas for
 about a second and a half (or right-click there if you're using a mouse and
 keyboard). A short list of the widgets that fit there appears — choose one
@@ -58,7 +62,8 @@ every screen on the boat can use them. Open the **Resources** menu (the stacked
 layers button on the left toolbar), then **Layouts**. At the top, under
 **Current layout**, is the layout this screen shows, marked *(changed, not
 saved)* once you've changed its widgets. Below it is every layout saved on the
-boat.
+boat. Layouts hold the widgets on the chart only; the widget panel is the
+same on every screen and is not part of any layout.
 
 - **Save** puts this screen's changes into the current layout.
 - **Save as new** saves this screen's widgets under a name you choose. If a
