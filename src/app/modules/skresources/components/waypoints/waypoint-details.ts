@@ -6,8 +6,8 @@ import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
 import {
   DetailView,
-  detailView,
-  displayFields
+  detailFields,
+  detailView
 } from '../../templates/template-display';
 
 /**
@@ -105,11 +105,10 @@ export class WaypointDetails {
   /** A method, not a computed: the values follow the unit settings, which
    * are not a signal, so they are formatted again on each check. */
   protected fields() {
-    return displayFields(
-      this.template(),
-      this.waypoint().feature.properties ?? undefined,
-      this.templates.formatNumber
-    );
+    const t = this.template();
+    return t
+      ? detailFields(t, this.waypoint(), this.templates.viewFormatters)
+      : [];
   }
   /** The template's detail view, or null for the field list. A method for
    * the same reason as fields(). */

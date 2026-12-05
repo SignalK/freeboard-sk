@@ -9,6 +9,7 @@ import {
   Position,
   Resource,
   ResourceTemplate as ViewTemplate,
+  displayFields,
   getView,
   renderSummary,
   renderView,
@@ -17,11 +18,7 @@ import {
 import { Convert, SI_BASE_UNIT, TARGET_UNIT } from 'src/app/lib/convert';
 import { CoordsPipe } from 'src/app/lib/pipes';
 import { markdownProcessor } from 'src/app/lib/markdown';
-import {
-  ResourceTemplate,
-  TemplateField,
-  templateFields
-} from './resource-templates';
+import { ResourceTemplate, TemplateField } from './resource-templates';
 import { NON_QUANTITY_CATEGORIES, entryText } from './template-units';
 import { formatDateTime } from './template-datetime';
 
@@ -209,43 +206,20 @@ export const viewFormatters = (settings: {
     formatViewPosition(position, part, settings.positionFormat())
 });
 
-export type NumberFormatter = (value: number, field: TemplateField) => string;
-
-const isEmpty = (v: unknown) => v === undefined || v === null || v === '';
-
-/** A field's value as text, or null when there is nothing to show. */
-const valueText = (
-  field: TemplateField,
-  value: unknown,
-  formatNumber: NumberFormatter
-): string | null => {
-  if (isEmpty(value)) {
-    return null;
-  }
-  if (field.kind === 'boolean') {
-    return typeof value === 'boolean' ? (value ? 'Yes' : 'No') : null;
-  }
-  if (field.kind === 'number' || field.kind === 'integer') {
-    return typeof value === 'number' && Number.isFinite(value)
-      ? formatNumber(value, field)
-      : null;
-  }
-  if (field.format === 'date-time' && typeof value === 'string') {
-    return formatDateTime(value);
-  }
-  // Text and choice values show as stored.
-  return typeof value === 'object' ? null : String(value);
-};
-
-/** Every template field with a value, labelled, in schema order. */
-export const displayFields = (
+/**
+ * Every template field with a value, labelled, in schema order: the panel's
+ * own field display when the template has no `detail` view. The values
+ * follow the same rules as a view's (#3407 §1.7), so a choice shows its
+ * title, a false yes/no field shows No, and numbers and date-times use
+ * Freeboard's formatters.
+ */
+export const detailFields = (
   template: ResourceTemplate | undefined,
-  bag: Readonly<Record<string, unknown>> | undefined,
-  formatNumber: NumberFormatter
-): Array<{ key: string; title: string; value: string }> =>
-  templateFields(template).flatMap((f) => {
-    const value = valueText(f, bag?.[f.key], formatNumber);
-    return value === null ? [] : [{ key: f.key, title: f.title, value }];
+  resource: object,
+  formatters: Formatters
+): Array<{ field: string; title: string; value: string }> =>
+  displayFields(template as ViewTemplate | undefined, resource as Resource, {
+    formatters
   });
 
 /** A templated resource's `detail` view, rendered as Markdown. */
