@@ -4,7 +4,7 @@ title: Widget Panel
 category: Extensions
 ---
 
-![Fig 1. The widget panel open beside the chart, with tide and tank widgets on a three-column page](widget-panel-1.jpg)
+![Fig 1. The widget panel open beside the chart, with a Tide Data widget on the first of two pages](widget-panel-1.jpg)
 
 The widget panel is a side panel of widget pages, for readings you want now
 and then rather than on the chart all the time: tank levels, fuel, battery
