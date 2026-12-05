@@ -63,6 +63,8 @@ export function iconHitTarget(icon: Icon): Circle | null {
   iconHitTargets.set(icon, target);
   return target;
 }
+/** Label offset laid out for the built-in waypoint icon. */
+const WAYPOINT_LABEL_OFFSET_Y = -28;
 /** Label offset sized to a drawn route start/end shape rather than an icon. */
 const ROUTE_END_LABEL_OFFSET_Y = -12;
 
@@ -139,12 +141,25 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
       return style;
     }
     const markers = ends.map((end) => this.routeEndMarker(end));
-    // A flag (or a provider icon) at the route end is as tall as a waypoint
-    // icon, so the waypoint keeps its own label position above it.
+    // The label goes above the tallest marker drawn in the waypoint's place:
+    // a flag (or a provider's override) like a waypoint icon, a drawn shape
+    // at the short offset laid out for it.
+    const offsetY = Math.min(
+      ...markers.map((m) =>
+        m.icon
+          ? this.labelOffsetFor(
+              m.icon,
+              this.mapImages.isProviderSymbol(m.icon),
+              'above',
+              WAYPOINT_LABEL_OFFSET_Y
+            )
+          : ROUTE_END_LABEL_OFFSET_Y
+      )
+    );
     let text = style.getText() ?? undefined;
-    if (markers.every((m) => !m.tall)) {
-      text = text?.clone();
-      text?.setOffsetY(ROUTE_END_LABEL_OFFSET_Y);
+    if (text && text.getOffsetY() !== offsetY) {
+      text = text.clone();
+      text.setOffsetY(offsetY);
     }
     const targets = [...new Set(markers.map((m) => m.target))];
     return targets.map(
@@ -154,22 +169,22 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
 
   /**
    * The hit target over the marker the route layer draws at route end `end`,
-   * and whether that marker is tall. An icon (a bundled flag or a provider's
-   * override) gets a circle sized to it; a drawn shape, the centred circle.
+   * and the marker's icon: a bundled flag or a provider's override, which gets
+   * a circle sized to it. A drawn shape has no icon and gets the centred circle.
    */
-  private routeEndMarker(end: RouteEnd): { target: Circle; tall: boolean } {
+  private routeEndMarker(end: RouteEnd): { target: Circle; icon?: Icon } {
     const icon = this.mapImages.getRouteMarkerFor(
       end === 'start' ? ROUTE_MARKER_START : ROUTE_MARKER_END,
       this.routeStyle
     );
     if (!icon) {
-      return { target: ROUTE_END_HIT_TARGET, tall: false };
+      return { target: ROUTE_END_HIT_TARGET };
     }
     const target = iconHitTarget(icon);
     if (!target) {
       this.restyleWhenLoaded(icon);
     }
-    return { target: target ?? ROUTE_END_HIT_TARGET, tall: true };
+    return { target: target ?? ROUTE_END_HIT_TARGET, icon };
   }
 
   /**
@@ -239,7 +254,7 @@ export class FreeboardWaypointLayerComponent extends FBFeatureLayerComponent {
             icon,
             this.mapImages.isProviderSymbol(icon),
             'above',
-            -28
+            WAYPOINT_LABEL_OFFSET_Y
           )
         })
       });

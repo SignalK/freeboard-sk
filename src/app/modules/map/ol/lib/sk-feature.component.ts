@@ -204,7 +204,12 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
     const offset = labelOffsetY(image, placement);
     if (offset === null) {
       this.labelImages ??= new WeakSet();
-      whenImageLoaded(image, this.labelImages, () => this.onLabelImageLoaded());
+      whenImageLoaded(image, this.labelImages, () => {
+        // a layer destroyed while the image loaded has nothing to restyle
+        if (this.layer) {
+          this.onLabelImageLoaded();
+        }
+      });
       return fixed;
     }
     return offset;

@@ -17,6 +17,9 @@ const LABEL_GAP_BELOW = 6;
  * scale + gap` below. Null until the image has loaded and its size is known,
  * and for an image that loads with no size (some browsers report an SVG
  * without width/height as 0 x 0); the caller keeps its fixed offset then.
+ * The icon is measured unrotated, as the built-in offsets are: an AIS vessel
+ * drawn bow-up is longest unrotated, so turning it only shortens its reach
+ * below the anchor.
  */
 export function labelOffsetY(
   image: ImageStyle,

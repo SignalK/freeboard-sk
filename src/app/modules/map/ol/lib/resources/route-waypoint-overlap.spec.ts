@@ -275,9 +275,6 @@ describe('one marker where a route point meets its waypoint (#991)', () => {
     Object.assign(s.waypoints, { mapImages: registry });
 
     const style = waypointStyle(s.waypoints, 'wa');
-    const base = s.waypoints.source
-      .getFeatureById('waypoint.wa')
-      ?.get('baseStyle') as Style;
     const img = style.getImage() as Circle;
     expect(img).toBe(iconHitTarget(flag));
     // up and to the right of the point, over the flag's cloth
@@ -287,7 +284,61 @@ describe('one marker where a route point meets its waypoint (#991)', () => {
     expect(dy).toBeCloseTo(37 * 0.65 - side / 2);
     expect(img.getRadius()).toBeCloseTo(Math.hypot(side, side) / 2);
     expect(style.getText()?.getText()).toBe('wa');
-    expect(style.getText()).toBe(base.getText());
+    expect(style.getText()?.getOffsetY()).toBe(-28);
+  });
+
+  it("places the label by the flag drawn at a route end, not the waypoint's hidden icon (#1472)", () => {
+    const sized = (src: string, size: number[], anchor: number[]) =>
+      new Icon({
+        src,
+        size,
+        anchor,
+        anchorXUnits: 'pixels',
+        anchorYUnits: 'pixels'
+      });
+    for (const icon of [
+      sized('./small.svg', [16, 16], [8, 8]),
+      sized('./chest.svg', [48, 48], [24, 48])
+    ]) {
+      const s = scene(
+        [route('r1', [A, B], linkAll('wa', 'wb'))],
+        [waypoint('wa', A)],
+        'flags'
+      );
+      const registry = new MapImageRegistry();
+      Object.assign(registry, {
+        getWaypoint: () => icon,
+        isProviderSymbol: (i: unknown) => i === icon
+      });
+      vi.spyOn(
+        registry.getRouteMarker(ROUTE_MARKER_START),
+        'getSize'
+      ).mockReturnValue([37, 37]);
+      Object.assign(s.waypoints, { mapImages: registry });
+      s.waypoints.source.clear();
+      s.waypoints.reloadWaypoints();
+      expect(waypointStyle(s.waypoints, 'wa').getText()?.getOffsetY()).toBe(
+        -28
+      );
+    }
+  });
+
+  it("places the label above a provider's taller route-end flag (#1472)", () => {
+    const s = scene(
+      [route('r1', [A, B], linkAll('wa', 'wb'))],
+      [waypoint('wb', B)],
+      'flags'
+    );
+    const tall = new Icon({
+      src: './tall-end.svg',
+      size: [40, 64],
+      anchor: [4, 64],
+      anchorXUnits: 'pixels',
+      anchorYUnits: 'pixels'
+    });
+    const registry = endOverride(s.waypoints, tall);
+    Object.assign(registry, { isProviderSymbol: (i: unknown) => i === tall });
+    expect(waypointStyle(s.waypoints, 'wb').getText()?.getOffsetY()).toBe(-68);
   });
 
   it('covers each route end with the hit target for its own marker', () => {
@@ -327,11 +378,8 @@ describe('one marker where a route point meets its waypoint (#991)', () => {
       // or the bundled flag, held here before its image has loaded
       const atStart = waypointStyle(s.waypoints, 'wa');
       expect(atStart.getImage()).toBe(ROUTE_END_HIT_TARGET);
-      const base = s.waypoints.source
-        .getFeatureById('waypoint.wa')
-        ?.get('baseStyle') as Style;
       if (style === 'flags') {
-        expect(atStart.getText()).toBe(base.getText());
+        expect(atStart.getText()?.getOffsetY()).toBe(-28);
       } else {
         expect(atStart.getText()?.getOffsetY()).toBe(-12);
       }
@@ -500,10 +548,7 @@ describe('one marker where a route point meets its waypoint (#991)', () => {
     });
     expect(changed).toBe(1);
     // the label moves back up above the flag
-    const base = s.waypoints.source
-      .getFeatureById('waypoint.wa')
-      ?.get('baseStyle') as Style;
-    expect(waypointStyle(s.waypoints, 'wa').getText()).toBe(base.getText());
+    expect(waypointStyle(s.waypoints, 'wa').getText()?.getOffsetY()).toBe(-28);
   });
 
   it('skips only the linked intermediate points on a mixed route', () => {

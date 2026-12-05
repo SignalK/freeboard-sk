@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import ImageState from 'ol/ImageState';
+import ImageStyle from 'ol/style/Image';
 import { SimpleChange } from '@angular/core';
 import VectorLayer from 'ol/layer/Vector';
 import { FBFeatureLayerComponent } from './sk-feature.component';
@@ -45,5 +47,83 @@ describe('FBFeatureLayerComponent: layer properties', () => {
 
     expect(c['layer']?.getZIndex()).toBe(450);
     expect(c['layer']?.getMinZoom()).toBe(7.9);
+  });
+});
+
+/**
+ * A provider icon's label waits on its image for the icon's size: the fixed
+ * offset until then, and a restyle once it has loaded (#1472).
+ */
+describe('FBFeatureLayerComponent.labelOffsetFor', () => {
+  function component(withLayer = true) {
+    const c = Object.create(
+      FBFeatureLayerComponent.prototype
+    ) as FBFeatureLayerComponent;
+    const restyled = vi.fn();
+    Object.assign(c, {
+      layer: withLayer ? new VectorLayer() : undefined,
+      onLabelImageLoaded: restyled
+    });
+    return { c, restyled };
+  }
+
+  // A provider icon still loading: no size yet.
+  function loadingIcon() {
+    let listener: (() => void) | undefined;
+    let size: number[] | null = null;
+    let state: number = ImageState.LOADING;
+    const icon = {
+      getSize: () => size,
+      getAnchor: () => [24, 48],
+      getScaleArray: () => [1, 1],
+      getImageState: () => state,
+      listenImageChange: (l: () => void) => (listener = l),
+      unlistenImageChange: () => undefined,
+      load: () => undefined,
+      loaded() {
+        size = [48, 48];
+        state = ImageState.LOADED;
+        listener?.();
+      }
+    };
+    return icon;
+  }
+  const offsetFor = (
+    c: FBFeatureLayerComponent,
+    icon: object,
+    isProvider = true
+  ) =>
+    c['labelOffsetFor'](
+      icon as unknown as ImageStyle,
+      isProvider,
+      'above',
+      -28
+    );
+
+  it('keeps the fixed offset until the icon loads, then restyles', () => {
+    const { c, restyled } = component();
+    const icon = loadingIcon();
+    expect(offsetFor(c, icon)).toBe(-28);
+    expect(restyled).not.toHaveBeenCalled();
+    icon.loaded();
+    expect(restyled).toHaveBeenCalledTimes(1);
+    expect(offsetFor(c, icon)).toBe(-52);
+  });
+
+  it('never measures built-in artwork', () => {
+    const { c, restyled } = component();
+    const icon = loadingIcon();
+    expect(offsetFor(c, icon, false)).toBe(-28);
+    icon.loaded();
+    expect(offsetFor(c, icon, false)).toBe(-28);
+    expect(restyled).not.toHaveBeenCalled();
+  });
+
+  it('does not restyle a layer destroyed while the icon loaded', () => {
+    const { c, restyled } = component(false);
+    const icon = loadingIcon();
+    offsetFor(c, icon);
+    icon.loaded();
+    expect(restyled).not.toHaveBeenCalled();
   });
 });
