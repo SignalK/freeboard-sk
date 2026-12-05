@@ -162,7 +162,9 @@ export class AISVesselsLayerComponent extends AISBaseLayerComponent {
                 icon,
                 this.mapImages.isProviderSymbol(icon),
                 'below',
-                22
+                22,
+                // the vessel's icon turns with its heading
+                true
               )
         })
       });

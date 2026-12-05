@@ -46,6 +46,22 @@ describe('labelOffsetY (#1472)', () => {
     expect(labelOffsetY(sized([48, 48], [24, 48], -1), 'below')).toBe(54);
   });
 
+  it('clears an icon that turns at any heading', () => {
+    // 16 x 16 anchored at its foot: turned 180 degrees it hangs 16 px below
+    // the anchor, so a label below goes past its farthest corner (#1472)
+    const foot = sized([16, 16], [8, 16]);
+    expect(labelOffsetY(foot, 'below', true)).toBeCloseTo(
+      Math.hypot(8, 16) + 6
+    );
+    expect(labelOffsetY(foot, 'above', true)).toBeCloseTo(
+      -Math.hypot(8, 16) - 4
+    );
+    // scaled with the icon
+    expect(
+      labelOffsetY(sized([16, 16], [8, 16], 2), 'below', true)
+    ).toBeCloseTo(2 * Math.hypot(8, 16) + 6);
+  });
+
   it('is null until the icon has a size', () => {
     const unloaded = new Icon({ src: 'icon.svg', anchor: [12, 24] });
     expect(labelOffsetY(unloaded, 'above')).toBeNull();

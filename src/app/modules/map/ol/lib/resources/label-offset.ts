@@ -17,20 +17,33 @@ const LABEL_GAP_BELOW = 6;
  * scale + gap` below. Null until the image has loaded and its size is known,
  * and for an image that loads with no size (some browsers report an SVG
  * without width/height as 0 x 0); the caller keeps its fixed offset then.
- * The icon is measured unrotated, as the built-in offsets are: an AIS vessel
- * drawn bow-up is longest unrotated, so turning it only shortens its reach
- * below the anchor.
+ * @param rotates the icon turns (an AIS vessel with its heading) while the
+ *   label doesn't: the label then clears the icon's farthest corner from the
+ *   anchor, so it stays clear at any heading.
  */
 export function labelOffsetY(
   image: ImageStyle,
-  placement: LabelPlacement
+  placement: LabelPlacement,
+  rotates = false
 ): number | null {
   const size = image.getSize();
   const anchor = image.getAnchor();
   if (!size?.[0] || !size[1] || !anchor) {
     return null;
   }
-  const sy = image.getScaleArray()[1];
+  const [sx, sy] = image.getScaleArray();
+  if (rotates) {
+    const reach = Math.max(
+      ...[0, size[0]].flatMap((x) =>
+        [0, size[1]].map((y) =>
+          Math.hypot((x - anchor[0]) * sx, (y - anchor[1]) * sy)
+        )
+      )
+    );
+    return placement === 'above'
+      ? -reach - LABEL_GAP_ABOVE
+      : reach + LABEL_GAP_BELOW;
+  }
   // a negative scale flips the icon, so take whichever edge is drawn higher
   const edges = [-anchor[1] * sy, (size[1] - anchor[1]) * sy];
   return placement === 'above'

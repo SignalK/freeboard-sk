@@ -193,17 +193,19 @@ export class FBFeatureLayerComponent implements OnInit, OnDestroy, OnChanges {
    * size is known, and `onLabelImageLoaded()` then restyles the layer; until
    * then, and for Freeboard's own artwork, the label keeps `fixed`, the offset
    * laid out for the built-in icon.
+   * @param rotates the icon turns with its feature: see labelOffsetY()
    */
   protected labelOffsetFor(
     image: ImageStyle | null | undefined,
     isProviderSymbol: boolean,
     placement: LabelPlacement,
-    fixed: number
+    fixed: number,
+    rotates = false
   ): number {
     if (!image || !isProviderSymbol) {
       return fixed;
     }
-    const offset = labelOffsetY(image, placement);
+    const offset = labelOffsetY(image, placement, rotates);
     if (offset === null) {
       this.labelImages ??= new WeakSet();
       whenImageLoaded(image, this.labelImages, () => {

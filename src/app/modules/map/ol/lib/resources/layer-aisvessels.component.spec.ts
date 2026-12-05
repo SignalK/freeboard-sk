@@ -110,8 +110,9 @@ describe('AISVesselsLayerComponent.buildVesselStyle label offset (#1472)', () =>
       ?.getOffsetY();
   }
 
-  it("places the label below a provider icon's hull", () => {
-    expect(labelOffset(true)).toBe(38);
+  it("places the label clear of a provider icon's hull at any heading", () => {
+    // the hull's farthest corner from its centre, whichever way it turns
+    expect(labelOffset(true)).toBeCloseTo(Math.hypot(16, 32) + 6);
   });
 
   it('keeps the fixed offset for built-in artwork', () => {
