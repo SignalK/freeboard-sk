@@ -120,12 +120,12 @@ that kind.
 
 ## Keeping icons through GPX import and export
 
-If your icon declares a matching GPX symbol name, Freeboard will recognize it
-when you import a GPX file — a waypoint tagged with that symbol picks up your
-custom icon instead of the default marker. Exporting a waypoint that uses a
-custom icon writes the same information back into the GPX file, so the icon
-survives a round trip: export, re-import elsewhere, and your custom icon is
-still there.
+A waypoint exported to GPX from Freeboard keeps its icon when the file is
+imported into Freeboard again, on this or another server (see **Export to
+GPX**). If your icon also declares a matching GPX symbol name, the export
+writes that symbol too, so other plotters can show a similar mark. Going
+the other way, a waypoint in another app's GPX file tagged with that symbol
+picks up your custom icon when you import it.
 
 ## Without a symbol provider
 

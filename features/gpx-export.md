@@ -14,13 +14,50 @@ plotter or app, or to send to a friend so they can follow the same line.
 Open the **Resources** menu (the stacked layers button on the left toolbar)
 and choose **Export**. The **Export to GPX** window lists what can be saved:
 
-- **Waypoints** and **Routes** from your Signal K server. Tick a section's
-  box to select all of them, or expand it to pick individual ones.
+- **Waypoints** from your Signal K server, by type (see *Choosing which
+  waypoints to save*).
+- **Routes** from your Signal K server. Tick the section's box to select
+  all of them, or expand it to pick individual ones.
 - **Tracks**: your vessel's trail, whether it is kept on this device or
   comes from the server (see **Vessel Tracks**).
 
 Click **Save** and choose where to save the file. Browsers that can't show a
 save window download it as `fb_export.gpx` instead.
+
+## Choosing which waypoints to save
+
+Freeboard can have thousands of waypoints loaded from a provider, such as
+a marina or anchorage guide, alongside your own. So the **Waypoints** list
+shows only the types chosen under **Waypoint types to include**. It starts
+with **Waypoint (legacy)**: your own plain waypoints, plus any whose type
+isn't installed on the server. To list another type, choose **Add filter**
+and pick it; each type shows how many of its waypoints are loaded. Remove
+a type with the × on its chip.
+
+The box in the **Waypoints** header ticks or unticks every waypoint in the
+list, and the count beside it reads *selected of shown*. Only waypoints
+that are both ticked and shown are saved. Removing a type takes its
+waypoints out of the file, and adding the type back restores their ticks.
+
+## Templates, fields and icons
+
+A waypoint made from a template (see **Structured Waypoints**) keeps its
+template and the values in its **Details** section. Every waypoint also
+keeps its icon, including custom and provider symbols and an icon you
+picked in the waypoint dialog. Import the file into Freeboard, on the same
+or another Signal K server, and the waypoints come back as they were. That
+makes GPX a way to back up your structured waypoints or move them to
+another boat.
+
+If the importing server doesn't have a waypoint's template, the waypoint
+still remembers it, and its values are kept as text. If the server doesn't
+have its icon, the waypoint shows its type's default icon until that
+symbol is installed.
+
+Other apps read the file as ordinary GPX and ignore this extra
+information. A waypoint's icon is also written as a standard GPX symbol
+where Freeboard knows one. GPX files from other apps, and older Freeboard
+files, import as they always have.
 
 ## Tracks
 
