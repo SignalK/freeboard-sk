@@ -4,7 +4,9 @@ import { AppFacade } from './app.facade';
 import { afterEach, beforeEach, expect, describe, it, vi } from 'vitest';
 import '@vitest/web-worker';
 import { MatMenuTrigger } from '@angular/material/menu';
-import { By } from '@angular/platform-browser';
+import { By, DomSanitizer } from '@angular/platform-browser';
+import { MatIconRegistry } from '@angular/material/icon';
+import { SymbolService } from './modules/icons/symbols.service';
 import { WritableSignal } from '@angular/core';
 import { RadarAPIService } from './modules/radar/radar-api.service';
 import { FBMapInteractService } from './modules/map/fbmap-interact.service';
@@ -730,6 +732,60 @@ describe('AppComponent', () => {
     plotterExt.cancelMove();
     fixture.detectChanges();
     expect(panel()).not.toBeNull();
+  });
+
+  it("draws an extension button's own art once the symbols load", async () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const app = TestBed.inject(AppFacade);
+    const plotterExt = TestBed.inject(PlotterExtensionService);
+    app.uiConfig.update((c) => Object.assign({}, c, { toolbarButtons: true }));
+    plotterExt.manifests.set({
+      rec: {
+        name: 'Recorder',
+        apiVersion: '1',
+        buttons: [
+          {
+            id: 'a',
+            title: 'a',
+            slot: 'mapToolbar',
+            icon: 'explore',
+            symbol: 'rec:art',
+            action: { type: 'publish', topic: 'rec.a' }
+          }
+        ]
+      }
+    });
+    fixture.detectChanges();
+    const icon = () =>
+      fixture.debugElement.query(
+        By.css('fb-map-toolbar.right [data-toolbar-item="ext:rec/a"] mat-icon')
+      ).nativeElement as HTMLElement;
+    expect(icon().textContent?.trim()).toBe('explore');
+
+    vi.spyOn(TestBed.inject(SignalKClient).api, 'get').mockReturnValue(
+      of({
+        art: {
+          uuid: 'art',
+          name: 'Art',
+          url: '/rec/art.svg',
+          mediaType: 'image/svg+xml',
+          alias: ['rec:art']
+        }
+      })
+    );
+    await TestBed.inject(SymbolService).load();
+    // drawn from a literal, so the test does not fetch the provider's URL
+    TestBed.inject(MatIconRegistry).addSvgIconLiteralInNamespace(
+      'rec',
+      'art',
+      TestBed.inject(DomSanitizer).bypassSecurityTrustHtml(
+        '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>'
+      )
+    );
+    fixture.detectChanges();
+    expect(icon().getAttribute('data-mat-icon-namespace')).toBe('rec');
+    expect(icon().getAttribute('data-mat-icon-name')).toBe('art');
+    expect(icon().textContent?.trim()).toBe('');
   });
 
   it('removes a button an extension hides from the right toolbar, and puts it back in its place', async () => {
