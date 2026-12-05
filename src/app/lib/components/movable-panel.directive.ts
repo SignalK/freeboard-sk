@@ -28,6 +28,12 @@ export const TOUCH_SLOP = 8;
 /** Longest gap (ms) between two presses read as a double-click or double-tap. */
 export const DOUBLE_PRESS_MS = 400;
 
+/**
+ * A press on an element marked with this attribute inside the panel moves it
+ * at once, a finger too: no long-press, since there is nothing there to scroll.
+ */
+export const MOVE_HANDLE = '[data-fb-move-handle]';
+
 /** Presses that start on these keep their own behaviour. */
 const CONTROLS =
   'button, a, input, select, textarea, [role="button"], [role="slider"]';
@@ -56,7 +62,7 @@ interface Gesture {
  * the given key. A double-click or double-tap there puts it back.
  *
  * Touch needs a long-press first, so a quick swipe still scrolls a panel whose
- * content overflows it. Until the user moves it the panel stays where its own
+ * content overflows it, except on a move handle (`MOVE_HANDLE`). Until the user moves it the panel stays where its own
  * CSS puts it, or at `fbMovablePanelRestingBottom` when that is set.
  */
 @Directive({
@@ -174,8 +180,11 @@ export class MovablePanelDirective implements OnDestroy {
     if (e.pointerType === 'mouse' && e.button !== 0) {
       return;
     }
-    const control = (e.target as Element | null)?.closest(CONTROLS);
-    if (control && this.el.contains(control)) {
+    const target = e.target as Element | null;
+    // A handle may be styled as a button: it moves the panel all the same.
+    const handle = !!target?.closest(MOVE_HANDLE);
+    const control = target?.closest(CONTROLS);
+    if (!handle && control && this.el.contains(control)) {
       return;
     }
     if (this.onScrollbar(e)) {
@@ -183,7 +192,7 @@ export class MovablePanelDirective implements OnDestroy {
     }
     const touch = e.pointerType === 'touch';
     this.gesture = {
-      state: touch ? 'pressing' : 'pending',
+      state: touch && !handle ? 'pressing' : 'pending',
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
@@ -194,7 +203,7 @@ export class MovablePanelDirective implements OnDestroy {
       moved: false,
       touch
     };
-    if (touch) {
+    if (this.gesture.state === 'pressing') {
       this.gesture.timer = setTimeout(() => this.startDrag(), LONG_PRESS_MS);
     }
     window.addEventListener('pointermove', this.onMove);
@@ -203,17 +212,25 @@ export class MovablePanelDirective implements OnDestroy {
   };
 
   /**
-   * A press on the panel's own scrollbar scrolls it. Chrome sends no pointer
-   * events for one, but other browsers deliver it to the panel.
+   * A press on the scrollbar of the panel, or of a strip that scrolls inside
+   * it, scrolls it. Chrome sends no pointer events for one, but other browsers
+   * deliver it to the element that scrolls.
    */
   private onScrollbar(e: PointerEvent): boolean {
-    if (e.target !== this.el) {
+    const t = e.target;
+    if (
+      !(t instanceof HTMLElement) ||
+      !this.el.contains(t) ||
+      (t !== this.el &&
+        t.scrollWidth <= t.clientWidth &&
+        t.scrollHeight <= t.clientHeight)
+    ) {
       return false;
     }
-    const r = this.el.getBoundingClientRect();
+    const r = t.getBoundingClientRect();
     return (
-      e.clientY - r.top - this.el.clientTop >= this.el.clientHeight ||
-      e.clientX - r.left - this.el.clientLeft >= this.el.clientWidth
+      e.clientY - r.top - t.clientTop >= t.clientHeight ||
+      e.clientX - r.left - t.clientLeft >= t.clientWidth
     );
   }
 

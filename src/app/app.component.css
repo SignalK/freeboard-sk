@@ -162,10 +162,69 @@ mat-nav-list {
     text-align: center;
     display: flex;
     flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: hidden;
     border: gray 1px solid;
     border-radius: 10px;
+}
+
+/* The values scroll between the side columns, which stay put. */
+.navdataScroll {
+    display: flex;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+/* Mode button on top, in line with the other buttons, the move handle under
+   it and the back arrow at the bottom. */
+.navdataSide {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 40px;
+    flex: none;
+}
+
+.navdataMoveHandle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 24px;
+    /* Level with the autopilot button, in simple and full alike. */
+    margin-top: 6px;
+    cursor: grab;
+    opacity: 0.6;
+    touch-action: none;
+}
+
+.navdataMoveHandle mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+}
+
+/* The simple panel is small enough to show whole: it never scrolls. */
+.navdataScroll.navdataFixed {
+    overflow-x: hidden;
+}
+
+/* Low enough to fit under the move handle, in the scrollbar's strip. */
+.navdataPanel .navdataArrow {
+    width: 40px;
+    height: 24px;
+    padding: 0;
+}
+
+.navdataBack {
+    margin-top: auto;
+}
+
+.navdataForward {
+    position: absolute;
+    right: 0;
+    bottom: 0;
 }
 
 /* The chart shows through the panel when the user picks a lower opacity. */
