@@ -57,10 +57,28 @@
           </mat-checkbox>
         </div>
       </div>
+      @if (trackHistory.available()) {
+      <div class="track-history-row">
+        <span>Track history:</span>
+        <span [matTooltip]="myHistoryTooltip()" matTooltipPosition="below">
+          <button
+            mat-icon-button
+            [attr.aria-label]="myHistoryTooltip()"
+            (click)="trackHistory.toggle('self')"
+            [disabled]="myHistoryUnavailable()"
+          >
+            <mat-icon
+              >{{ trackHistory.isShown('self') ? 'history_toggle_off' :
+              'history' }}</mat-icon
+            >
+          </button>
+        </span>
+      </div>
+      }
     </mat-card-content>
   </mat-card>
 
-  <div class="resources">
+  <div class="resources" [class.with-history]="trackHistory.available()">
     @if(this.app.sIsFetching()) {
     <mat-progress-bar mode="query"></mat-progress-bar>
     }

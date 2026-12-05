@@ -23,6 +23,7 @@ import { SKResourceService } from 'src/app/modules/skresources';
 import { isStoredTrack } from '../../track-store';
 import { FBTrack, FBTracks, Position } from 'src/app/types';
 import { SKWorkerService } from 'src/app/modules';
+import { TrackHistoryService } from 'src/app/modules/skstream/track-history.service';
 import { ResourceListBase } from '../resource-list-baseclass';
 import { RemarkModule } from 'ngx-remark';
 import { markdownProcessor } from '../../../../lib/markdown';
@@ -55,6 +56,7 @@ export class TrackListComponent extends ResourceListBase {
 
   protected app = inject(AppFacade);
   private worker = inject(SKWorkerService);
+  protected trackHistory = inject(TrackHistoryService);
 
   constructor(protected override skres: SKResourceService) {
     super('tracks', skres);
@@ -79,6 +81,28 @@ export class TrackListComponent extends ResourceListBase {
 
   ngOnInit() {
     this.initItems();
+    this.trackHistory.refreshRecorded();
+  }
+
+  /**
+   * The own vessel's Track history, otherwise reached only from the vessel's
+   * popover, is offered here too. It can't be shown while the server has
+   * recorded none, but can always be hidden.
+   */
+  protected myHistoryUnavailable(): boolean {
+    return (
+      this.trackHistory.hasHistory('self') === false &&
+      !this.trackHistory.isShown('self')
+    );
+  }
+
+  protected myHistoryTooltip(): string {
+    if (this.trackHistory.isShown('self')) {
+      return 'Hide my track history';
+    }
+    return this.myHistoryUnavailable()
+      ? 'No recorded track history'
+      : 'My track history';
   }
 
   /**
