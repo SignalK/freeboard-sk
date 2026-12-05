@@ -1,6 +1,8 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { DomSanitizer } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { MatIconRegistry } from '@angular/material/icon';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MFBContainerComponent } from './mfb-container.component';
@@ -60,6 +62,28 @@ describe('MFBContainerComponent — extension button', () => {
 
     button!.click();
     expect(action).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws the extension's own art in place of its icon", () => {
+    TestBed.inject(MatIconRegistry).addSvgIconLiteralInNamespace(
+      'my-sights',
+      'sextant',
+      TestBed.inject(DomSanitizer).bypassSecurityTrustHtml(
+        '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#c0392b"/></svg>'
+      )
+    );
+    const button = render({
+      id: 'ext:sights/open',
+      icon: 'explore',
+      svgIcon: 'my-sights:sextant',
+      tooltip: 'Sights'
+    });
+
+    const icon = button!.querySelector('mat-icon')!;
+    expect(icon.getAttribute('data-mat-icon-namespace')).toBe('my-sights');
+    expect(icon.getAttribute('data-mat-icon-name')).toBe('sextant');
+    expect(icon.querySelector('circle')?.getAttribute('fill')).toBe('#c0392b');
+    expect(button!.textContent).not.toContain('explore');
   });
 
   it('leaves the corner empty while the chosen button is not available', () => {

@@ -212,7 +212,30 @@ unknown. Freeboard advertises the capability, so it never answers
 | `src/app/lib/components/mfb-container.component.ts` | draws an extension button as the Action Button |
 | `dev-tools/fsk-mcp/src/tools.ts` | `fsk_set_button_visibility` (the bridge's hidden probe button) |
 
-## The `buttons.decorations` capability
+## Button and action art (`symbol`)
+
+A button or action's `symbol` (spec: *Buttons*, *Actions*) is drawn through
+`SymbolService.extensionIcon`, which answers the reference itself when it is an
+exact `namespace:id` alias of a loaded provider symbol, and `undefined`
+otherwise, so the caller falls back to `icon`. It reads `revision`, so a
+template that asks redraws when the symbols load or reload (they load after the
+first render, and again after a login). Unlike a stored skIcon, a bare id or
+`default:` reference never names a built-in icon here: the spec defines
+`symbol` as a Symbols API reference only.
+
+The provider symbol is registered in the Material icon registry under its
+namespace when the symbols load, so it is drawn as an inline SVG `mat-icon`.
+Freeboard does not add the `ob` class that recolours built-in IEC icons: the
+art is drawn as authored (`mat-icon` fills an unset fill with the button's
+foreground colour). It is drawn in these places, each falling back to the
+Material `icon`:
+
+- the toolbar and its overflow menu: `rightToolbarItems` sets the item's
+  `svgIcon`, which `fb-map-toolbar` already draws;
+- the Action Button: `mfb-container` draws the same `ToolbarItem`;
+- the actions: the map's context menu (`fb-map`'s extension groups) and an
+  overlay feature's popover (`fb-ext-actions`, `symbolIcon`).
+
 
 `buttons.decorations` lets an extension show state on its own toolbar buttons
 (spec: *Decorating buttons*): a function switched on, a warning, a count waiting.
