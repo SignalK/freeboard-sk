@@ -589,6 +589,31 @@ describe('isSavedConfig()', () => {
   });
 });
 
+describe('cleanConfig() autopilot console (#1390)', () => {
+  it('moves the Action Button off a console that is turned off', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    cfg.display.autopilotConsole = false;
+    cfg.display.fab = 'autopilot';
+    cleanConfig(cfg, {});
+    expect(cfg.display.fab).toBe('wpt');
+  });
+
+  it('keeps the Action Button on the console while it is on', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    cfg.display.fab = 'autopilot';
+    cleanConfig(cfg, {});
+    expect(cfg.display.fab).toBe('autopilot');
+  });
+
+  it('leaves any other Action Button choice alone', () => {
+    const cfg: LegacyAppConfig = defaultConfig();
+    cfg.display.autopilotConsole = false;
+    cfg.display.fab = 'pob';
+    cleanConfig(cfg, {});
+    expect(cfg.display.fab).toBe('pob');
+  });
+});
+
 describe('cleanConfig() defaults', () => {
   it('leaves a fresh install unchanged', () => {
     const cfg: LegacyAppConfig = defaultConfig();

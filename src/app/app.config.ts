@@ -270,6 +270,11 @@ export function cleanConfig(
   migrate(settings);
   applyDefaults(AppConfigSchema, settings);
   const config = settings as IAppConfig;
+  // the Action Button can't open a console that is turned off (a config
+  // written by another client can hold both)
+  if (!config.display.autopilotConsole && config.display.fab === 'autopilot') {
+    config.display.fab = 'wpt';
+  }
   // force proxied = true for stored config.
   config.signalk.proxied = true;
 
