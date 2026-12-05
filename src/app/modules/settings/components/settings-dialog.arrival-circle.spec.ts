@@ -35,6 +35,10 @@ describe('settings dialog — arrival circle', () => {
   let destination: number[] | null;
   let courseCircle: number;
   let setArrivalCircle: ReturnType<typeof vi.fn>;
+  let serverMode: string | undefined;
+  let setAutoAdvance: ReturnType<
+    typeof vi.fn<(mode: string) => Promise<boolean | undefined>>
+  >;
   const trackSource = signal<TrackSource | null>(null);
 
   const selectTab = async (label: string) => {
@@ -77,6 +81,8 @@ describe('settings dialog — arrival circle', () => {
     destination = null;
     courseCircle = 100;
     setArrivalCircle = vi.fn(() => Promise.resolve(true));
+    serverMode = undefined;
+    setAutoAdvance = vi.fn(() => Promise.resolve(true));
 
     TestBed.configureTestingModule({
       imports: [SettingsDialog],
@@ -142,17 +148,23 @@ describe('settings dialog — arrival circle', () => {
               position: destination,
               arrivalCircle: courseCircle
             }),
-            setArrivalCircle
+            setArrivalCircle,
+            getAutoAdvance: () => Promise.resolve(serverMode),
+            setAutoAdvance: (mode: string) => setAutoAdvance(mode)
           }
         }
       ]
     });
 
+    await createDialog();
+  });
+
+  async function createDialog() {
     fixture = TestBed.createComponent(SettingsDialog);
     fixture.detectChanges();
     await fixture.whenStable();
     dialog = fixture.nativeElement as HTMLElement;
-  });
+  }
 
   it('applies a new arrival circle to the course being followed on close', async () => {
     destination = [24.95, 60.16];
@@ -222,5 +234,88 @@ describe('settings dialog — arrival circle', () => {
     closeDialog();
 
     expect(setArrivalCircle).not.toHaveBeenCalled();
+  });
+
+  /** The server's route advance field on the Course tab, if shown. */
+  const serverAdvanceField = async () => {
+    await selectTab('Course');
+    return Array.from(
+      dialog.querySelectorAll<HTMLElement>('mat-form-field')
+    ).find((f) => (f.textContent ?? '').includes('Server advances the route'));
+  };
+
+  const chooseServerAdvance = async (label: string) => {
+    const field = await serverAdvanceField();
+    (field?.querySelector('mat-select') as HTMLElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const option = Array.from(
+      document.querySelectorAll<HTMLElement>('mat-option')
+    ).find((o) => (o.textContent ?? '').trim() === label);
+    expect(option, `no option ${label}`).toBeTruthy();
+    option?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  };
+
+  it('offers no server route advance on a server without it', async () => {
+    expect(await serverAdvanceField()).toBeUndefined();
+  });
+
+  it("shows and sets the server's route advance", async () => {
+    serverMode = 'either';
+    fixture.destroy();
+    await createDialog();
+
+    const field = await serverAdvanceField();
+    expect(field?.textContent).toContain('Arrival circle or perpendicular');
+
+    await chooseServerAdvance('Off');
+
+    expect(setAutoAdvance).toHaveBeenCalledWith('off');
+    expect((await serverAdvanceField())?.textContent).toContain('Off');
+  });
+
+  it('answers only the newest choice when an earlier one is refused', async () => {
+    serverMode = 'either';
+    const answers: ((taken: boolean | undefined) => void)[] = [];
+    setAutoAdvance = vi.fn(
+      () => new Promise<boolean | undefined>((resolve) => answers.push(resolve))
+    );
+    fixture.destroy();
+    await createDialog();
+    const cmp = fixture.componentInstance as unknown as {
+      onServerAutoAdvanceChange: (mode: string) => Promise<void>;
+    };
+
+    // Perpendicular, off and perpendicular again while the first is pending:
+    // the first is refused, off is replaced, the last is taken.
+    const choices = ['perpendicular', 'off', 'perpendicular'].map((m) =>
+      cmp.onServerAutoAdvanceChange(m)
+    );
+    answers[0](false);
+    answers[1](undefined);
+    answers[2](true);
+    await Promise.all(choices);
+    fixture.detectChanges();
+
+    expect((await serverAdvanceField())?.textContent).toContain(
+      'Perpendicular passed'
+    );
+  });
+
+  it('shows the previous choice again when the server refuses it', async () => {
+    serverMode = 'either';
+    setAutoAdvance = vi.fn(() => Promise.resolve(false));
+    fixture.destroy();
+    await createDialog();
+
+    await chooseServerAdvance('Perpendicular passed');
+
+    expect(setAutoAdvance).toHaveBeenCalledWith('perpendicular');
+    expect((await serverAdvanceField())?.textContent).toContain(
+      'Arrival circle or perpendicular'
+    );
   });
 });

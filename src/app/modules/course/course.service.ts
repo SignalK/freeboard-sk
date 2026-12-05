@@ -10,9 +10,20 @@ import { firstValueFrom } from 'rxjs';
 import { Convert } from 'src/app/lib/convert';
 import { followedPointIndex } from '../map/route-point-pick';
 
+/** When the server moves a followed route on to its next point. */
+export const AUTO_ADVANCE_MODES = [
+  'either',
+  'arrivalCircle',
+  'perpendicular',
+  'off'
+] as const;
+export type AutoAdvance = (typeof AUTO_ADVANCE_MODES)[number];
+
 // ** Signal K course operations
 @Injectable({ providedIn: 'root' })
 export class CourseService {
+  private autoAdvanceTurn = 0;
+  private autoAdvanceWrite: Promise<unknown> = Promise.resolve();
   private _courseData = signal<CourseData>({
     dtg: null,
     ttg: null,
@@ -338,6 +349,56 @@ export class CourseService {
     const followed = this.app.data.activeRoute;
     this.processCourseApi(value);
     this.dropHiddenRoute(followed);
+  }
+
+  /**
+   * The server's route advance setting, or undefined when the server has
+   * none or cannot be read.
+   */
+  async getAutoAdvance(): Promise<AutoAdvance | undefined> {
+    try {
+      const course = (await firstValueFrom(
+        this.signalk.api.get(
+          this.app.skApiVersion,
+          'vessels/self/navigation/course'
+        )
+      )) as { autoAdvance?: unknown } | null;
+      return AUTO_ADVANCE_MODES.find((m) => m === course?.autoAdvance);
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * Sets the server's route advance. Choices go out one at a time, from every
+   * Settings dialog alike, and a choice still waiting when a newer one is made
+   * is never sent, so the server ends on the newest. Resolves to whether the
+   * server took the choice, or undefined for one a newer choice replaced.
+   */
+  setAutoAdvance(mode: AutoAdvance): Promise<boolean | undefined> {
+    const turn = ++this.autoAdvanceTurn;
+    const write = this.autoAdvanceWrite.then(() =>
+      turn === this.autoAdvanceTurn ? this.putAutoAdvance(mode) : undefined
+    );
+    this.autoAdvanceWrite = write;
+    return write;
+  }
+
+  private async putAutoAdvance(mode: AutoAdvance): Promise<boolean> {
+    try {
+      await firstValueFrom(
+        this.signalk.api.putWithContext(
+          this.app.skApiVersion,
+          'self',
+          'navigation/course/autoAdvance',
+          { value: mode }
+        )
+      );
+      return true;
+    } catch (err) {
+      this.app.parseHttpErrorResponse(err);
+      return false;
+    }
   }
 
   /**
