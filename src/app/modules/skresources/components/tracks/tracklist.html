@@ -63,6 +63,7 @@
         <span [matTooltip]="myHistoryTooltip()" matTooltipPosition="below">
           <button
             mat-icon-button
+            [attr.aria-label]="myHistoryTooltip()"
             (click)="trackHistory.toggle('self')"
             [disabled]="myHistoryUnavailable()"
           >
