@@ -674,7 +674,9 @@
               either:
               <ul>
                 <li>A waypoint card in the <b>Waypoint List</b></li>
-                <li>The pop-up displayed when a waypoint is clicked.</li>
+                <li>
+                  The details or pop-up displayed when a waypoint is clicked.
+                </li>
               </ul>
             </div>
           </div>
@@ -1065,12 +1067,19 @@
             <div style="padding-left: 15px">
               <ul>
                 <li>
-                  <b>Filter Waypoints:</b> Type into the text box to filter the
-                  list of waypoints.
+                  <b>Filter:</b> Type to filter by name, or click
+                  <b>Add condition</b> to filter by distance, template or field
+                  values. The map shows the same waypoints as the list. See the
+                  Feature Browser &rarr; Waypoints.
                 </li>
                 <li>
-                  <b>Display Waypoint:</b> Check the checkbox to display the
-                  waypoint on the map.
+                  <b>Include:</b> <i>All waypoints</i> shows every loaded
+                  waypoint on the map; <i>Only checked</i> shows only the ones
+                  you tick.
+                </li>
+                <li>
+                  <b>Display Waypoint:</b> Untick a waypoint to hide it from the
+                  map for this session, or tick it to show it.
                 </li>
 
                 <li>
@@ -1109,9 +1118,7 @@
                 <li>
                   <b>Properties: </b> Click
                   <i class="material-icons">info_outline</i> to open the
-                  waypoint's details, where you can change its name,
-                  description, position and symbol. See the Feature Browser
-                  &rarr; Waypoints.
+                  waypoint's details. See the Feature Browser &rarr; Waypoints.
                 </li>
                 <li>
                   <b>Add to Group: </b> Click
@@ -1122,8 +1129,14 @@
             </div>
           </div>
           <br />
-          You can also click on a Waypoint on the map to display an information
-          window with additional actions.<br />
+          You can also click on a Waypoint on the map to open its details, with
+          additional actions. With
+          <b>Single Click for Waypoint Details</b> turned off (<a
+            href="#settings"
+            >Settings</a
+          >
+          &rarr; Resources), a click shows a pop-up with these actions
+          instead.<br />
           <div style="padding-left: 15px">
             <ul>
               <li>
@@ -2685,6 +2698,24 @@
           <hr />
 
           <b>RESOURCES</b><br />
+          <b>Waypoints:</b><br />
+          <ul>
+            <li>
+              <b>Single Click for Waypoint Details</b>: Check this box (the
+              default) to have a single click on a waypoint open its details
+              directly, rather than first showing the pop-up options.
+            </li>
+            <li>
+              <b>Large Source Zoom Level</b>: The zoom level below which no more
+              waypoints are loaded from a source that is loaded by area.
+            </li>
+            <li>
+              <b>Waypoint sources</b>: Each source of waypoints is listed with
+              how it is loaded. <i>Automatic</i> loads a large source by area,
+              as the map moves, and a small one in full. Choose
+              <i>Load in full</i> or <i>Load by area</i> to override it.
+            </li>
+          </ul>
           <b>Notes:</b><br />
           <ul>
             <li>

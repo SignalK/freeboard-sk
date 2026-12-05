@@ -21,12 +21,15 @@ Each opens **New Waypoint**, with a name filled in that you can change.
 
 ## The waypoint dialog
 
-The same dialog is used to add a waypoint and, as **Waypoint Details**, to
-change one: its **Name** (required), a **Description**, its position and its
-symbol.
+The same dialog is used to add a waypoint and to change one: its **Name**
+(required), a **Description**, its **Position**, its **Template** and its
+**Icon**.
 
-**The position** can be entered in the notation you have in front of you. Pick
-it with the chips above the fields:
+![Fig 1. The New Waypoint dialog with the Position box open](waypoints-1.jpg)
+
+**The position** is in a box at the top of the dialog. It starts closed, with the
+current position in its header. Open it to type a position, in the notation you
+have in front of you. Pick it with the chips above the fields:
 
 - **Latitude / Longitude** — decimal degrees, e.g. *47.6375°*
 - **DD° MM.MMM'** — degrees and decimal minutes, e.g. *47° 38.250'*
@@ -34,45 +37,96 @@ it with the chips above the fields:
 - **UTM** — zone, N/S, easting and northing in metres
 
 The dialog opens on the format closest to your **Settings → Units → Position
-display format**. Each field shows an example. As you type, the ° and ′ marks
-are filled in for you; you can also type a hemisphere letter or a minus sign, and
-a comma works as the decimal separator. Pick N/S and E/W beside the fields, or
-paste a whole value, in any notation, and it is converted to the format you've
-chosen. UTM covers 80°S to 84°N only; for a position outside that, the dialog
-asks you to use another format.
+display format**. Each field shows an example. As you type, the ° and ′ marks are
+filled in for you. You can also type a hemisphere letter or a minus sign, and a
+comma works as the decimal separator. Pick N/S and E/W beside the fields.
+
+To copy in a position from somewhere else, use **Paste from clipboard**, under the
+chips. It fills in both fields and the hemispheres, in whichever format you've
+chosen. (It appears only where the browser lets Freeboard read the clipboard: over
+HTTPS or on `localhost`.) Pasting a whole position into the Latitude or Longitude
+field works on any connection, and fills both. UTM covers 80°S to 84°N only; for a
+position outside that, the dialog asks you to use another format.
 
 Whatever you enter is saved as ordinary latitude and longitude. Switching format
-only changes how the position is shown, so it never moves the waypoint.
-**SAVE** stays greyed out until the name and the position are both valid.
+only changes how the position is shown, so it never moves the waypoint. **SAVE**
+stays greyed out until the name and the position are both valid.
 
-**The symbol** is chosen below: pick a kind (Waypoints, Pseudo AtoN, Sightings,
-Alarms, Start Boat or Start Pin), then a symbol. Under Waypoints, **Show all
-symbols** adds every symbol your symbol providers offer (see *Custom Map
-Symbols*).
+**The template** says what kind of waypoint this is. Freeboard's own types are
+listed with *(legacy)* after them: Waypoint, Pseudo AtoN, Sightings, Alarms, Start
+Boat and Start Pin. New waypoints start on *Waypoint (legacy)*. Templates from a
+plugin on your server add a **Details** section with fields of their own (see
+*Structured Waypoints*).
+
+**The icon** is the symbol drawn on the chart. The template decides which icons you
+can choose. Where the template allows any symbol, **Show all symbols** adds every
+symbol your symbol providers offer (see *Custom Map Symbols*).
 
 A waypoint your server marks as read-only shows its details but can't be
 changed.
 
 ## On the chart
 
-Tap a waypoint for its popover, with its name and position:
+Tap a waypoint to open its details: the info panel, or the **Waypoint Details**
+dialog on a phone or with **Prefer Info-Panel** off (**Settings → Display**). They
+show its name, position and description and, for a structured waypoint, its
+fields. From the details:
 
-- **MOVE** lets you drag it to a new position. If you're navigating to it, your
+- **Move** lets you drag it to a new position. If you're navigating to it, your
   destination moves with it.
-- **GO TO** makes it your destination; while you're heading there, a button
+- **Go To** makes it your destination; while you're heading there, **Stop**
   stops navigating.
-- **INFO** opens its details. With **Prefer Info-Panel** on (**Settings →
-  Display**), the info panel opens instead, and holds its notes and the delete
-  button; with it off, the popover has **NOTES** and **DELETE** too.
+- **Notes**, **Edit** and **Delete**. A read-only waypoint has no Edit.
+
+If you'd rather a tap show a small pop-up of these actions first, turn off
+**Settings → Resources → Waypoints → Single Click for Waypoint Details**. Actions
+that add-ons put on a waypoint are on right-click or long-press.
 
 Routes can be drawn through your waypoints (see *Route Planning*), and waypoints
 can be exported to a GPX file (see *Export to GPX*).
 
 ## The Waypoints list
 
-Open **Resources → Waypoints** for every waypoint on the server. Type to filter
-the list. Tick a waypoint to show it on the chart, or use the box at the top to
-show or hide them all. Each waypoint has buttons to delete it, show its notes,
-navigate to it (or stop), center the chart on it, add it to a resource group,
-and open its details. Deleting a waypoint asks first, and offers to delete the
-notes attached to it as well. A waypoint can be part of a route, so take care.
+Open **Resources → Waypoints** for your waypoints. Each row shows the waypoint's
+icon, the same one the chart draws, and, for a structured waypoint, a summary
+line. Each has buttons to show its notes, navigate to it (or stop), center the
+chart on it, add it to a resource group, open its details, and delete it. Deleting
+a waypoint asks first, and offers to delete the notes attached to it as well. A
+waypoint can be part of a route, so take care.
+
+**Which waypoints are on the chart** is set by **Include**:
+
+- **All waypoints** (the default): every waypoint shows as soon as it loads.
+  Untick one to hide it for this session; it comes back when the app is reloaded.
+- **Only checked**: only the waypoints you tick are shown, plus any an add-on asked
+  to show.
+
+Changing Include starts over: *Only checked* begins with nothing ticked, and *All
+waypoints* shows everything again. Your destination, and the waypoints of a route
+on the chart, are always shown.
+
+**Filter** narrows the list. Type in the box to filter by name, or use **Add
+condition** to search by distance from the boat, by template, and by a template's
+fields (see *Structured Waypoints*). Each condition shows as a chip in the box: tap
+a chip to change it, or its ✕ to remove it. While a filter is on, the box says how
+many waypoints match. **Check all** and **Clear all** then tick or untick just the
+listed waypoints and leave the rest alone.
+
+The filter applies to the chart as well: it shows only the waypoints the list
+does. A chip at the top of the chart says what's filtered, for example
+*Waypoints: Marina, Diesel: yes*, and its **×** clears the filter. Closing the list
+keeps the filter on, and the chip is how you turn it off. The filter lasts until
+the app is reloaded. Clearing it brings back every waypoint that Include shows.
+
+## Large waypoint sources
+
+Your own waypoints are always loaded in full. A plugin that serves thousands of
+waypoints is loaded by area instead. Its waypoints appear around wherever the
+chart is, and more load as you move it. Zoomed out beyond **Large Source Zoom
+Level**, nothing more loads, and what is already loaded stays. While any source is
+loaded this way, the Waypoints list says *Waypoints loaded so far*, and a filter
+searches only those.
+
+**Settings → Resources → Waypoints** lists each waypoint source with how it is
+loaded. For each one you can choose **Load in full** or **Load by area** in place
+of **Automatic**.

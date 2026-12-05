@@ -221,5 +221,19 @@
   { "feature": "split-view", "pr": 1396, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): show a radar or camera picture beside the chart in the split view" },
   { "feature": "route-following", "pr": 1399, "kind": "enhanced", "date": "2026-12-01", "title": "feat(ui): put a moved route bar back with a double-click or double-tap" },
   { "feature": "alerts", "pr": 1394, "kind": "enhanced", "date": "2026-12-01", "title": "feat(alarms): show where aboard an alert is" },
-  { "feature": "split-view", "pr": 1397, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): swap the sides of the split view" }
+  { "feature": "split-view", "pr": 1397, "kind": "enhanced", "date": "2026-12-01", "title": "feat(map): swap the sides of the split view" },
+  { "feature": "structured-waypoints", "pr": 1432, "kind": "new", "date": "2026-12-02", "title": "feat(waypoints): pick a resource template in the waypoint dialog and edit its fields" },
+  { "feature": "structured-waypoints", "pr": 1433, "kind": "enhanced", "date": "2026-12-02", "title": "feat(waypoints): show template name, summary and fields in the waypoint panel and list" },
+  { "feature": "structured-waypoints", "pr": 1449, "kind": "enhanced", "date": "2026-12-03", "title": "feat(waypoints): let templates override built-in waypoint types" },
+  { "feature": "structured-waypoints", "pr": 1455, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): hide templates that are not user creatable from the picker" },
+  { "feature": "structured-waypoints", "pr": 1456, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): show date-time template fields as local dates" },
+  { "feature": "structured-waypoints", "pr": 1469, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): render template views and open waypoint details with a single click" },
+  { "feature": "waypoints", "pr": 1442, "kind": "enhanced", "date": "2026-12-03", "title": "feat(waypoints): load large waypoint sources by area as the map moves" },
+  { "feature": "waypoints", "pr": 1424, "kind": "enhanced", "date": "2026-12-03", "title": "feat(waypoints): paste a whole position into the waypoint dialog" },
+  { "feature": "waypoints", "pr": 1448, "kind": "enhanced", "date": "2026-12-03", "title": "feat(waypoints): search the waypoint list and show each waypoint's own icon" },
+  { "feature": "waypoints", "pr": 1460, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): show every loaded waypoint by default" },
+  { "feature": "waypoints", "pr": 1462, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): explicit Include dropdown and Check all / Clear all in the list" },
+  { "feature": "waypoints", "pr": 1464, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): filter the map with the Waypoints list's filter" },
+  { "feature": "waypoints", "pr": 1466, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): put the list's filtering in a Filter box with an Add condition chip" },
+  { "feature": null, "pr": 1440, "kind": "skip", "reason": "Host-side resources.displayMatch for add-ons; its visible list behaviour was replaced by #1460 and #1462" }
 ]
