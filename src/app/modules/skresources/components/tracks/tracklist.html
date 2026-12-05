@@ -13,6 +13,22 @@
           </button>
         </div>
         <div style="flex: 1 1 auto; padding-top: 7px">Tracks</div>
+        @if (trackHistory.available()) {
+        <div>
+          <span [matTooltip]="myHistoryTooltip()" matTooltipPosition="below">
+            <button
+              mat-icon-button
+              (click)="trackHistory.toggle('self')"
+              [disabled]="myHistoryUnavailable()"
+            >
+              <mat-icon
+                >{{ trackHistory.isShown('self') ? 'history_toggle_off' :
+                'history' }}</mat-icon
+              >
+            </button>
+          </span>
+        </div>
+        }
       </div>
     </mat-card-title>
     <mat-card-content>
