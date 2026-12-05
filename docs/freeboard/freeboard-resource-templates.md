@@ -116,10 +116,10 @@ Related packages:
   base unit and displayed in the user's preferred unit.
 - **`includeDescription: true`** makes an editor offer the root `description`
   in the data-entry form. It never hides or removes an existing description.
-- **`userCreatable: false`** is *proposed in a #3407 comment*, not yet in the
-  issue body. It marks a template that only its provider creates resources
-  for (for example, ActiveCaptain's), so a client leaves it out of its "new
-  resource" template picker. Freeboard already honours it.
+- **`userCreatable: false`** marks a template that only its provider creates
+  resources for (for example, ActiveCaptain's). A client leaves it out of its
+  "new resource" template picker, but keeps it as the current template of a
+  resource that already uses it. Freeboard honours it.
 
 ### Property names (§1.8)
 
