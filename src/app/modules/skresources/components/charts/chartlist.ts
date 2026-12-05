@@ -257,16 +257,19 @@ export class ChartListComponent extends ResourceListBase {
     this.doFilter();
   }
 
-  /**
-   * @description Toggle selections on / off
-   * @param checked Determines if all checkboxes are checked or unchecked
-   */
-  protected override toggleAll(checked: boolean) {
-    super.toggleAll(checked);
+  protected override showAll(checked: boolean) {
     if (checked) {
       this.skres.chartAddFromServer();
     } else {
       this.skres.chartRemove();
+    }
+  }
+
+  protected override showListed(checked: boolean, entries: FBCharts) {
+    if (checked) {
+      this.skres.chartAdd(entries);
+    } else {
+      this.skres.chartRemove(entries.map((e) => e[0]));
     }
   }
 

@@ -140,3 +140,136 @@ describe('ResourceListBase — sorting', () => {
     expect(comp.list.map((e) => e[0])).toEqual(['x', 'b']);
   });
 });
+
+/**
+ * Select all acts on the rows the list shows. With the list narrowed by its
+ * filter, only those rows change, as ticking each would; every other row's
+ * "Show on map" is left alone (#1446). With nothing filtered out, it still
+ * shows or hides the whole collection.
+ */
+describe('ResourceListBase — select all (#1446)', () => {
+  // the selection list as the resource service keeps it: null is "show all"
+  let selection: string[] | null;
+  let comp: SelectList;
+
+  class SelectList extends ResourceListBase {
+    shownAll: boolean[] = [];
+    shownListed: Array<[boolean, string[]]> = [];
+
+    constructor() {
+      super('routes', {
+        selectionIsFiltered: () => Array.isArray(selection),
+        selectionClear: () => (selection = []),
+        selectionUnfilter: () => (selection = null),
+        selectionAdd: (_c: string, ids: string[]) =>
+          (selection = [...(selection ?? []), ...ids])
+      } as unknown as SKResourceService);
+    }
+
+    seed(entries: Entry[]) {
+      this.fullList.push(...entries);
+      this.doFilter();
+    }
+
+    filter(text: string) {
+      this.filterKeyUp(text);
+    }
+
+    selectAll(checked: boolean) {
+      this.toggleAll(checked);
+    }
+
+    checked(): string[] {
+      return this.fullList.filter((e) => e[2]).map((e) => e[0]);
+    }
+
+    get flags() {
+      return { all: this.allSel, some: this.someSel };
+    }
+
+    protected override showAll(checked: boolean) {
+      this.shownAll.push(checked);
+    }
+
+    protected override showListed(checked: boolean, entries: Entry[]) {
+      this.shownListed.push([checked, entries.map((e) => e[0])]);
+    }
+  }
+
+  const routes = (checked: boolean) => [
+    entry('bahamas north', checked),
+    entry('bahamas south', false),
+    entry('florida keys', checked)
+  ];
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    comp = TestBed.runInInjectionContext(() => new SelectList());
+  });
+
+  it('shows only the listed rows while the list is filtered', () => {
+    selection = ['florida keys'];
+    comp.seed(routes(false));
+    comp['fullList'][2][2] = true;
+    comp.filter('bahamas');
+
+    comp.selectAll(true);
+
+    expect(comp.checked()).toEqual([
+      'bahamas north',
+      'bahamas south',
+      'florida keys'
+    ]);
+    // only the rows that changed are shown; the rest of the collection
+    // is not touched
+    expect(comp.shownListed).toEqual([
+      [true, ['bahamas north', 'bahamas south']]
+    ]);
+    expect(comp.shownAll).toEqual([]);
+    expect(comp.flags).toEqual({ all: true, some: false });
+  });
+
+  it('hides only the listed rows while the list is filtered', () => {
+    selection = null;
+    comp.seed(routes(true));
+    comp['fullList'][1][2] = true;
+    comp.filter('bahamas');
+
+    comp.selectAll(false);
+
+    expect(comp.checked()).toEqual(['florida keys']);
+    expect(comp.shownListed).toEqual([
+      [false, ['bahamas north', 'bahamas south']]
+    ]);
+    expect(comp.shownAll).toEqual([]);
+    // "show all" became the explicit list of what is still shown
+    expect(selection).toEqual(['florida keys']);
+  });
+
+  it('goes back to "show all" once the listed rows complete the set', () => {
+    selection = ['florida keys'];
+    comp.seed(routes(false));
+    comp['fullList'][2][2] = true;
+    comp.filter('bahamas');
+
+    comp.selectAll(true);
+
+    expect(selection).toBeNull();
+  });
+
+  it('shows or hides the whole collection with nothing filtered out', () => {
+    selection = ['florida keys'];
+    comp.seed(routes(false));
+
+    comp.selectAll(true);
+    expect(comp.checked()).toHaveLength(3);
+    expect(selection).toBeNull();
+
+    comp.selectAll(false);
+    expect(comp.checked()).toEqual([]);
+    expect(selection).toEqual([]);
+
+    expect(comp.shownAll).toEqual([true, false]);
+    expect(comp.shownListed).toEqual([]);
+  });
+});

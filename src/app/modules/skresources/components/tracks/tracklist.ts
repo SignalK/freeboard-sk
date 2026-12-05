@@ -112,16 +112,19 @@ export class TrackListComponent extends ResourceListBase {
     }
   }
 
-  /**
-   * @description Toggle selections on / off
-   * @param checked Determines if all checkboxes are checked or unchecked
-   */
-  protected override toggleAll(checked: boolean) {
-    super.toggleAll(checked);
+  protected override showAll(checked: boolean) {
     if (checked) {
       this.skres.trackAddFromServer();
     } else {
       this.skres.trackRemove();
+    }
+  }
+
+  protected override showListed(checked: boolean, entries: FBTracks) {
+    if (checked) {
+      this.skres.trackAdd(entries);
+    } else {
+      this.skres.trackRemove(entries.map((e) => e[0]));
     }
   }
 
