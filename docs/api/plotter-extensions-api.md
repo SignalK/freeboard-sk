@@ -350,7 +350,10 @@ An extension may contribute buttons to host-defined UI slots:
   every background the button can show. Set its colours explicitly: how a
   host fills a shape whose colour is unset is not defined.
   A button's art is fixed by its manifest; `buttons.decorate` does not change
-  it.
+  it, so there is no night version of it as there is of `colors`.
+  The host resolves the reference from the symbols list, not by fetching the
+  image, so a symbol whose image cannot be fetched may be drawn blank: serve
+  it where every user who sees the button can load it.
 - `visible` — whether the button is shown before the extension says otherwise
   (capability `buttons.visibility`; see *Showing and hiding buttons*). Default
   `true`. A host without `buttons.visibility` ignores it and always shows the

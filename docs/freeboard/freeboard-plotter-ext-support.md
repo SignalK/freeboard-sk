@@ -236,6 +236,11 @@ Material `icon`:
 - the actions: the map's context menu (`fb-map`'s extension groups) and an
   overlay feature's popover (`fb-ext-actions`, `symbolIcon`).
 
+A listed symbol whose image fails to load (a 404, a `/plugins` URL a read-only
+user cannot fetch) still counts as resolved, so the button draws blank rather
+than falling back to `icon`. Waypoint icons behave the same way.
+
+## The `buttons.decorations` capability
 
 `buttons.decorations` lets an extension show state on its own toolbar buttons
 (spec: *Decorating buttons*): a function switched on, a warning, a count waiting.
