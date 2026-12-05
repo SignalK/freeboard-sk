@@ -61,6 +61,18 @@
     top: 185px;
 }
 
+/* Tracks: the "Track history:" row under the filter (shown with a Track API
+   provider) moves the list down. */
+.resourcelist .track-history-row {
+    display: flex;
+    align-items: center;
+    padding-left: 8px;
+}
+
+.resourcelist .resources.with-history {
+    top: 165px;
+}
+
 .resourcelist .vscroller {
     position: absolute;
     top: 0px;
