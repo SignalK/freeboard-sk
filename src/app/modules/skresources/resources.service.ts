@@ -4447,67 +4447,75 @@ export class SKResourceService {
     }
   }
 
-  /**
-   * @description Start the map Modify interaction to reposition a Note.
-   * Operates on the actual rendered note feature loaded into the draw collection
-   * by the map click that opened the details surface — modifying that feature is
-   * what visually moves the icon and yields the coordinates the save persists.
-   * If it is absent (details reached without a map click, e.g. from a list) there
-   * is nothing to move, so this is a no-op.
-   * @param id Note identifier
-   */
-  public startNoteModify(id: string) {
-    const features = this.mapInteract.draw.features as Collection<Feature>;
-    const target = features
-      ?.getArray?.()
-      .find((f: Feature) => f.getId() === 'note.' + id);
-    if (!target) {
-      return;
-    }
-    // Restrict the interaction to the target note feature.
-    this.mapInteract.draw.features = new Collection([target]);
-    this.mapInteract.startModifying({ type: 'note' });
-  }
-
-  /** The waypoint's map feature as the map click that opened its details
+  /** The resource's map feature as the map click that opened its details
    * loaded it into the draw collection, or undefined when the details were
    * reached another way (from a list). */
-  private clickedWaypoint(id: string): Feature | undefined {
+  private clickedFeature(
+    type: 'waypoint' | 'note',
+    id: string
+  ): Feature | undefined {
     const features = this.mapInteract.draw.features as Collection<Feature>;
     return features
       ?.getArray?.()
-      .find((f: Feature) => f.getId() === 'waypoint.' + id);
+      .find((f: Feature) => f.getId() === `${type}.${id}`);
   }
 
   /**
-   * Whether Move can start for this waypoint: it is the one the last map tap
+   * Whether Move can start for this resource: it is the one the last map tap
    * opened, and that tap's feature is still loaded. Not after opening it from
    * a list, nor once a later tap has picked something else.
    */
-  public canMoveWaypoint(id: string): boolean {
+  private canMoveTapped(type: 'waypoint' | 'note', id: string): boolean {
     return (
-      this.mapInteract.tapped() === 'waypoint.' + id &&
-      !!this.clickedWaypoint(id)
+      this.mapInteract.tapped() === `${type}.${id}` &&
+      !!this.clickedFeature(type, id)
     );
   }
 
   /**
-   * @description Move a Waypoint on the map from its details (info panel or
-   * dialog). The map runs the popover's Move on the tapped feature, with its
-   * world-copy and split-view handling. A no-op unless canMoveWaypoint().
-   * Only the waypoint is edited, whatever else the tap loaded.
-   * @param id Waypoint identifier
+   * Move a resource on the map from its details (info panel or dialog): the
+   * map runs the popover's Move on the tapped feature, with its world-copy and
+   * split-view handling. A no-op unless canMoveTapped(). Only that resource is
+   * edited, whatever else the tap loaded.
    */
-  public startWaypointModify(id: string) {
-    const target = this.clickedWaypoint(id);
-    if (!target || !this.canMoveWaypoint(id)) {
+  private startTappedModify(type: 'waypoint' | 'note', id: string) {
+    const target = this.clickedFeature(type, id);
+    if (!target || !this.canMoveTapped(type, id)) {
       return;
     }
     // The tap may also have loaded features it didn't list, such as a trail
-    // under the waypoint: Move edits only the waypoint, as a pick from the
+    // under the resource: Move edits only the resource, as a pick from the
     // feature list does.
     this.mapInteract.draw.features = new Collection([target]);
     this.mapInteract.moveTapped.next();
+  }
+
+  /** Whether Move can start for this note: see canMoveTapped(). */
+  public canMoveNote(id: string): boolean {
+    return this.canMoveTapped('note', id);
+  }
+
+  /**
+   * @description Move a Note on the map from its details (info panel or
+   * dialog). A no-op unless canMoveNote().
+   * @param id Note identifier
+   */
+  public startNoteModify(id: string) {
+    this.startTappedModify('note', id);
+  }
+
+  /** Whether Move can start for this waypoint: see canMoveTapped(). */
+  public canMoveWaypoint(id: string): boolean {
+    return this.canMoveTapped('waypoint', id);
+  }
+
+  /**
+   * @description Move a Waypoint on the map from its details (info panel or
+   * dialog). A no-op unless canMoveWaypoint().
+   * @param id Waypoint identifier
+   */
+  public startWaypointModify(id: string) {
+    this.startTappedModify('waypoint', id);
   }
 
   /**
@@ -4789,7 +4797,7 @@ export class SKResourceService {
         width: 'fit-content',
         minWidth: '350px',
         maxWidth: '90vw',
-        data: { note: note, editable: false }
+        data: { note: note, editable: false, canMove: this.canMoveNote(id) }
       })
       .afterClosed()
       .subscribe((r) => {

@@ -81,6 +81,12 @@ export class NotePanel {
     this.edit.emit(this.id());
   }
 
+  /** Move needs the feature the map tap loaded: none when the panel was
+   * opened from a list. A method: that tap isn't a signal. */
+  protected canMove(): boolean {
+    return this.skres.canMoveNote(this.id());
+  }
+
   onMove() {
     this.move.emit(this.id());
   }

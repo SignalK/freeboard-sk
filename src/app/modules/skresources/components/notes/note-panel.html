@@ -79,7 +79,7 @@
           <mat-icon>center_focus_strong</mat-icon>
           CENTER
         </button>
-        &nbsp;
+        &nbsp; @if (canMove()) {
         <button
           mat-button
           [disabled]="_note().properties.readOnly || interacting()"
@@ -89,7 +89,7 @@
           <mat-icon>touch_app</mat-icon>
           MOVE
         </button>
-        &nbsp;
+        } &nbsp;
         <button
           mat-button
           [disabled]="_note().properties.readOnly  || interacting()"
