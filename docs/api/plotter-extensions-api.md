@@ -337,8 +337,20 @@ An extension may contribute buttons to host-defined UI slots:
   every host supporting `buttons` must map to a reasonable toolbar
   location. Hosts fall back to a default slot for unknown values.
 - `icon` — a Material icon name the host may render; hosts without that
-  icon set may substitute a generic extension icon. (A generic `symbol`
-  reference field is reserved for the symbols resource integration.)
+  icon set may substitute a generic extension icon.
+- `symbol` — the extension's own art for the button: a reference, in the
+  form `namespace:id`, to a symbol from the Signal K `symbols` resource type
+  (see the [Symbols API](symbols-api.md)). An extension publishes its art by
+  providing those symbols, typically in its own namespace, from its server
+  plugin. A host that can resolve the reference to an SVG symbol draws it in
+  place of `icon`; otherwise, and before the symbols have loaded, it draws
+  `icon` as if `symbol` were absent. So give both: `icon` is the fallback.
+  The host draws the art as authored, whatever the button's `style` and by
+  day and by night alike (as it draws `colors`), so the art must read on
+  every background the button can show. Set its colours explicitly: how a
+  host fills a shape whose colour is unset is not defined.
+  A button's art is fixed by its manifest; `buttons.decorate` does not change
+  it.
 - `visible` — whether the button is shown before the extension says otherwise
   (capability `buttons.visibility`; see *Showing and hiding buttons*). Default
   `true`. A host without `buttons.visibility` ignores it and always shows the
@@ -555,6 +567,8 @@ time (see *Showing and hiding actions*).
 - `id`, `title` (required) — `title` is plain text; a host never renders it as
   markup.
 - `icon` — a Material icon name, as for buttons.
+- `symbol` — the extension's own art, as for buttons, with `icon` the
+  fallback.
 - `targets` (required) — the targets the action applies to (see *Targets*).
 - `action` (required) — what choosing it does (see *Choosing an action*).
 - `default` — `true` makes this the action a primary select runs directly on an
