@@ -246,6 +246,29 @@ describe('compileCorpus → latestKind', () => {
     expect(f.latestKind).toBe('enhanced');
   });
 
+  it('is new when the feature was introduced in an earlier patch of the same series', () => {
+    const f = kindOf([
+      {
+        feature: 'f',
+        pr: 10,
+        kind: 'new',
+        since: 'v3.5.0',
+        date: '2026-08-01',
+        title: 'feat: add f'
+      },
+      {
+        feature: 'f',
+        pr: 11,
+        kind: 'enhanced',
+        since: 'v3.5.1',
+        date: '2026-08-20',
+        title: 'feat: improve f'
+      }
+    ]);
+    expect(f.since).toBe('v3.5.1');
+    expect(f.latestKind).toBe('new');
+  });
+
   it('is new when every row is unreleased and one of them is new', () => {
     const f = kindOf([
       {
