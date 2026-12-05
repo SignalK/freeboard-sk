@@ -86,7 +86,11 @@ export interface CompiledFeature {
   body: string;
   /** Release the feature most recently changed in, or null if unreleased. */
   since: string | null;
-  /** 'new' or 'enhanced' from the most recent non-skip event, or null. */
+  /**
+   * 'new' if the feature was introduced in the release series `since` names
+   * (or, when unreleased, by an unreleased change), else 'enhanced'; null with
+   * no events.
+   */
   latestKind: Exclude<FeatureChangeKind, 'skip'> | null;
   /** PRs that changed this feature, most recent first. */
   events: FeatureEvent[];
@@ -240,10 +244,30 @@ function buildRecentChanges(
 }
 
 /**
+ * Whether `latest`'s release introduced the feature or only changed it. A feature
+ * introduced and then enhanced in the same release is new to anyone upgrading
+ * from the one before, so any `new` row in the release makes it `new` — the same
+ * rule the strip's "New in"/"Updated in" heading follows. The release is
+ * `latest`'s series (all its patch releases), or every unreleased row when
+ * `latest` is unreleased.
+ */
+function releaseKind(
+  rows: FeatureLedgerRow[],
+  latest: FeatureLedgerRow | undefined
+): CompiledFeature['latestKind'] {
+  if (!latest) return null;
+  const release = (r: FeatureLedgerRow) =>
+    releaseSeries(r.since) ?? (r.since || null);
+  const group = rows.filter((r) => release(r) === release(latest));
+  if (group.some((r) => r.kind === 'new')) return 'new';
+  return group.some((r) => r.kind === 'enhanced') ? 'enhanced' : null;
+}
+
+/**
  * Join the raw docs with the ledger into displayable features. Each feature's
  * non-skip rows become its `events` (most recent first, by date then PR); the
- * most recent row also drives `since`/`latestKind`. `skip` rows and rows for
- * unknown docs are ignored.
+ * most recent released row drives `since`, and its release drives `latestKind`.
+ * `skip` rows and rows for unknown docs are ignored.
  */
 export function compileCorpus(
   payload: FeatureCorpusPayload
@@ -277,10 +301,7 @@ export function compileCorpus(
       category: frontmatter.category || 'General',
       body: bodyRest,
       since: latest?.since ?? null,
-      latestKind:
-        latest && (latest.kind === 'new' || latest.kind === 'enhanced')
-          ? latest.kind
-          : null,
+      latestKind: releaseKind(rows, latest),
       events: rows.map((r) => ({
         pr: r.pr ?? null,
         date: r.date ?? null,

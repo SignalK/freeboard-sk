@@ -193,6 +193,88 @@ describe('compileCorpus', () => {
   });
 });
 
+describe('compileCorpus → latestKind', () => {
+  const kindOf = (ledger: FeatureLedgerRow[]) =>
+    compileCorpus({
+      docs: [doc('f', { title: 'F', category: 'Charts' }, 'b')],
+      ledger
+    })[0];
+
+  it('is new when the feature was introduced and enhanced in the same release', () => {
+    const f = kindOf([
+      {
+        feature: 'f',
+        pr: 10,
+        kind: 'new',
+        since: 'v3.5.0',
+        date: '2026-08-01',
+        title: 'feat: add f'
+      },
+      {
+        feature: 'f',
+        pr: 11,
+        kind: 'enhanced',
+        since: 'v3.5.0',
+        date: '2026-08-10',
+        title: 'feat: improve f'
+      }
+    ]);
+    expect(f.since).toBe('v3.5.0');
+    expect(f.latestKind).toBe('new');
+  });
+
+  it('is enhanced when the feature was introduced in an earlier release', () => {
+    const f = kindOf([
+      {
+        feature: 'f',
+        pr: 10,
+        kind: 'new',
+        since: 'v3.4.0',
+        date: '2026-07-01',
+        title: 'feat: add f'
+      },
+      {
+        feature: 'f',
+        pr: 11,
+        kind: 'enhanced',
+        since: 'v3.5.0',
+        date: '2026-08-10',
+        title: 'feat: improve f'
+      }
+    ]);
+    expect(f.since).toBe('v3.5.0');
+    expect(f.latestKind).toBe('enhanced');
+  });
+
+  it('is new when every row is unreleased and one of them is new', () => {
+    const f = kindOf([
+      {
+        feature: 'f',
+        pr: 10,
+        kind: 'new',
+        date: '2026-11-01',
+        title: 'feat: add f'
+      },
+      {
+        feature: 'f',
+        pr: 11,
+        kind: 'enhanced',
+        date: '2026-11-10',
+        title: 'feat: improve f'
+      },
+      {
+        feature: 'f',
+        pr: 12,
+        kind: 'enhanced',
+        date: '2026-11-20',
+        title: 'feat: improve f again'
+      }
+    ]);
+    expect(f.since).toBeNull();
+    expect(f.latestKind).toBe('new');
+  });
+});
+
 describe('releaseSeries', () => {
   it('reduces a release to its major.minor', () => {
     expect(releaseSeries('v3.1.2')).toBe('3.1');
