@@ -28,14 +28,28 @@ shows straight away:
   only for the kinds you pick here: Depth Soundings, Depth Contours, Obstructions,
   Underwater Rocks, Wrecks, Submarine Cable, Submarine Pipelines, Berths, Mooring
   Facilities, Landmarks, Distance Marks, Currents, Magnetic Variation, Rivers,
-  Lakes, Buildings and Land Elevation. Depth Soundings, Depth Contours,
-  Obstructions, Underwater Rocks, Wrecks, Rivers, Lakes, Buildings and Land
-  Elevation are on by default. A layer only shows on charts that contain that
-  kind of object. Upgrading keeps the layers you had already chosen; tick
-  Buildings and Land Elevation to add them.
+  Lakes, Buildings, Land Elevation and Seagrass and Weed. Depth Soundings, Depth
+  Contours, Obstructions, Underwater Rocks, Wrecks, Rivers, Lakes, Buildings,
+  Land Elevation and Seagrass and Weed are on by default. A layer only shows on
+  charts that contain that kind of object. Upgrading keeps the layers you had
+  already chosen; tick Buildings, Land Elevation or Seagrass and Weed to add
+  them.
 
 **Buildings and Land Elevation** add what you take bearings on near a harbor.
 Charts carry them only at harbor and coastal scales, so they appear as you zoom in.
 Buildings are filled brown with an outline. Land Elevation draws elevation contours
 as thin lines in the land color, and peaks as spot heights with their height; the
 contours themselves carry no label.
+
+**Seagrass and Weed** marks sea grass meadows and weed beds, which matter when you
+anchor: an anchor holds poorly in them, and some meadows are protected. They are
+drawn as dashed gray outlines; tap one to identify it. Some chart sources, such as
+Open Data Charts, add the mapped seagrass meadows of European waters.
+
+**Lights** are labeled with their characteristic beside the light, as on a paper
+chart — for example `Fl(2) R 6s` or `Iso WRG 4s`. Labels give way to other chart
+text where they would overlap, so more of them appear as you zoom in. A sector
+light also shows its sectors: dashed lines mark the limits of each sector, and an
+arc shows the color you see from that direction — red, green, or yellow for white.
+An obscured sector is a thin dashed black arc. The sectors stay the same size on
+screen at every zoom. Tap a light for its height and range.
