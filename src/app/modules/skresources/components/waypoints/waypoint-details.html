@@ -37,7 +37,7 @@
 </remark>
 } @if(!view || waypoint().$source) {
 <div class="wpt-template-fields">
-  @if(!view) { @for(f of fields(); track f.key) {
+  @if(!view) { @for(f of fields(); track f.field) {
   <div class="wpt-field-title">{{f.title}}</div>
   <div class="wpt-field-value">{{f.value}}</div>
   } } @if(waypoint().$source) {

@@ -5,7 +5,6 @@ import { AppFacade } from 'src/app/app.facade';
 import {
   BUILTIN_WAYPOINT_TEMPLATES,
   ResourceTemplate,
-  TemplateField,
   findTemplate,
   ignoredRequiredFields,
   mergeTemplates,
@@ -13,11 +12,7 @@ import {
 } from './resource-templates';
 import { FALLBACK_BASE_UNITS } from './template-units';
 import { Formatters } from 'signalk-template-views';
-import {
-  formatTemplateNumber,
-  summaryText,
-  viewFormatters
-} from './template-display';
+import { summaryText, viewFormatters } from './template-display';
 
 const isNotFound = (err: unknown) =>
   (err as { status?: number })?.status === 404;
@@ -50,12 +45,6 @@ export class ResourceTemplatesService {
   waypointTemplate(type: string | undefined): ResourceTemplate | undefined {
     return findTemplate(this.waypointTemplates(), type);
   }
-
-  /** A template number field's value in the user's units, with symbol. */
-  readonly formatNumber = (value: number, field: TemplateField): string =>
-    formatTemplateNumber(value, field, this.baseUnits(), (v, unit, options) =>
-      this.app.formatValueForDisplay(v, unit, options)
-    );
 
   /** Number, date-time and position formatting for template views. */
   readonly viewFormatters: Formatters = viewFormatters({

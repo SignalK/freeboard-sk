@@ -3,9 +3,8 @@ import { Convert } from 'src/app/lib/convert';
 import { ResourceTemplate } from './resource-templates';
 import {
   DisplayFunnel,
-  NumberFormatter,
+  detailFields,
   detailView,
-  displayFields,
   formatTemplateNumber,
   formatViewNumber,
   formatViewPosition,
@@ -25,8 +24,6 @@ const funnel: DisplayFunnel = (value, unit, options) => {
   }
   return `${value.toFixed(1)}${unit}`;
 };
-const formatNumber: NumberFormatter = (value, field) =>
-  formatTemplateNumber(value, field, FALLBACK_BASE_UNITS, funnel);
 const formatters = viewFormatters({
   baseUnits: () => FALLBACK_BASE_UNITS,
   funnel,
@@ -42,6 +39,10 @@ const wpt = (properties: Record<string, unknown>, description?: string) => ({
     properties
   }
 });
+const fieldGrid = (
+  template: ResourceTemplate | undefined,
+  bag: Record<string, unknown>
+) => detailFields(template, wpt(bag), formatters);
 const summaryLine = (
   template: ResourceTemplate | undefined,
   bag: Record<string, unknown>
@@ -98,30 +99,64 @@ describe('template summary line (no summary view)', () => {
 describe('template field display', () => {
   it('shows every field with a value, labelled, in schema order', () => {
     expect(
-      displayFields(
-        marina,
-        {
-          fuelDiesel: false,
-          minDepth: 2.1,
-          fuel: 'diesel',
-          slips: 12,
-          address: { city: 'Marathon' },
-          skIcon: 'marina'
-        },
-        formatNumber
-      )
+      fieldGrid(marina, {
+        fuelDiesel: false,
+        minDepth: 2.1,
+        fuel: 'diesel',
+        slips: 12,
+        address: { city: 'Marathon' },
+        skIcon: 'marina'
+      })
     ).toEqual([
-      { key: 'fuelDiesel', title: 'Diesel', value: 'No' },
-      { key: 'minDepth', title: 'Minimum depth', value: '6.9ft' },
-      { key: 'fuel', title: 'Fuel', value: 'diesel' },
-      { key: 'slips', title: 'Slips', value: '12' }
+      { field: 'fuelDiesel', title: 'Diesel', value: 'No' },
+      { field: 'minDepth', title: 'Minimum depth', value: '6.9ft' },
+      { field: 'fuel', title: 'Fuel', value: 'diesel' },
+      { field: 'slips', title: 'Slips', value: '12' }
     ]);
   });
 
   it('skips values of the wrong kind rather than showing them', () => {
-    expect(
-      displayFields(marina, { pumpOut: 'yes', minDepth: 'deep' }, formatNumber)
-    ).toEqual([]);
+    expect(fieldGrid(marina, { pumpOut: 'yes', minDepth: 'deep' })).toEqual([]);
+  });
+
+  it('is empty without a template', () => {
+    expect(fieldGrid(undefined, { vhf: '16' })).toEqual([]);
+  });
+
+  describe('choice titles (#1478)', () => {
+    const choices = [
+      { const: 'full', title: 'Full service' },
+      { const: 'dock', title: 'Dock only' }
+    ];
+    const service = (keyword: 'oneOf' | 'anyOf'): ResourceTemplate => ({
+      resourceType: 'waypoints',
+      id: 'custom:service',
+      name: 'Service',
+      schema: {
+        type: 'object',
+        properties: {
+          service: { type: 'string', title: 'Service', [keyword]: choices }
+        }
+      }
+    });
+
+    it('shows a oneOf choice by its title, as a view does', () => {
+      expect(fieldGrid(service('oneOf'), { service: 'full' })).toEqual([
+        { field: 'service', title: 'Service', value: 'Full service' }
+      ]);
+    });
+
+    it('shows an anyOf choice by its title', () => {
+      expect(fieldGrid(service('anyOf'), { service: 'dock' })).toEqual([
+        { field: 'service', title: 'Service', value: 'Dock only' }
+      ]);
+    });
+
+    it('shows a value with no matching title as stored', () => {
+      expect(fieldGrid(service('oneOf'), { service: 'fuel' })).toEqual([
+        { field: 'service', title: 'Service', value: 'fuel' }
+      ]);
+    });
   });
 });
 
@@ -275,9 +310,9 @@ describe('date-time template fields', () => {
 
   it('shows a date-time in local time in the panel and the list', () => {
     const bag = { lastModified: iso, note: iso };
-    expect(displayFields(visit, bag, formatNumber)).toEqual([
-      { key: 'lastModified', title: 'Last updated', value: local },
-      { key: 'note', title: 'Note', value: iso }
+    expect(fieldGrid(visit, bag)).toEqual([
+      { field: 'lastModified', title: 'Last updated', value: local },
+      { field: 'note', title: 'Note', value: iso }
     ]);
     expect(summaryLine(visit, bag)).toBe(local);
   });
@@ -285,7 +320,7 @@ describe('date-time template fields', () => {
   it('shows a value that is no date-time as stored', () => {
     for (const value of ['soon', '2026-02-30T00:00:00Z', '1']) {
       const bag = { lastModified: value };
-      expect(displayFields(visit, bag, formatNumber)[0].value).toBe(value);
+      expect(fieldGrid(visit, bag)[0].value).toBe(value);
       expect(summaryLine(visit, bag)).toBe(value);
     }
   });
