@@ -579,7 +579,12 @@ export class AppFacade extends InfoService {
     this.uiConfig.update(() => this.config.ui);
     Object.assign(this.config.radars, this.radarChoicesWhileLoading);
     this.uiCtrl.update((current) =>
-      Object.assign({}, current, { radarLayer: this.config.radars.overlay })
+      Object.assign({}, current, {
+        radarLayer: this.config.radars.overlay,
+        // closed, so turning the setting back on doesn't reopen it unasked
+        autopilotConsole:
+          current.autopilotConsole && this.config.display.autopilotConsole
+      })
     );
     if (this.config.vessels.fixedLocationMode) {
       this.data.vessels.self.position = [

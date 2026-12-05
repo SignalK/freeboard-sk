@@ -49,6 +49,13 @@ export function takeActionButton<T extends { id: string }>(
 
 const NOT_AVAILABLE = 'Not available: ';
 
+/** The built-in Action Button choices without the Autopilot Console. */
+export function withoutAutopilot(
+  builtIn: ReadonlyMap<string, string>
+): Map<string, string> {
+  return new Map([...builtIn].filter(([id]) => id !== 'autopilot'));
+}
+
 /**
  * The Action Button choices for the Settings dialog: the built-in actions,
  * then the extensions' buttons. A button its extension hides right now is
