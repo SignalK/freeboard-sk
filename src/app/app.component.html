@@ -427,7 +427,9 @@
               <mat-progress-bar mode="query"></mat-progress-bar>
             </div>
           }
-          @if (app.uiCtrl().autopilotConsole) {
+          @if (
+            app.config.display.autopilotConsole && app.uiCtrl().autopilotConsole
+          ) {
             <autopilot-console
               [apData]="app.data.vessels.self.autopilot"
               (close)="toggleAutopilotConsole(false)"

@@ -124,6 +124,16 @@
                   </div>
                   <div class="setting-card-row-item">
                     <mat-checkbox
+                      [(ngModel)]="facade.settings.display.autopilotConsole"
+                      (change)="setAutopilotConsole($event.checked)"
+                      label="after"
+                      matTooltip="Show the Autopilot button, which opens the built-in Autopilot Console. Un-check it to control the autopilot from a plotter extension instead."
+                    >
+                      Enable autopilot console
+                    </mat-checkbox>
+                  </div>
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
                       [(ngModel)]="facade.settings.display.positionBar"
                       (change)="persistModel()"
                       label="after"

@@ -59,6 +59,7 @@ describe('settings dialog — note details option placement', () => {
   let confirms: string[];
   const waypointProviders = signal<WaypointProviderInfo[]>([]);
   let refreshed: number;
+  const uiCtrl = signal({ radarLayer: false, autopilotConsole: false });
 
   /** Activate a tab by its visible label and let its body attach. */
   const selectTab = async (label: string) => {
@@ -83,6 +84,7 @@ describe('settings dialog — note details option placement', () => {
     confirms = [];
     waypointProviders.set([]);
     refreshed = 0;
+    uiCtrl.set({ radarLayer: false, autopilotConsole: false });
 
     const facadeStub = {
       settings,
@@ -100,7 +102,7 @@ describe('settings dialog — note details option placement', () => {
         'server',
       data: initData(),
       featureFlags: () => ({ radarApi }),
-      uiCtrl: () => ({ radarLayer: false }),
+      uiCtrl,
       serverConfig: { unitPreferences },
       alignUnitPrefs: (): void => undefined,
       keepRadarChoice: (
@@ -213,6 +215,57 @@ describe('settings dialog — note details option placement', () => {
 
     expect(settings.display.singleClickWaypointDetails).toBe(false);
     expect(applied).toBeGreaterThan(before);
+  });
+
+  describe('autopilot console option (#1390)', () => {
+    const LABEL = 'Enable autopilot console';
+    const checkbox = () =>
+      checkboxesByLabel(dialog, LABEL)[0]?.querySelector(
+        'input'
+      ) as HTMLInputElement;
+    const actionChoices = () =>
+      (
+        fixture.componentInstance as unknown as {
+          fabOptions(): Array<[string, string]>;
+        }
+      )
+        .fabOptions()
+        .map(([id]) => id);
+
+    it('is offered on the Display tab, on by default', async () => {
+      await selectTab('Display');
+      expect(checkbox()).toBeTruthy();
+      expect(checkbox().checked).toBe(true);
+      expect(actionChoices()).toContain('autopilot');
+    });
+
+    it('takes the console off the Action Button and closes it', async () => {
+      settings.display.fab = 'autopilot';
+      uiCtrl.set({ radarLayer: false, autopilotConsole: true });
+      await selectTab('Display');
+      const before = applied;
+
+      checkbox().click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(settings.display.autopilotConsole).toBe(false);
+      expect(settings.display.fab).toBe('wpt');
+      expect(uiCtrl().autopilotConsole).toBe(false);
+      expect(actionChoices()).not.toContain('autopilot');
+      expect(applied).toBeGreaterThan(before);
+    });
+
+    it('leaves another Action Button choice as it is', async () => {
+      settings.display.fab = 'pob';
+      await selectTab('Display');
+
+      checkbox().click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(settings.display.fab).toBe('pob');
+    });
   });
 
   describe('waypoint providers (#1439)', () => {

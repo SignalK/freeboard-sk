@@ -4,7 +4,8 @@ import {
   actionButtonLabel,
   actionButtonOptions,
   extensionButtonId,
-  takeActionButton
+  takeActionButton,
+  withoutAutopilot
 } from './action-button';
 
 const BUILT_IN = new Map([
@@ -110,5 +111,21 @@ describe('extension buttons as the Action Button', () => {
     expect(
       actionButtonOptions(BUILT_IN, [], 'later-choice' as 'wpt')
     ).toHaveLength(2);
+  });
+});
+
+describe('withoutAutopilot (#1390)', () => {
+  it('drops only the Autopilot Console from the built-in choices', () => {
+    const builtIn = new Map([
+      ...BUILT_IN,
+      ['autopilot', 'Autopilot Console'],
+      ['radar', 'Radar Overlay']
+    ]);
+    expect([...withoutAutopilot(builtIn).keys()]).toEqual([
+      'wpt',
+      'pob',
+      'radar'
+    ]);
+    expect(builtIn.has('autopilot')).toBe(true);
   });
 });

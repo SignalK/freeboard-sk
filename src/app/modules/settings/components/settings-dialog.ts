@@ -57,7 +57,10 @@ import { RadarAPIService, SKRadar } from '../../radar/radar-api.service';
 import { CourseService } from 'src/app/modules/course/course.service';
 import { IAppConfig } from 'src/app/types';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
-import { actionButtonOptions } from 'src/app/modules/plotterext/action-button';
+import {
+  actionButtonOptions,
+  withoutAutopilot
+} from 'src/app/modules/plotterext/action-button';
 import { SKResourceService } from 'src/app/modules/skresources/resources.service';
 import type {
   WaypointLoadOverride,
@@ -173,10 +176,29 @@ export class SettingsDialog implements OnInit {
 
   protected fabOptions(): Array<[string, string]> {
     return actionButtonOptions(
-      this.options.buttons.fab,
+      this.facade.settings.display.autopilotConsole
+        ? this.options.buttons.fab
+        : withoutAutopilot(this.options.buttons.fab),
       this.plotterExt.actionButtonChoices(),
       this.facade.settings.display.fab
     );
+  }
+
+  /**
+   * Turning the Autopilot Console off closes it and takes it off the Action
+   * Button, which goes back to its default rather than showing nothing.
+   */
+  protected setAutopilotConsole(enabled: boolean) {
+    if (!enabled) {
+      if (this.facade.settings.display.fab === 'autopilot') {
+        this.facade.settings.display.fab = 'wpt';
+      }
+      this.app.uiCtrl.update((current) => ({
+        ...current,
+        autopilotConsole: false
+      }));
+    }
+    this.persistModel();
   }
 
   protected get selfIconPreview(): string {

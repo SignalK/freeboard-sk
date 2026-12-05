@@ -45,7 +45,7 @@ import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.s
       @if (action() === 'pob') {
         <pob-button></pob-button>
       }
-      @if (action() === 'autopilot') {
+      @if (action() === 'autopilot' && app.config.display.autopilotConsole) {
         <autopilot-button
           [active]="
             app.featureFlags().autopilotApi &&

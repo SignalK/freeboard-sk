@@ -126,6 +126,9 @@ export const AppConfigSchema = Type.Object({
     splitView: bool(false), // offer the Split view button: a second chart pane
     whatsNew: bool(true), // light the What's New button while changes are unseen
     widgetPanel: bool(true), // offer the Widgets button: a side panel of widget pages
+    // offer the built-in Autopilot Console; off leaves autopilot control to a
+    // plotter extension
+    autopilotConsole: bool(true),
     positionBar: bool(true), // the bar with the pointer's Lat/Lon, zoom and bearing
     // background opacity of the panels on the chart (route bar, widgets);
     // null leaves each as it draws itself, below 1 the chart shows through

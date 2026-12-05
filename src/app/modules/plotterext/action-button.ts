@@ -56,6 +56,13 @@ const NOT_AVAILABLE = 'Not available: ';
  * chosen button whose extension is gone is kept, marked the same way, so the
  * setting is not lost while its plugin is disabled.
  */
+/** The built-in Action Button choices without the Autopilot Console. */
+export function withoutAutopilot(
+  builtIn: ReadonlyMap<string, string>
+): Map<string, string> {
+  return new Map([...builtIn].filter(([id]) => id !== 'autopilot'));
+}
+
 export function actionButtonOptions(
   builtIn: ReadonlyMap<string, string>,
   extensionButtons: ReadonlyArray<{

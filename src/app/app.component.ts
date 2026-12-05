@@ -829,6 +829,7 @@ export class AppComponent {
       });
     }
     if (
+      this.app.config.display.autopilotConsole &&
       this.app.featureFlags().autopilotApi &&
       this.app.data.vessels.self.autopilot.default &&
       this.app.config.display.fab !== 'autopilot'
