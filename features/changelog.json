@@ -237,5 +237,8 @@
   { "feature": "waypoints", "pr": 1466, "kind": "enhanced", "date": "2026-12-04", "title": "feat(waypoints): put the list's filtering in a Filter box with an Add condition chip" },
   { "feature": null, "pr": 1440, "kind": "skip", "reason": "Host-side resources.displayMatch for add-ons; its visible list behaviour was replaced by #1460 and #1462" },
   { "feature": "s57-charts", "pr": 1401, "kind": "enhanced", "date": "2026-12-01", "title": "fix(charts): draw S-57 light sectors and light descriptions as S-52 specifies" },
-  { "feature": "s57-charts", "pr": 1467, "kind": "enhanced", "date": "2026-12-04", "title": "feat(charts): offer sea grass and weed areas as an S-57 layer, on by default" }
+  { "feature": "s57-charts", "pr": 1467, "kind": "enhanced", "date": "2026-12-04", "title": "feat(charts): offer sea grass and weed areas as an S-57 layer, on by default" },
+  { "feature": "gpx-export", "pr": 1447, "kind": "enhanced", "date": "2026-12-03", "title": "feat(gpx): round-trip a waypoint's template and fields through GPX" },
+  { "feature": "gpx-export", "pr": 1453, "kind": "enhanced", "date": "2026-12-04", "title": "feat(gpx): round-trip a waypoint's icon (skIcon) through GPX" },
+  { "feature": "gpx-export", "pr": 1457, "kind": "enhanced", "date": "2026-12-04", "title": "feat(gpx): filter the export waypoint list by template" }
 ]
