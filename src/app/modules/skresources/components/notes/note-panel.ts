@@ -82,7 +82,8 @@ export class NotePanel {
   }
 
   /** Move needs the feature the map tap loaded: none when the panel was
-   * opened from a list. A method: that tap isn't a signal. */
+   * opened from a list. A method: the draw collection it checks isn't a
+   * signal. */
   protected canMove(): boolean {
     return this.skres.canMoveNote(this.id());
   }
