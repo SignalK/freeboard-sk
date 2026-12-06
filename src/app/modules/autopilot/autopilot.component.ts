@@ -13,7 +13,6 @@ import {
   computed
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { DragDropModule } from '@angular/cdk/drag-drop';
@@ -364,15 +363,7 @@ export class AutopilotComponent {
 
   /** engage / disengage the pilot */
   protected async toggleEngaged() {
-    try {
-      if (this.apData().enabled) {
-        await this.autopilot.disengage();
-      } else {
-        await this.autopilot.engage();
-      }
-    } catch (error) {
-      this.reportError(error, `Error setting Autopilot state!\n`);
-    }
+    await this.autopilot.toggleEngaged(!!this.apData().enabled);
   }
 
   /** adjust device target
@@ -382,7 +373,7 @@ export class AutopilotComponent {
     try {
       await this.autopilot.adjustTarget(value);
     } catch (error) {
-      this.reportError(error);
+      this.autopilot.reportError(error);
     }
   }
 
@@ -392,7 +383,7 @@ export class AutopilotComponent {
       await this.autopilot.dodge(this.apData().mode !== 'dodge');
       this.app.debug(`Set dodge mode.`);
     } catch (error) {
-      this.reportError(error);
+      this.autopilot.reportError(error);
     }
   }
 
@@ -401,7 +392,7 @@ export class AutopilotComponent {
     try {
       await this.autopilot.adjustDodge(value);
     } catch (error) {
-      this.reportError(error);
+      this.autopilot.reportError(error);
     }
   }
 
@@ -412,7 +403,7 @@ export class AutopilotComponent {
     try {
       await this.autopilot.mode(mode);
     } catch (error) {
-      this.reportError(error, `Error setting Autopilot mode!\n`);
+      this.autopilot.reportError(error, `Error setting Autopilot mode!\n`);
     }
   }
 
@@ -423,23 +414,7 @@ export class AutopilotComponent {
     try {
       await this.autopilot.state(state);
     } catch (error) {
-      this.reportError(error, `Error setting Autopilot state!\n`);
-    }
-  }
-
-  /** Alert on an unauthorised request, otherwise show the device's message.
-   * @param error What the failed request rejected with
-   * @param prefix Leads the unauthorised alert text
-   */
-  private reportError(error: unknown, prefix = '') {
-    const http = error instanceof HttpErrorResponse ? error : undefined;
-    if (http?.status === 403) {
-      this.app.showAlert(
-        `Error (${http.status}):`,
-        prefix + 'Unauthorised: Please login.'
-      );
-    } else {
-      this.app.showMessage(http?.error?.message ?? 'Device returned an error!');
+      this.autopilot.reportError(error, `Error setting Autopilot state!\n`);
     }
   }
 

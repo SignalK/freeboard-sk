@@ -20,6 +20,8 @@ import { SignalKClient } from 'signalk-client-angular';
 import { config, of, throwError } from 'rxjs';
 import { CourseService } from './modules/course/course.service';
 import { SKVessel } from './modules/skresources';
+import { AutopilotService } from './modules/autopilot';
+import { MatTooltip } from '@angular/material/tooltip';
 
 /** The type of the item the info panel shows. */
 function shownType(infoPanel: InfoPanelFacade) {
@@ -369,6 +371,65 @@ describe('AppComponent', () => {
     expect(consoleShown()).toBe(true);
   });
 
+  // #1389: the course panel's autopilot button engages and disengages.
+  describe('the course panel autopilot button', () => {
+    const setup = (engaged: boolean) => {
+      const fixture = TestBed.createComponent(AppComponent);
+      const app = TestBed.inject(AppFacade);
+      app.featureFlags.update((f) =>
+        Object.assign({}, f, { autopilotApi: true })
+      );
+      app.data.vessels.self.autopilot.default = 'mock-pilot';
+      app.data.activeRoute = 'route-1';
+      (
+        fixture.componentInstance as unknown as {
+          navDataPanel: WritableSignal<{
+            show: boolean;
+            nextPointCtrl: boolean;
+            apEngaged: boolean;
+            apModeText: string;
+          }>;
+        }
+      ).navDataPanel.set({
+        show: true,
+        nextPointCtrl: false,
+        apEngaged: engaged,
+        apModeText: ''
+      });
+      fixture.detectChanges();
+      const toggle = vi
+        .spyOn(TestBed.inject(AutopilotService), 'toggleEngaged')
+        .mockResolvedValue();
+      const button = fixture.debugElement.query(
+        By.css('button.course-autopilot')
+      );
+      return { button, toggle };
+    };
+
+    it('engages a disengaged pilot and looks off', () => {
+      const { button, toggle } = setup(false);
+      const el = button.nativeElement as HTMLButtonElement;
+      expect(el.classList).not.toContain('button-primary');
+      expect(el.getAttribute('aria-pressed')).toBe('false');
+      expect(el.getAttribute('aria-label')).toBe('Autopilot');
+      expect(button.injector.get(MatTooltip).message).toBe('Engage Autopilot');
+      el.click();
+      expect(toggle).toHaveBeenCalledWith(false);
+    });
+
+    it('disengages an engaged pilot and shows it is on', () => {
+      const { button, toggle } = setup(true);
+      const el = button.nativeElement as HTMLButtonElement;
+      expect(el.classList).toContain('button-primary');
+      expect(el.getAttribute('aria-pressed')).toBe('true');
+      expect(button.injector.get(MatTooltip).message).toBe(
+        'Disengage Autopilot'
+      );
+      el.click();
+      expect(toggle).toHaveBeenCalledWith(true);
+    });
+  });
+
   describe('the route stepper', () => {
     it('heads straight from the vessel for the point it steps to', () => {
       const c = TestBed.createComponent(AppComponent)
@@ -543,14 +604,14 @@ describe('AppComponent', () => {
           navDataPanel: WritableSignal<{
             show: boolean;
             nextPointCtrl: boolean;
-            apModeColor: string;
+            apEngaged: boolean;
             apModeText: string;
           }>;
         }
       ).navDataPanel.set({
         show: true,
         nextPointCtrl: false,
-        apModeColor: '',
+        apEngaged: false,
         apModeText: ''
       });
       return fixture;
