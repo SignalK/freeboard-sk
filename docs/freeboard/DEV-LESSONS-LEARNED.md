@@ -1411,11 +1411,14 @@ Where the only oracle is pixels, get a human to look at the chart — an agent
 driving the bridge cannot see it.
 
 **A precondition worth checking first.** Bugs in this area often only reproduce
-while the collection is *unfiltered* (`selections.routes === null`). You reach
-that state through the resource list's **select-all** toggle, which calls
-`selectionUnfilter`. Ticking every row individually is not equivalent — it leaves
-an all-inclusive array behind, which still counts as filtered and silently masks
-the bug. Confirm the config value before concluding anything from a manual repro.
+while the collection is *unfiltered* (`selections.routes === null`). The resource
+list returns to `null` whenever every row ends up ticked, whether through
+**select-all** or by ticking each row (`syncSelections()` in
+`resource-list-baseclass.ts`). Unticking any row turns it into an explicit array
+again. The way to get stuck filtered is select-all while the list's **filter box**
+narrows the list: since #1446 that ticks only the listed rows, so the hidden rows
+keep their old state and the array stays. Clear the filter box first, then confirm
+the config value before concluding anything from a manual repro.
 
 ### Testing the Signal K relay: fake a server without `subscriptionIds` — that is what users run
 
