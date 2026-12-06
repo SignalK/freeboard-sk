@@ -73,6 +73,41 @@ export class AutopilotService {
     });
   }
 
+  /** Engage the pilot when it is disengaged, disengage it when engaged.
+   * Reports a failure to the user instead of rejecting, so a button can call
+   * it straight from a click handler.
+   * @param engaged Whether the pilot is engaged now
+   * @param pilotId Pilot device identifier
+   */
+  async toggleEngaged(engaged: boolean, pilotId?: string): Promise<void> {
+    try {
+      if (engaged) {
+        await this.disengage(pilotId);
+      } else {
+        await this.engage(pilotId);
+      }
+    } catch (error) {
+      this.reportError(error, `Error setting Autopilot state!\n`);
+    }
+  }
+
+  /** Tell the user why an autopilot command failed: an alert asking them to
+   * log in for a 403, otherwise the device's own message.
+   * @param error The rejection from a command
+   * @param prefix Text put before the 403 alert's message
+   */
+  reportError(error: unknown, prefix = '') {
+    const http = error instanceof HttpErrorResponse ? error : undefined;
+    if (http?.status === 403) {
+      this.app.showAlert(
+        `Error (${http.status}):`,
+        prefix + 'Unauthorised: Please login.'
+      );
+    } else {
+      this.app.showMessage(http?.error?.message ?? 'Device returned an error!');
+    }
+  }
+
   /** Send adjust target command
    * @param value Target value in degrees
    * @param pilotId Pilot device identifier

@@ -909,23 +909,31 @@
                         ></mat-icon>
                       </button>
                       <br />
+                      <!-- Engages and disengages the pilot directly; the
+                           Autopilot Console has the rest of its controls. -->
                       <button
                         mat-icon-button
-                        matTooltip="Autopilot Console"
+                        class="course-autopilot"
+                        [class.button-primary]="navDataPanel().apEngaged"
+                        [attr.aria-pressed]="navDataPanel().apEngaged"
+                        [matTooltip]="
+                          navDataPanel().apEngaged
+                            ? 'Disengage Autopilot'
+                            : 'Engage Autopilot'
+                        "
                         matTooltipPosition="above"
                         [disabled]="
                           !app.featureFlags().autopilotApi ||
                           !app.data.vessels.self.autopilot.default
                         "
-                        matTooltip="Engage Autopilot"
-                        (click)="autopilot.engage()"
+                        (click)="
+                          autopilot.toggleEngaged(navDataPanel().apEngaged)
+                        "
                       >
                         <mat-icon
                           class="ob"
                           svgIcon="command-autopilot"
-                          [color]="navDataPanel().apModeColor"
-                        >
-                        </mat-icon>
+                        ></mat-icon>
                       </button>
                     </div>
                     <div>

@@ -233,12 +233,12 @@ export class AppComponent {
   protected navDataPanel = signal<{
     show: boolean;
     nextPointCtrl: boolean;
-    apModeColor: string;
+    apEngaged: boolean;
     apModeText: string;
   }>({
     show: false,
     nextPointCtrl: false,
-    apModeColor: '',
+    apEngaged: false,
     apModeText: ''
   });
 
@@ -2757,9 +2757,7 @@ export class AppComponent {
         nextPointCtrl: this.app.data.activeRoute ? true : false,
 
         //autopilot
-        apModeColor: this.app.data.vessels.self.autopilot.enabled
-          ? 'primary'
-          : '',
+        apEngaged: !!this.app.data.vessels.self.autopilot.enabled,
 
         apModeText: this.app.data.vessels.self.autopilot.default
           ? `Autopilot: ${this.app.data.vessels.self.autopilot.default}`
