@@ -27,8 +27,8 @@ Choose it in **Settings → Display → Action Button**:
   radar has been found.
 - **A plugin's button** — any button a plotter extension plugin adds, listed
   by the plugin's name and the button's title. It works and looks exactly as
-  it does on the toolbar, including any count, highlight or warning color
-  the plugin gives it.
+  it does on the toolbar, including the plugin's own picture, if it has
+  one, and any count, highlight or warning color the plugin gives it.
 
 Person Overboard normally sits at the bottom of the left toolbar, and
 Autopilot, Radar and plugin buttons on the right-hand toolbar. Whichever one
