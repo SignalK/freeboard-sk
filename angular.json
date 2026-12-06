@@ -35,6 +35,11 @@
                 "glob": "**/*",
                 "input": "node_modules/@kolkov/angular-editor/assets/icons",
                 "output": "assets/ae-icons/"
+              },
+              {
+                "glob": "glue.wasm",
+                "input": "node_modules/wasmoon/dist",
+                "output": "assets/s101/"
               }
             ],
             "styles": [
@@ -48,6 +53,7 @@
             "optimization": false,
             "namedChunks": true,
             "webWorkerTsConfig": "tsconfig.worker.json",
+            "externalDependencies": ["module", "url", "fs", "path", "child_process", "crypto"],
             "allowedCommonJsDependencies": [
               "simplify-ts"
            ]

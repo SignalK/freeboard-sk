@@ -52,6 +52,7 @@ import { WmtsChartLayerComponent } from './lib/charts/layer-wmts-chart.component
 import { TileJsonChartLayerComponent } from './lib/charts/layer-tilejson-chart.component';
 import { MapStyleJsonChartLayerComponent } from './lib/charts/layer-mapstylejson-chart.component';
 import { S57ChartLayerComponent } from './lib/charts/layer-s57-chart.component';
+import { S101ChartLayerComponent } from './lib/charts/layer-s101-chart.component';
 import { ChartBoundsLayerComponent } from './lib/charts/layer-chart-bounds.component';
 import { RadarComponent } from './lib/radar/layer-radar.component';
 import { PluginOverlayComponent } from './lib/plugin-overlay/layer-plugin-overlay.component';
@@ -118,6 +119,7 @@ export { WmtsChartLayerComponent } from './lib/charts/layer-wmts-chart.component
 export { TileJsonChartLayerComponent } from './lib/charts/layer-tilejson-chart.component';
 export { MapStyleJsonChartLayerComponent } from './lib/charts/layer-mapstylejson-chart.component';
 export { S57ChartLayerComponent } from './lib/charts/layer-s57-chart.component';
+export { S101ChartLayerComponent } from './lib/charts/layer-s101-chart.component';
 export { ChartBoundsLayerComponent } from './lib/charts/layer-chart-bounds.component';
 export { RadarComponent } from './lib/radar/layer-radar.component';
 export { PluginOverlayComponent } from './lib/plugin-overlay/layer-plugin-overlay.component';
@@ -182,6 +184,7 @@ const declarations = [
   TileJsonChartLayerComponent,
   MapStyleJsonChartLayerComponent,
   S57ChartLayerComponent,
+  S101ChartLayerComponent,
   ViewFootprintComponent
 ];
 

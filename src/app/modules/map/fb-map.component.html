@@ -116,6 +116,8 @@
   @for (c of skres.charts(); track c[0]; let idx = $index) {
     @if (c[1].type?.toLowerCase() === 's-57') {
       <fb-s57-chart [zIndex]="10 + idx" [chart]="c"> </fb-s57-chart>
+    } @else if (c[1].type?.toLowerCase() === 's-101') {
+      <fb-s101-chart [zIndex]="10 + idx" [chart]="c"> </fb-s101-chart>
     } @else if (c[1].type?.toLowerCase() === 'mapstylejson') {
       <fb-mapstylejson-chart [zIndex]="10 + idx" [chart]="c">
       </fb-mapstylejson-chart>
