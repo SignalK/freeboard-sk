@@ -628,6 +628,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
    */
   private clickMap: OlMap | undefined;
   private popoverMap = signal<OlMap | undefined>(undefined);
+  /** The chart the resource the last tap opened was tapped on, kept for Move
+   * from its details after the popover (and its pane) is closed. */
+  private tappedMap: OlMap | undefined;
   private pinMap = signal<OlMap | undefined>(undefined);
   private bearingMap = signal<OlMap | undefined>(undefined);
   protected popoverPane(): OlMap | undefined {
@@ -648,6 +651,15 @@ export class FBMapComponent implements OnInit, OnDestroy {
     const gone = (map: OlMap | undefined) => !!map && map !== pane;
     if (gone(this.popoverMap())) {
       this.popoverClosed();
+    }
+    if (gone(this.tappedMap)) {
+      // Move from the details of a feature tapped there would align the edit
+      // with a world copy the pane took with it: drop the tapped feature, so
+      // the details offer no Move.
+      this.tappedMap = undefined;
+      if (!this.mapInteract.isModifying()) {
+        this.mapInteract.draw.features = null;
+      }
     }
     if (gone(this.pinMap())) {
       this.pinMap.set(undefined);
@@ -828,10 +840,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
         this.mapInteract.tapped.set(id && type ? `${type}.${id}` : null)
       );
     });
-    this.mapInteract.moveTapped.pipe(takeUntilDestroyed()).subscribe(() => {
-      this.modifyFeature();
-      this.popoverClosed();
-    });
+    this.mapInteract.moveTapped
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.moveTappedFeature());
     effect(() => {
       if (this.scaleUnits()) {
         this.setScaleUnits();
@@ -3413,7 +3424,21 @@ export class FBMapComponent implements OnInit, OnDestroy {
   /** Shows a popover on the chart the tap that opened it landed on. */
   private showPopover(popover: IPopover) {
     this.popoverMap.set(this.clickMap);
+    this.tappedMap = this.clickMap;
     this.overlay.set(popover);
+  }
+
+  /**
+   * Move from a resource's details runs the popover's Move on the tapped
+   * feature. Opening the details closed the popover, forgetting its pane and
+   * world copy, so they are restored first: a feature tapped on the second
+   * pane is then edited on the main chart, brought to it, as from the popover.
+   */
+  protected moveTappedFeature() {
+    this.popoverMap.set(this.tappedMap);
+    this.adoptPopoverTap();
+    this.modifyFeature();
+    this.popoverClosed();
   }
 
   /**

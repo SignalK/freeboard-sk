@@ -384,6 +384,79 @@ describe('FBMapComponent: Modify picked on the second pane', () => {
   });
 });
 
+// Move from a resource's details (info panel or dialog) runs after the
+// popover closed, which forgets the pane it was on: the map restores the tap's
+// pane and world copy, so a feature tapped on the second pane is edited on the
+// main chart as it is from the popover (#1479).
+describe('FBMapComponent: Move from the details of a tapped feature', () => {
+  const route = () =>
+    new Feature(
+      new LineString([fromLonLat([23.4, 60.1]), fromLonLat([23.6, 60.1])])
+    );
+  const tappedOn = (pane: OlMap, onPane: boolean, worldOffset: number) => {
+    const cmp = bareComponent(pane);
+    const feature = route();
+    cmp.mapInteract.draw = { features: new Collection([feature]), forSave: {} };
+    cmp.mapInteract.startModifying = vi.fn();
+    cmp.routeBuffers = { has: () => false };
+    cmp.mapCenterPositon = signal([0, 0]);
+    cmp.movingMap = false;
+    const event = { ...tap, worldOffset };
+    if (onPane) {
+      cmp.onSecondaryTap(paneTap(pane, event));
+    } else {
+      cmp.onMapSingleClick(event);
+    }
+    cmp.overlay.set({
+      ...cmp.overlay(),
+      show: true,
+      position: [23.5, 60.1],
+      type: 'note',
+      worldOffset
+    });
+    // the details open: the popover closes
+    cmp.popoverClosed();
+    return { cmp, feature };
+  };
+
+  it('brings the main chart to a feature tapped on the second pane', () => {
+    const { cmp, feature } = tappedOn(new OlMap(), true, WORLD_WIDTH_3857);
+    const before = feature.getGeometry()?.getExtent().slice();
+
+    cmp.moveTappedFeature();
+
+    expect(cmp.splitView.activate).toHaveBeenCalledWith('main');
+    expect(cmp.mapCenterPositon()).toEqual([23.5, 60.1]);
+    // edited in the primary world, where the main chart is centred
+    expect(feature.getGeometry()?.getExtent()).toEqual(before);
+    expect(cmp.mapInteract.startModifying).toHaveBeenCalled();
+  });
+
+  it("edits a feature tapped on the main chart in that tap's world copy", () => {
+    const { cmp, feature } = tappedOn(new OlMap(), false, WORLD_WIDTH_3857);
+    const before = feature.getGeometry()?.getExtent().slice() as number[];
+    // a later tap elsewhere doesn't move the edit
+    cmp.clickMercX = 0;
+
+    cmp.moveTappedFeature();
+
+    expect(cmp.splitView.activate).not.toHaveBeenCalled();
+    expect(feature.getGeometry()?.getExtent()[0]).toBeCloseTo(
+      before[0] + WORLD_WIDTH_3857
+    );
+  });
+
+  it('offers no Move once the pane the feature was tapped on closes', () => {
+    const pane = new OlMap();
+    const { cmp } = tappedOn(pane, true, 0);
+    cmp.splitView.secondaryMap.set(null);
+
+    cmp.onPaneChanged(null);
+
+    expect(cmp.mapInteract.draw.features).toBeNull();
+  });
+});
+
 describe('FBMapComponent: layers shown from some zoom on, with the chart split', () => {
   it('keeps the notes layer while either pane is zoomed in for notes', () => {
     const cmp = bareComponent(new OlMap());
