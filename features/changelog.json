@@ -244,6 +244,6 @@
   { "feature": "widget-panel", "pr": 1416, "kind": "new", "since": "v3.6.0-beta.0", "date": "2026-12-01", "title": "feat(plotterext): add a widget side panel on the Instruments button" },
   { "feature": "widget-panel", "pr": 1421, "kind": "enhanced", "since": "v3.6.0-beta.0", "date": "2026-12-01", "title": "feat(plotterext): move widgets within the widget panel and between its pages" },
   { "feature": null, "pr": 883, "kind": "skip", "reason": "removal: the Instruments panel and its Settings card are gone; the Widgets button and Widget Panel (#1416) replace it, and webapps move to the Freeboard Companion Apps plugin" },
-  { "feature": "extension-panels", "pr": 1497, "kind": "enhanced", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" },
-  { "feature": "extension-map-actions", "pr": 1497, "kind": "enhanced", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" }
+  { "feature": "extension-panels", "pr": 1497, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" },
+  { "feature": "extension-map-actions", "pr": 1497, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" }
 ]
