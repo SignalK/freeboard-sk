@@ -618,14 +618,15 @@ describe('AppComponent', () => {
       const clear = vi
         .spyOn(TestBed.inject(CourseService), 'clearCourse')
         .mockImplementation(() => undefined);
-      fixture.debugElement
-        .query(By.css('button.course-stop'))
-        .nativeElement.click();
-      return { confirm, clear };
+      const button = fixture.debugElement.query(By.css('button.course-stop'))
+        .nativeElement as HTMLButtonElement;
+      button.click();
+      return { confirm, clear, button };
     };
 
     it('stops navigating once the user confirms', () => {
-      const { confirm, clear } = press({ ok: true });
+      const { confirm, clear, button } = press({ ok: true });
+      expect(button.getAttribute('aria-label')).toBe('Stop Navigating');
       expect(confirm).toHaveBeenCalledTimes(1);
       expect(clear).toHaveBeenCalledTimes(1);
     });
