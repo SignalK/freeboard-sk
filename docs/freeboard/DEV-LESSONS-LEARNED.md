@@ -887,6 +887,39 @@ the resource its last tap opened (`mapInteract.tapped`) and answers
 Details opened from a list have no tapped feature to edit. `startNoteModify()` still
 calls `startModifying()` directly and has the second problem.
 
+### A shared icon template lands in Material's label, not its icon slot
+
+**The trap.** Material buttons and menu items place a `mat-icon` by content
+projection: `mat-button` and `mat-menu-item` each have an icon slot
+(`select="mat-icon, …"`), and everything else goes into the label. Projection
+is decided from the *caller's* template, so an icon drawn through a shared
+`<ng-template>` and `ngTemplateOutlet` is not a `mat-icon` as far as the slot is
+concerned. It lands inside `.mdc-button__label` (or the menu item's text span)
+and loses the icon spacing. Adding `ngProjectAs="mat-icon"` to the
+`ng-container` doesn't help: it has no effect through the outlet, in either
+the structural (`*ngTemplateOutlet`) or the bound form. Nothing errors and the
+icon still draws, so it passes a casual look. CodeRabbit flagged it on #1497,
+whose first version drew extension action icons this way.
+
+**What to do instead.** Draw the icon inline in an `@if` / `@else` whose every
+branch has a single root `<mat-icon>`. A control-flow block with one root
+element projects into the matching slot. Accept the few duplicated lines over
+the shared template:
+
+```html
+<button mat-button (click)="choose(a)">
+  @if (symbolIcon(a); as svgIcon) {
+    <mat-icon [svgIcon]="svgIcon"></mat-icon>
+  } @else {
+    <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+  }
+  {{ a.action.title }}
+</button>
+```
+
+To check it in a spec, assert that the icon is **not** inside the label:
+`expect(button.querySelector('.mdc-button__label mat-icon')).toBeNull()`.
+
 ## When testing
 
 ### `ng test` / `ng build` don't exit
