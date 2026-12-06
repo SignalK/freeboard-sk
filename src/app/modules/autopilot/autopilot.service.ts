@@ -92,13 +92,14 @@ export class AutopilotService {
   }
 
   /** Tell the user why an autopilot command failed: an alert asking them to
-   * log in for a 403, otherwise the device's own message.
+   * log in when the server refuses the request (401 when signed out, 403
+   * without write access), otherwise the device's own message.
    * @param error The rejection from a command
    * @param prefix Text put before the 403 alert's message
    */
   reportError(error: unknown, prefix = '') {
     const http = error instanceof HttpErrorResponse ? error : undefined;
-    if (http?.status === 403) {
+    if (http?.status === 401 || http?.status === 403) {
       this.app.showAlert(
         `Error (${http.status}):`,
         prefix + 'Unauthorised: Please login.'

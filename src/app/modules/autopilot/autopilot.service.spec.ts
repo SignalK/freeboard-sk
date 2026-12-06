@@ -65,6 +65,16 @@ describe('AutopilotService.toggleEngaged', () => {
     expect(app.showMessage).not.toHaveBeenCalled();
   });
 
+  it('asks the user to log in when signed out (401)', async () => {
+    const { autopilot, app } = setup(refused(401));
+    await autopilot.toggleEngaged(false);
+    expect(app.showAlert).toHaveBeenCalledWith(
+      'Error (401):',
+      'Error setting Autopilot state!\nUnauthorised: Please login.'
+    );
+    expect(app.showMessage).not.toHaveBeenCalled();
+  });
+
   it("shows the device's message when it refuses the command", async () => {
     const { autopilot, app } = setup(refused(400, 'Pilot is in standby'));
     await autopilot.toggleEngaged(true);
