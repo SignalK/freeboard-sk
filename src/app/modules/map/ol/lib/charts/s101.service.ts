@@ -74,7 +74,7 @@ export function cellsInView(
   view: Extent,
   scale: number
 ): S101CellEntry[] {
-  const inView = cells.filter((c) => intersects(c.bounds, view));
+  const inView = cells.filter((c) => reaches(c.bounds, view));
   const fitting = inView.filter(
     (c) => c.minimumDisplayScale === undefined || scale <= c.minimumDisplayScale
   );
@@ -83,6 +83,39 @@ export function cellsInView(
   }
   const smallest = Math.max(...inView.map((c) => c.minimumDisplayScale ?? 0));
   return inView.filter((c) => (c.minimumDisplayScale ?? 0) === smallest);
+}
+
+/**
+ * Whether a cell reaches into the view in any world copy the view shows: a
+ * view across the antimeridian has longitudes beyond ±180.
+ */
+function reaches(bounds: Extent, view: Extent): boolean {
+  const [w, s, e, n] = bounds;
+  return [0, 360, -360].some((shift) =>
+    intersects([w + shift, s, e + shift, n], view)
+  );
+}
+
+/**
+ * Portrays with the current context and, if the context changed while the
+ * portrayal ran, again, so a result never shows settings already left.
+ */
+export async function portrayCurrent<T>(
+  context: () => ContextParameter[],
+  portray: (params: ContextParameter[]) => Promise<T>
+): Promise<{ result: T; key: string }> {
+  for (;;) {
+    const params = context();
+    const key = contextKey(params);
+    const result = await portray(params);
+    if (contextKey(context()) === key) {
+      return { result, key };
+    }
+  }
+}
+
+export function contextKey(params: ContextParameter[]): string {
+  return JSON.stringify(params);
 }
 
 /**
@@ -121,21 +154,32 @@ export class S101Service {
   }
 
   private portrayer(cat: Catalogue): Promise<PortrayalClient> {
-    this.client ??= (async () => {
-      const client = new PortrayalClient(
-        new Worker(new URL('./s101.worker', import.meta.url), {
-          type: 'module'
-        })
-      );
-      await client.init(
+    if (this.client) {
+      return this.client;
+    }
+    const worker = new Worker(new URL('./s101.worker', import.meta.url), {
+      type: 'module'
+    });
+    const client = (async () => {
+      const c = new PortrayalClient(worker);
+      await c.init(
         cat.rules,
         cat.hostLua,
         new URL('assets/s101/glue.wasm', document.baseURI).href
       );
-      return client;
+      return c;
     })();
-    this.client.catch(() => (this.client = undefined));
-    return this.client;
+    // A worker that failed answers nothing again: the next portrayal starts a new one.
+    const retire = () => {
+      if (this.client === client) {
+        this.client = undefined;
+      }
+      worker.terminate();
+    };
+    worker.addEventListener('error', retire);
+    client.catch(retire);
+    this.client = client;
+    return client;
   }
 }
 

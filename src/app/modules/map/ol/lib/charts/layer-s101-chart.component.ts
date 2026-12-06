@@ -33,6 +33,8 @@ import { setChartExtent } from './chart-utils';
 import { S57Service } from './s57.service';
 import {
   cellsInView,
+  contextKey,
+  portrayCurrent,
   S101Service,
   s101Context,
   type S101CellEntry,
@@ -49,6 +51,8 @@ interface LoadedCell {
   files: Uint8Array[];
   features: Feature[];
   shown: boolean;
+  /** The context parameters the features were portrayed with. */
+  context: string;
 }
 
 // ** Freeboard S-101 Chart: cells portrayed with the IHO catalogue **
@@ -77,8 +81,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private destroyed = false;
-  /** The context parameters the loaded cells were portrayed with. */
-  private portrayedWith = '';
+  /** Counts the loads of a cell list, so results of an earlier list are dropped. */
+  private generation = 0;
   // The scale is worked out once per resolution and view centre, not per feature.
   private scaleRes = 0;
   private scale = 0;
@@ -94,6 +98,8 @@ export class S101ChartLayerComponent implements OnDestroy {
       }
       if (!this.layer) {
         this.createLayer(map, chart);
+      } else if ((chart[1].url ?? '') !== this.listUrl) {
+        this.restart(map, chart);
       }
       this.layer?.setZIndex(zIndex);
       this.layer?.setOpacity(chart[1].defaultOpacity ?? 1);
@@ -134,25 +140,50 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.layer.set('chartFormat', chart[1].format);
     map.addLayer(this.layer);
     map.getView().on('change:center', () => (this.scaleRes = 0));
-    this.start(map, chart).catch((err: unknown) => {
+    this.load(map, chart);
+  }
+
+  /** The chart now lists its cells elsewhere: drops what came from the old list. */
+  private restart(map: Map, chart: FBChart) {
+    if (this.moveKey) {
+      unByKey(this.moveKey);
+      this.moveKey = undefined;
+    }
+    this.refreshSub?.unsubscribe();
+    this.refreshSub = undefined;
+    this.source.clear();
+    this.loaded.clear();
+    this.cells = [];
+    this.load(map, chart);
+  }
+
+  private load(map: Map, chart: FBChart) {
+    const generation = ++this.generation;
+    this.listUrl = chart[1].url ?? '';
+    this.start(map, generation).catch((err: unknown) => {
       console.warn(`S-101 chart ${chart[0]}:`, err);
     });
   }
 
-  private async start(map: Map, chart: FBChart) {
-    this.listUrl = chart[1].url ?? '';
-    const res = await fetch(this.listUrl);
+  private current(generation: number): boolean {
+    return !this.destroyed && generation === this.generation;
+  }
+
+  private async start(map: Map, generation: number) {
+    const listUrl = this.listUrl;
+    const res = await fetch(listUrl);
     if (!res.ok) {
       throw new Error(`cell list: HTTP ${res.status}`);
     }
     const list = (await res.json()) as S101CellList;
-    this.cells = list.cells;
-    this.catalogue = await this.s101.catalogue(
-      new URL(list.catalogue ?? 'catalogue', this.listUrl).href
+    const catalogue = await this.s101.catalogue(
+      new URL(list.catalogue ?? 'catalogue', listUrl).href
     );
-    if (this.destroyed) {
+    if (!this.current(generation)) {
       return;
     }
+    this.cells = list.cells;
+    this.catalogue = catalogue;
     this.stylist = new Stylist(this.catalogue, 'Day');
     this.stylist.onPatternReady = () => this.layer?.changed();
     this.moveKey = map.on('moveend', () => this.update(map));
@@ -192,32 +223,31 @@ export class S101ChartLayerComponent implements OnDestroy {
     for (const cell of this.cells) {
       const entry = this.loaded.get(cell.name);
       if (wanted.has(cell.name) && !entry) {
-        this.loaded.set(cell.name, this.load(cell, wanted));
+        this.loaded.set(cell.name, this.loadCell(cell, wanted));
       } else if (entry && !(entry instanceof Promise)) {
         this.show(entry, wanted.has(cell.name));
       }
     }
   }
 
-  private async load(cell: S101CellEntry, wanted: Set<string>) {
+  private async loadCell(cell: S101CellEntry, wanted: Set<string>) {
+    const generation = this.generation;
+    const listUrl = this.listUrl;
     try {
       const files = await Promise.all(
         cell.files.map(async (file) => {
-          const res = await fetch(new URL(file, this.listUrl).href);
+          const res = await fetch(new URL(file, listUrl).href);
           if (!res.ok) {
             throw new Error(`${file}: HTTP ${res.status}`);
           }
           return new Uint8Array(await res.arrayBuffer());
         })
       );
-      const entry: LoadedCell = {
-        files,
-        features: await this.portrayCell(files),
-        shown: false
-      };
-      if (this.destroyed) {
+      const { features, context } = await this.portrayCell(files);
+      if (!this.current(generation)) {
         return;
       }
+      const entry: LoadedCell = { files, features, shown: false, context };
       this.loaded.set(cell.name, entry);
       this.show(entry, wanted.has(cell.name));
       const map = this.mapComponent.getMap();
@@ -225,24 +255,40 @@ export class S101ChartLayerComponent implements OnDestroy {
         this.update(map);
       }
     } catch (err) {
-      this.loaded.delete(cell.name);
+      if (this.current(generation)) {
+        this.loaded.delete(cell.name);
+      }
       console.warn(`S-101 cell ${cell.name}:`, err);
     }
   }
 
-  private async portrayCell(files: Uint8Array[]): Promise<Feature[]> {
-    if (!this.catalogue) {
-      return [];
+  private contextParams() {
+    return this.catalogue
+      ? s101Context(this.catalogue.context, this.s57.options)
+      : [];
+  }
+
+  private async portrayCell(
+    files: Uint8Array[]
+  ): Promise<{ features: Feature[]; context: string }> {
+    const catalogue = this.catalogue;
+    if (!catalogue) {
+      return { features: [], context: '' };
     }
-    const params = s101Context(this.catalogue.context, this.s57.options);
-    this.portrayedWith = JSON.stringify(params);
-    // The worker takes the bytes it is sent, so it gets copies.
-    const r = await this.s101.portray(
-      this.catalogue,
-      files.map((f) => f.slice()),
-      params
+    const { result, key } = await portrayCurrent(
+      () => this.contextParams(),
+      // The worker takes the bytes it is sent, so it gets copies.
+      (params) =>
+        this.s101.portray(
+          catalogue,
+          files.map((f) => f.slice()),
+          params
+        )
     );
-    return buildFeatures(r.ds, r.instructions).features;
+    return {
+      features: buildFeatures(result.ds, result.instructions).features,
+      context: key
+    };
   }
 
   private show(entry: LoadedCell, shown: boolean) {
@@ -259,23 +305,33 @@ export class S101ChartLayerComponent implements OnDestroy {
     }
   }
 
+  /**
+   * Portrays the loaded cells again where the settings changed. A cell that
+   * fails keeps what it shows and is tried again on the next change; cells
+   * still loading check the settings themselves when they finish.
+   */
   private async portrayAgain() {
-    if (
-      !this.catalogue ||
-      JSON.stringify(s101Context(this.catalogue.context, this.s57.options)) ===
-        this.portrayedWith
-    ) {
-      return;
-    }
-    for (const entry of this.loaded.values()) {
-      if (entry instanceof Promise || this.destroyed) {
+    const generation = this.generation;
+    for (const entry of [...this.loaded.values()]) {
+      if (
+        entry instanceof Promise ||
+        entry.context === contextKey(this.contextParams())
+      ) {
         continue;
       }
-      const features = await this.portrayCell(entry.files);
-      const shown = entry.shown;
-      this.show(entry, false);
-      entry.features = features;
-      this.show(entry, shown);
+      try {
+        const { features, context } = await this.portrayCell(entry.files);
+        if (!this.current(generation)) {
+          return;
+        }
+        const shown = entry.shown;
+        this.show(entry, false);
+        entry.features = features;
+        entry.context = context;
+        this.show(entry, shown);
+      } catch (err) {
+        console.warn('S-101 cell portrayal:', err);
+      }
     }
   }
 

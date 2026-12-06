@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { cellsInView, s101Context, type S101CellEntry } from './s101.service';
+import {
+  cellsInView,
+  portrayCurrent,
+  s101Context,
+  type S101CellEntry
+} from './s101.service';
 
 const cell = (
   name: string,
@@ -31,6 +36,14 @@ describe('cellsInView', () => {
     const view: [number, number, number, number] = [-80, 40, -60, 50];
     expect(cellsInView(cells, view, 5_000_000).map((c) => c.name)).toEqual([
       'approach'
+    ]);
+  });
+
+  it('finds a cell in the world copy a view across the antimeridian shows', () => {
+    const dateLine = cell('dateline', [-179.5, -17, -178.5, -16], 90000);
+    const view: [number, number, number, number] = [175, -18, 184, -15];
+    expect(cellsInView([dateLine], view, 50000).map((c) => c.name)).toEqual([
+      'dateline'
     ]);
   });
 
@@ -71,5 +84,34 @@ describe('s101Context', () => {
       NationalLanguage: 'eng'
     });
     expect(defaults[0].value).toBe('30.0');
+  });
+});
+
+describe('portrayCurrent', () => {
+  it('portrays again when the settings change while a portrayal runs', async () => {
+    let safety = '3';
+    const context = () => [
+      { name: 'SafetyContour', type: 'Real', value: safety }
+    ];
+    const seen: string[] = [];
+    let releaseFirst = () => {};
+    const portray = (params: { value: string }[]) => {
+      seen.push(params[0].value);
+      if (seen.length === 1) {
+        return new Promise<string>((resolve) => {
+          releaseFirst = () => resolve(`drawn at ${params[0].value}`);
+        });
+      }
+      return Promise.resolve(`drawn at ${params[0].value}`);
+    };
+
+    const done = portrayCurrent(context, portray);
+    safety = '6';
+    releaseFirst();
+    const { result, key } = await done;
+
+    expect(seen).toEqual(['3', '6']);
+    expect(result).toBe('drawn at 6');
+    expect(key).toContain('"6"');
   });
 });
