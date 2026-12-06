@@ -8,6 +8,7 @@ import LayerGroup from 'ol/layer/Group';
 import ImageLayer from 'ol/layer/Image';
 import Layer from 'ol/layer/Layer';
 import TileLayer from 'ol/layer/Tile';
+import VectorImageLayer from 'ol/layer/VectorImage';
 import VectorLayer from 'ol/layer/Vector';
 import VectorTileLayer from 'ol/layer/VectorTile';
 import VectorSource from 'ol/source/Vector';
@@ -177,6 +178,23 @@ describe('mirrorLayers', () => {
     const [vector, tiles] = twinsOn(second) as [VectorLayer, VectorTileLayer];
     expect(vector.getDeclutter()).toBe('ext/depth');
     expect(tiles.getRenderMode()).toBe('vector');
+  });
+
+  it('shows a vector image layer (an S-101 chart) drawn as its original is', () => {
+    const main = new OlMap();
+    const source = new VectorSource();
+    main.addLayer(
+      new VectorImageLayer({ source, imageRatio: 2, renderBuffer: 250 })
+    );
+    const second = new OlMap();
+
+    mirrorLayers(main, second);
+
+    const [twin] = twinsOn(second) as VectorImageLayer<VectorSource>[];
+    expect(twin).toBeInstanceOf(VectorImageLayer);
+    expect(twin.getSource()).toBe(source);
+    expect(twin.getImageRatio()).toBe(2);
+    expect(twin.getRenderBuffer()).toBe(250);
   });
 
   it("follows a raster chart's preload, so a pan shows the lower zoom there too", () => {
