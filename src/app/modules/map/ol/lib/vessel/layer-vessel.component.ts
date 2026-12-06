@@ -35,16 +35,71 @@ import {
 
 /** Symbol id used to override the own-vessel marker. */
 export const VESSEL_SELF_MARKER = 'vessel-self';
+/** Optional own-vessel overrides used while the bow points into the right or
+ * left half of the screen, for art with a "right way up" (#1508). */
+export const VESSEL_SELF_RIGHT_MARKER = 'vessel-self-right';
+export const VESSEL_SELF_LEFT_MARKER = 'vessel-self-left';
+
+/** The half of the screen the own vessel's bow points into. */
+export type SelfVesselSide = 'left' | 'right';
+
+/** How far past straight up or straight down the bow must turn before the
+ * own vessel switches sides. */
+export const SELF_VESSEL_SIDE_HYSTERESIS = (10 * Math.PI) / 180;
+
+const TWO_PI = 2 * Math.PI;
+
+/**
+ * The half of the screen the bow points into. `screenAngle` is the bow's
+ * on-screen direction in radians, clockwise from straight up: the heading plus
+ * the view rotation, since the icon rotates with the view. In heading-up mode
+ * the bow sits on the straight-up boundary, so within `margin` of either
+ * boundary the `previous` side is kept, or heading noise would flip the icon
+ * on every update.
+ */
+export function selfVesselSide(
+  screenAngle: number,
+  previous: SelfVesselSide | null = null,
+  margin = SELF_VESSEL_SIDE_HYSTERESIS
+): SelfVesselSide {
+  if (!Number.isFinite(screenAngle)) {
+    return previous ?? 'right';
+  }
+  const a = ((screenAngle % TWO_PI) + TWO_PI) % TWO_PI;
+  const side: SelfVesselSide = a < Math.PI ? 'right' : 'left';
+  if (!previous || side === previous) {
+    return side;
+  }
+  const fromBoundary = Math.min(a, Math.abs(a - Math.PI), TWO_PI - a);
+  return fromBoundary < margin ? previous : side;
+}
 
 /** A symbol provider's own-vessel override, which stands in for the default
- * icon only: choosing any other icon type draws that built-in instead. */
+ * icon only: choosing any other icon type draws that built-in instead. With a
+ * `side`, that side's variant wins when the provider has one. */
 export function selfVesselOverride(
   mapImages: MapImageRegistry,
-  iconType: OwnVesselIconType = DEFAULT_OWN_VESSEL_ICON
+  iconType: OwnVesselIconType = DEFAULT_OWN_VESSEL_ICON,
+  side?: SelfVesselSide
 ): Icon | null {
-  return iconType === DEFAULT_OWN_VESSEL_ICON
-    ? mapImages.getExternalSymbol(VESSEL_SELF_MARKER)
+  if (iconType !== DEFAULT_OWN_VESSEL_ICON) {
+    return null;
+  }
+  const variant = side
+    ? mapImages.getExternalSymbol(
+        side === 'right' ? VESSEL_SELF_RIGHT_MARKER : VESSEL_SELF_LEFT_MARKER
+      )
     : null;
+  return variant ?? mapImages.getExternalSymbol(VESSEL_SELF_MARKER);
+}
+
+/** Whether a symbol provider overrides the own vessel at all. */
+function hasSelfVesselOverride(mapImages: MapImageRegistry): boolean {
+  return [
+    VESSEL_SELF_MARKER,
+    VESSEL_SELF_RIGHT_MARKER,
+    VESSEL_SELF_LEFT_MARKER
+  ].some((id) => mapImages.getExternalSymbol(id) !== null);
 }
 
 /** The icon type the own vessel is drawn with. Following the hull type keeps
@@ -55,24 +110,23 @@ export function selfVesselIconType(
   hullType: HullType | null | undefined,
   aisShipTypeId: number | null | undefined
 ): OwnVesselIconType {
-  if (
-    setting === HULL_TYPE_ICON &&
-    mapImages.getExternalSymbol(VESSEL_SELF_MARKER)
-  ) {
+  if (setting === HULL_TYPE_ICON && hasSelfVesselOverride(mapImages)) {
     return DEFAULT_OWN_VESSEL_ICON;
   }
   return ownVesselIconType(setting, hullType, aisShipTypeId);
 }
 
 /** The own-vessel icon at `iconScale`: the symbol provider override for the
- * default icon type, else the built-in icon for `iconType`. A fresh instance,
- * so per-render heading rotation does not mutate a shared one. */
+ * default icon type (the `side` variant first), else the built-in icon for
+ * `iconType`. A fresh instance, so per-render heading rotation does not
+ * mutate a shared one. */
 export function selfVesselIcon(
   mapImages: MapImageRegistry,
   iconScale?: number,
-  iconType: OwnVesselIconType = DEFAULT_OWN_VESSEL_ICON
+  iconType: OwnVesselIconType = DEFAULT_OWN_VESSEL_ICON,
+  side?: SelfVesselSide
 ): Icon {
-  const ext = selfVesselOverride(mapImages, iconType);
+  const ext = selfVesselOverride(mapImages, iconType, side);
   if (ext) {
     const img = ext.clone();
     img.setRotateWithView(true);
@@ -175,6 +229,9 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
   private view?: View;
   private scaledIcon: Icon | null = null;
   inactiveStyle?: Style;
+  /** The screen half the bow points into, choosing a `vessel-self-right` or
+   * `vessel-self-left` override. Kept between renders for hysteresis. */
+  private side: SelfVesselSide | null = null;
 
   constructor(
     protected changeDetectorRef: ChangeDetectorRef,
@@ -206,6 +263,7 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
     if (map) {
       this.view = map.getView();
       this.view.on('change:resolution', this.onResolutionChange);
+      this.view.on('change:rotation', this.onRotationChange);
     }
   }
 
@@ -261,6 +319,14 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
     this.parseVessel();
   };
 
+  /** The icon rotates with the view, so turning the map can move the bow
+   * into the other half of the screen. */
+  private onRotationChange = () => {
+    if (this.vessel && this.nextSide() !== this.side) {
+      this.parseVessel();
+    }
+  };
+
   /** A custom icon has no size until its image loads. Rebuild the style once
    * it does so actual-size scaling uses the real dimensions. */
   private onScaledIconChange = () => {
@@ -278,6 +344,7 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
 
   ngOnDestroy() {
     this.view?.un('change:resolution', this.onResolutionChange);
+    this.view?.un('change:rotation', this.onRotationChange);
     this.scaledIcon?.unlistenImageChange(this.onScaledIconChange);
     this.scaledIcon = null;
     this.view = undefined;
@@ -306,6 +373,7 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
       (this.vessel.getGeometry() as Point).setCoordinates(coords);
     }
     this.vessel.setId(this.id ?? 'self');
+    this.updateSide();
     const s = this.buildStyle();
     if (s) {
       const im = (s as Style).getImage();
@@ -329,6 +397,25 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
+  private nextSide(): SelfVesselSide {
+    const viewRotation =
+      this.mapComponent?.getMap()?.getView()?.getRotation() ?? 0;
+    return selfVesselSide(this.heading + viewRotation, this.side);
+  }
+
+  /** Rebuild the icon when the bow crosses into the other half of the screen,
+   * so a side-specific override takes over. */
+  private updateSide() {
+    const side = this.nextSide();
+    if (side === this.side) {
+      return;
+    }
+    this.side = side;
+    if (this.selfStyle) {
+      this.generateSelfStyle();
+    }
+  }
+
   // default self style with specified scale
   generateSelfStyle() {
     this.selfStyle = new Style({ image: this.selfIcon() });
@@ -342,7 +429,12 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
   private selfIcon(): Icon {
     this.scaledIcon?.unlistenImageChange(this.onScaledIconChange);
     this.scaledIcon = null;
-    const icon = selfVesselIcon(this.mapImages, this.iconScale, this.iconType);
+    const icon = selfVesselIcon(
+      this.mapImages,
+      this.iconScale,
+      this.iconType,
+      this.side ?? undefined
+    );
     if (this.actualSize) {
       const size = icon.getSize();
       const metresPerPixel = this.metresPerPixel();
