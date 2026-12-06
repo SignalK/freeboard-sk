@@ -418,10 +418,6 @@ export class AutopilotComponent {
     }
   }
 
-  /** Alert on an unauthorised request, otherwise show the device's message.
-   * @param error What the failed request rejected with
-   * @param prefix Leads the unauthorised alert text
-   */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   dragEventHandler(e: any, type: string) {
     this.app.debug(

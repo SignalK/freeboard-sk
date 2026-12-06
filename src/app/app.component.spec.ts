@@ -411,6 +411,7 @@ describe('AppComponent', () => {
       const el = button.nativeElement as HTMLButtonElement;
       expect(el.classList).not.toContain('button-primary');
       expect(el.getAttribute('aria-pressed')).toBe('false');
+      expect(el.getAttribute('aria-label')).toBe('Autopilot');
       expect(button.injector.get(MatTooltip).message).toBe('Engage Autopilot');
       el.click();
       expect(toggle).toHaveBeenCalledWith(false);
