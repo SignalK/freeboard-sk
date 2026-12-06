@@ -54,6 +54,7 @@ interface SeriesState<V> {
 
 interface LoadedDataset<V> {
   handle: number;
+  verticalDatum: number | undefined;
   series: SeriesState<V>[];
 }
 
@@ -70,6 +71,19 @@ export abstract class ForecastChartLayer<
   protected abstract readonly maxNodes: number;
   /** The node's style for its values, or none where it has no data. */
   protected abstract nodeStyle(values: V, node: number): Style | undefined;
+
+  /**
+   * A series now shows these values, or none (out of its times, closed).
+   * `key` stays the same for the series while its dataset is open.
+   */
+  protected seriesShown(
+    _key: object,
+    _series: ForecastSeries,
+    _values: V | undefined,
+    _verticalDatum: number | undefined
+  ): void {
+    // Most forecasts are only drawn.
+  }
 
   protected chart = input.required<FBChart>();
   protected zIndex = input.required<number>();
@@ -212,6 +226,9 @@ export abstract class ForecastChartLayer<
     for (const entry of this.loaded.values()) {
       if (!(entry instanceof Promise)) {
         this.forecasts.close(entry.handle);
+        for (const s of entry.series) {
+          this.seriesShown(s, s.series, undefined, entry.verticalDatum);
+        }
       }
     }
     this.loaded.clear();
@@ -293,6 +310,7 @@ export abstract class ForecastChartLayer<
       }
       const entry: LoadedDataset<V> = {
         handle: opened.handle,
+        verticalDatum: opened.verticalDatum,
         series: opened.series.map((series) => ({
           series,
           features: [],
@@ -331,14 +349,14 @@ export abstract class ForecastChartLayer<
       }
       s.wanted = frame;
       if (frame < 0) {
-        this.showValues(s, -1, undefined);
+        this.showValues(entry, s, -1, undefined);
         continue;
       }
       this.forecasts
         .read<V>(entry.handle, index, frame)
         .then((values) => {
           if (s.wanted === frame && !this.destroyed) {
-            this.showValues(s, frame, values);
+            this.showValues(entry, s, frame, values);
           }
         })
         .catch((err: unknown) => {
@@ -348,10 +366,16 @@ export abstract class ForecastChartLayer<
     }
   }
 
-  private showValues(s: SeriesState<V>, frame: number, values: V | undefined) {
+  private showValues(
+    entry: LoadedDataset<V>,
+    s: SeriesState<V>,
+    frame: number,
+    values: V | undefined
+  ) {
     const shown = s.values !== undefined;
     s.frame = frame;
     s.values = values;
+    this.seriesShown(s, s.series, values, entry.verticalDatum);
     if (values && !shown) {
       this.source.addFeatures(s.features);
     } else if (!values && shown) {

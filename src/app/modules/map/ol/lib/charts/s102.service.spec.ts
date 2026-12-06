@@ -19,7 +19,8 @@ const settings: DepthSettings = {
   safetyDepth: 3,
   deepDepth: 6,
   colors: 4,
-  colorTable: 0
+  colorTable: 0,
+  waterLevelAdjustment: true
 };
 
 describe('S-102 datasets', () => {

@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import type { Extent } from 'ol/extent';
 import { DEPTH_SHADES, type DepthContours } from '@dirkwa/s-100/depth';
-import type { S102Grid } from '@dirkwa/s-100/s102';
+import type { S102Dataset } from '@dirkwa/s-100/s102';
 
 import { reaches } from './s101.service';
 import type { Options as S57Options } from './s57.service';
@@ -26,7 +26,12 @@ export interface S102DatasetEntry {
 /** How the S-57 settings draw depths: the depth shades and the safety contour. */
 export type DepthSettings = Pick<
   S57Options,
-  'shallowDepth' | 'safetyDepth' | 'deepDepth' | 'colors' | 'colorTable'
+  | 'shallowDepth'
+  | 'safetyDepth'
+  | 'deepDepth'
+  | 'colors'
+  | 'colorTable'
+  | 'waterLevelAdjustment'
 >;
 
 /** The datasets reaching into any of the views (lon/lat). */
@@ -52,7 +57,8 @@ export function depthSettingsKey(settings: DepthSettings): string {
     settings.safetyDepth,
     settings.deepDepth,
     settings.colors,
-    settings.colorTable
+    settings.colorTable,
+    settings.waterLevelAdjustment
   ]);
 }
 
@@ -81,11 +87,11 @@ export class S102Service {
   private nextId = 0;
   private pending = new Map<
     number,
-    { resolve: (g: S102Grid[]) => void; reject: (e: Error) => void }
+    { resolve: (d: S102Dataset) => void; reject: (e: Error) => void }
   >();
 
-  /** The dataset's grids; the bytes go to the worker and are gone here. */
-  read(bytes: Uint8Array): Promise<S102Grid[]> {
+  /** The dataset; the bytes go to the worker and are gone here. */
+  read(bytes: Uint8Array): Promise<S102Dataset> {
     const worker = this.reader();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -103,11 +109,13 @@ export class S102Service {
     });
     worker.addEventListener(
       'message',
-      (e: MessageEvent<{ id: number; grids?: S102Grid[]; error?: string }>) => {
+      (
+        e: MessageEvent<{ id: number; dataset?: S102Dataset; error?: string }>
+      ) => {
         const p = this.pending.get(e.data.id);
         this.pending.delete(e.data.id);
-        if (e.data.grids) {
-          p?.resolve(e.data.grids);
+        if (e.data.dataset) {
+          p?.resolve(e.data.dataset);
         } else {
           p?.reject(new Error(e.data.error ?? 'S-102 dataset not read'));
         }

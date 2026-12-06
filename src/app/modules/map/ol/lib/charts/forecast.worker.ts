@@ -30,6 +30,7 @@ addEventListener('message', (e: MessageEvent<ForecastRequest>) => {
         postMessage({
           id: msg.id,
           handle,
+          verticalDatum: ds.verticalDatum,
           series: ds.series.map(({ bounds, geometry, times }) => ({
             bounds,
             geometry,

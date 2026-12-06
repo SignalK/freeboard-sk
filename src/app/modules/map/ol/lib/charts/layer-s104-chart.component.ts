@@ -4,8 +4,9 @@ import { Circle, Fill, Stroke, Style, Text } from 'ol/style';
 import type { WaterLevel } from '@dirkwa/s-100/s104';
 
 import { AppFacade } from 'src/app/app.facade';
-import { waterLevelText } from './forecast.service';
+import { waterLevelText, type ForecastSeries } from './forecast.service';
 import { ForecastChartLayer } from './layer-forecast-chart';
+import { WaterLevelService } from './water-level.service';
 
 /** S-104: the water level in black on white, in metres or the user's unit. */
 const LABEL_TEXT = '#000000';
@@ -34,7 +35,26 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
   protected readonly product = 'S-104';
   protected readonly maxNodes = 400;
   private app = inject(AppFacade);
+  private waterLevels = inject(WaterLevelService);
   private labels = new Map<string, Style>();
+
+  /** S-102 charts draw their depths with the water level shown here. */
+  protected override seriesShown(
+    key: object,
+    series: ForecastSeries,
+    values: WaterLevel | undefined,
+    verticalDatum: number | undefined
+  ) {
+    this.waterLevels.set(
+      key,
+      values && {
+        bounds: series.bounds,
+        geometry: series.geometry,
+        height: values.height,
+        verticalDatum
+      }
+    );
+  }
 
   protected nodeStyle(values: WaterLevel, node: number): Style | undefined {
     const height = values.height[node];

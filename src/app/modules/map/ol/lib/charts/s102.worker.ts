@@ -12,7 +12,7 @@ addEventListener(
           g.depth.buffer,
           g.uncertainty.buffer
         ]);
-        postMessage({ id, grids: ds.grids }, buffers);
+        postMessage({ id, dataset: ds }, buffers);
       },
       (err: unknown) => postMessage({ id, error: String(err) })
     );

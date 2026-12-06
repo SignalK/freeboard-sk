@@ -16,6 +16,8 @@ export interface ForecastSeries {
 export interface OpenForecast {
   handle: number;
   series: ForecastSeries[];
+  /** The S-100 vertical datum code, where the product gives one. */
+  verticalDatum: number | undefined;
 }
 
 export type ForecastRequest =
@@ -27,6 +29,7 @@ interface ForecastReply {
   id: number;
   handle?: number;
   series?: ForecastSeries[];
+  verticalDatum?: number;
   values?: object;
   error?: string;
 }
@@ -93,7 +96,11 @@ export class ForecastService {
       (id) => ({ op: 'open', id, product, bytes }),
       [bytes.buffer as ArrayBuffer]
     );
-    return { handle: reply.handle ?? -1, series: reply.series ?? [] };
+    return {
+      handle: reply.handle ?? -1,
+      series: reply.series ?? [],
+      verticalDatum: reply.verticalDatum
+    };
   }
 
   /** The values of every node of a series at one of its times. */

@@ -41,14 +41,16 @@ import {
   type S102DatasetEntry,
   type S102DatasetList
 } from './s102.service';
+import { adjustedDepths, WaterLevelService } from './water-level.service';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
 interface LoadedDataset {
   grids: S102Grid[];
+  verticalDatum: number;
   images: ImageLayer<ImageStatic>[];
   contour: Feature[];
-  /** The depth settings the images and the contour were drawn with. */
+  /** The depth settings and water levels the images and the contour were drawn with. */
   drawn: string;
 }
 
@@ -66,6 +68,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private mapComponent = inject(MapComponent);
   private s57 = inject(S57Service);
   private s102 = inject(S102Service);
+  private waterLevels = inject(WaterLevelService);
   private changeDetectorRef = inject(ChangeDetectorRef);
 
   private group?: LayerGroup;
@@ -77,6 +80,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private loaded = new globalThis.Map<string, LoadedDataset | Promise<void>>();
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
+  private waterLevelSub?: Subscription;
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -111,6 +115,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       unByKey(this.moveKey);
     }
     this.refreshSub?.unsubscribe();
+    this.waterLevelSub?.unsubscribe();
     const map = this.mapComponent.getMap();
     if (this.group && map) {
       map.removeLayer(this.group);
@@ -133,6 +138,9 @@ export class S102ChartLayerComponent implements OnDestroy {
     // The depth shades' colours come from the S-57 colour table.
     this.s57.fetchSymbols();
     this.refreshSub = this.s57.refresh.subscribe(() => this.drawAgain());
+    this.waterLevelSub = this.waterLevels.changed.subscribe(() =>
+      this.drawAgain()
+    );
     this.moveKey = map.on('moveend', () => this.update());
     this.load(chart);
   }
@@ -244,7 +252,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
-      const grids = await this.s102.read(
+      const { grids, verticalDatum } = await this.s102.read(
         new Uint8Array(await res.arrayBuffer())
       );
       if (!this.current(generation)) {
@@ -252,6 +260,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       }
       const entry: LoadedDataset = {
         grids,
+        verticalDatum,
         images: [],
         contour: [],
         drawn: ''
@@ -281,10 +290,21 @@ export class S102ChartLayerComponent implements OnDestroy {
    */
   private draw(entry: LoadedDataset) {
     const settings = this.s57.options;
-    const key = depthSettingsKey(settings);
     const palette = depthPalette((name) => this.s57.getColor(name));
     const contourColor = this.s57.getColor('DEPSC');
-    if (!palette || !contourColor || entry.drawn === key) {
+    if (!palette || !contourColor) {
+      return;
+    }
+    // Depths as the water stands, where an S-104 chart on the map shows its level.
+    const depths = entry.grids.map((grid) =>
+      settings.waterLevelAdjustment
+        ? adjustedDepths(grid, entry.verticalDatum, this.waterLevels.list())
+        : undefined
+    );
+    const key = `${depthSettingsKey(settings)}|${
+      depths.some((d) => d) ? this.waterLevels.version : ''
+    }`;
+    if (entry.drawn === key) {
       return;
     }
     this.contourStyle = new Style({
@@ -293,7 +313,11 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.remove(entry);
     const contours = depthContours(settings);
     const twoShades = settings.colors === 2;
-    entry.images = entry.grids.map((grid) => {
+    const grids = entry.grids.map((grid, i) => {
+      const depth = depths[i];
+      return depth ? { ...grid, depth } : grid;
+    });
+    entry.images = grids.map((grid) => {
       const layer = new ImageLayer({
         source: new ImageStatic({
           url: imageUrl(grid, contours, palette, twoShades),
@@ -306,7 +330,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       this.group?.getLayers().insertAt(0, layer);
       return layer;
     });
-    entry.contour = entry.grids.flatMap((grid) =>
+    entry.contour = grids.flatMap((grid) =>
       depthContour(grid, contours.safety).map(
         (line) => new Feature(new LineString(line.map((p) => fromLonLat(p))))
       )
