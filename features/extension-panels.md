@@ -30,6 +30,12 @@ button, for example, may appear only while a recording runs. The buttons below c
 the gap, and a button that comes back returns to the same place. Hiding a button never
 closes the panel or window it opened.
 
+A plugin can draw its button with a picture of its own instead of one of
+Freeboard's standard icons. The picture is the same wherever the button
+appears: on the toolbar, in the **…** menu, and as the Action Button. It
+keeps the plugin's own colors whatever state the button shows. If Freeboard
+can't find the picture, the button shows a standard icon instead.
+
 A plugin's button can also show its state, the way Freeboard's own Alarms
 button does. It can carry a count badge (shown as 99+ above 99), light up while
 something is switched on, turn orange for a warning or red for an alarm, or use

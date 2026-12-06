@@ -15,7 +15,8 @@ tap a place or object on the chart, such as the destination of a route it will p
 Right-click a spot on the chart, or press and hold it on a touch screen. Plugin commands
 for that spot appear at the bottom of the menu, below Freeboard's own items, under the
 heading **This position**. The name of the plugin that provides each command is shown
-beside it.
+beside it. A command's icon may be a picture of the plugin's own, here and in
+popovers.
 
 Right-click an object and its commands appear as well, in their own group headed by the
 object's name, above **This position**. Plugins can offer commands on:
