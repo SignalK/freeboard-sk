@@ -920,6 +920,36 @@ the shared template:
 To check it in a spec, assert that the icon is **not** inside the label:
 `expect(button.querySelector('.mdc-button__label mat-icon')).toBeNull()`.
 
+### Judging a direction on screen in heading-up: use the target rotation, not the view's
+
+**The trap.** Anything that depends on where a feature points *on screen*, rather
+than on the map, needs the heading plus the map's rotation. The obvious source for
+the rotation is the OpenLayers view (`view.getRotation()`, or a `change:rotation`
+listener). In heading-up mode that value trails the heading, in two ways:
+
+- **With animation on**, `view.directive.ts` glides the view to its new rotation
+  over most of the interval to the next update, while a vessel's heading input
+  changes at once.
+- **With animation off**, the `olView` directive on `ol-map` sets the new rotation
+  in its own `ngOnChanges`, before child layers such as `fb-vessel` receive the
+  new heading, so a rotation listener sees the old heading with the new rotation.
+
+Either way the on-screen angle is briefly off by the whole heading step. In
+heading-up the bow should stay at straight up, but a boat turning 10°/s with 1 Hz
+updates, or one recovering from a data gap, knocks it well off for a moment, and
+logic with a threshold reads that moment as real. The first cut of #1508 chose a
+left- or right-facing own-vessel icon this way, and it flipped to the direction of
+every hard turn.
+
+**What to do instead.** Use the rotation the map is being *set to*: `fb-map`'s
+`mapRotation()` signal, which is what feeds the view's `[rotation]` input. In
+heading-up it is updated in the same `onVessels()` pass as the vessel data, so a
+layer that takes it as an input gets the heading and the rotation in the same
+change. Nothing else turns the view (Freeboard has no rotate gestures, see
+`mapInteractions()` in `mapconfig.ts`), so it is the whole truth. The same lag is
+why `centerVessel()` passes `mapRotation()` to `calcMapCenter` instead of
+`app.mapViewRotation` (#715).
+
 ## When testing
 
 ### `ng test` / `ng build` don't exit
