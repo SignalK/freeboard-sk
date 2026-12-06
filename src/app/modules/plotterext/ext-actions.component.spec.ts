@@ -72,6 +72,9 @@ describe('ExtActionsComponent art', () => {
     expect(ownIcon.getAttribute('data-mat-icon-name')).toBe('sextant');
     expect(ownIcon.querySelector('circle')).toBeTruthy();
     expect(own.textContent).not.toContain('explore');
+    // in the button's leading icon slot, not its label
+    expect(own.querySelector('.mdc-button__label mat-icon')).toBeNull();
+    expect(plain.querySelector('.mdc-button__label mat-icon')).toBeNull();
 
     expect(unknown.querySelector('mat-icon')!.textContent).toBe('calculate');
     expect(plain.querySelector('mat-icon')!.textContent).toBe('extension');
