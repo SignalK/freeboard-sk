@@ -879,6 +879,7 @@ export class AppComponent {
     return this.plotterExt.toolbarButtons().map((entry) => ({
       id: extensionButtonId(entry.extension, entry.button.id),
       icon: entry.button.icon || 'extension',
+      svgIcon: this.symbols.extensionIcon(entry.button.symbol),
       // the title becomes a visible menu label, so never leave it blank
       tooltip: entry.button.title || entry.extensionName,
       ...decorationToolbarFields(entry.decoration),

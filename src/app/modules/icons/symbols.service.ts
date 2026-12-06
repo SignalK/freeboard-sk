@@ -293,6 +293,19 @@ export class SymbolService implements SymbolRegistryLike {
     );
   }
 
+  /**
+   * The registered icon name of a plotter extension's `symbol` reference, or
+   * undefined when the reference names no provider symbol, so the caller draws
+   * the extension's `icon` instead. Only an exact `namespace:id`: unlike a
+   * stored skIcon, a bare id or `default:` never names a built-in here.
+   * Reactive: the answer changes when the symbols reload.
+   */
+  extensionIcon(ref: unknown): string | undefined {
+    this.revision();
+    if (typeof ref !== 'string' || isDefaultNs(ref)) return undefined;
+    return this.byRef.has(ref) ? ref : undefined;
+  }
+
   /** True when a built-in id has an fsk override. */
   hasExternalVersion(id: string): boolean {
     return this.overrides.has(id);

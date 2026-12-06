@@ -1255,7 +1255,11 @@
           (contextmenu)="$event.preventDefault()"
           (click)="onExtensionAction(a, group.target)"
         >
-          <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+          @if (symbols.extensionIcon(a.action.symbol); as svgIcon) {
+            <mat-icon [svgIcon]="svgIcon"></mat-icon>
+          } @else {
+            <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+          }
           <span>{{ a.action.title }}</span>
           <span class="ext-menu-source">{{ a.extensionName }}</span>
         </button>

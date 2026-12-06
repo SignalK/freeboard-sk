@@ -299,7 +299,8 @@ required and optional capabilities and lists your contributions. A real one
   manifest), optional `lifecycle`.
 - **Panel:** `id`, `title`, `type: 'iframe'`, `url`, optional `lifecycle`.
 - **Button:** `id`, `title`, `slot` (`mapToolbar` is the well-known slot),
-  `icon` (Material icon name), `visible?` (capability `buttons.visibility`:
+  `icon` (Material icon name), `symbol?` (your own art; see *Your own button
+  art* below), `visible?` (capability `buttons.visibility`:
   start hidden, then `client.call('buttons.setVisibility', { ids, visible })`
   from your code; not remembered across reloads), `style?` / `colors?` /
   `badge?` (capability `buttons.decorations`: the starting decorations, then
@@ -314,7 +315,7 @@ required and optional capabilities and lists your contributions. A real one
   `windows`; see *Windows* below) or
   `{ type: 'publish', topic, params?, scope? }` (see *Publishing your own
   events* below; `sendMessage` is its deprecated alias).
-- **Action:** `id`, `title`, `icon?`, `targets`, `action` (the button action
+- **Action:** `id`, `title`, `icon?`, `symbol?`, `targets`, `action` (the button action
   types), `default?`, `visible?` — see *Adding actions to the chart* below.
 - **Background:** `id`, `title?`, `type: 'iframe'`, `url`.
 
@@ -334,6 +335,34 @@ required and optional capabilities and lists your contributions. A real one
   so `lifecycle` can be left out. A host may unload a placed widget while its
   area is not shown, such as a closed side panel, and load it again later, so
   keep settings in instance state rather than in memory.
+
+### Your own button art
+
+A Material icon is the quick choice, but a button or action can carry your own
+art. Publish it as a symbol of the Signal K `symbols` resource type (see the
+[Symbols API](symbols-api.md)) and name it in `symbol`; keep `icon` as the
+fallback for a host that cannot resolve it:
+
+```js
+buttons: [
+  {
+    id: 'open-sights',
+    title: 'Sights',
+    slot: 'mapToolbar',
+    icon: 'explore',                 // fallback
+    symbol: 'my-sights:sextant',     // your own art
+    action: { type: 'togglePanel', panel: 'sights' }
+  }
+]
+```
+
+To publish the symbol, register your plugin as a read-only `symbols` provider
+(the Symbols API's *Provider Behavior* section has the methods) and list the
+SVG under an alias in a namespace of your own (`my-sights:sextant`). Serve the
+SVG outside `/plugins`, as you serve your iframe assets, so read-only users can
+load it. Draw it square, with explicit colours: hosts draw it as authored,
+whatever the button's `style` and by day and by night alike, so it must read
+on every background the button can show.
 
 ## Inside an extension iframe
 

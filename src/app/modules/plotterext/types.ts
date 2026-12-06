@@ -148,8 +148,9 @@ export interface ButtonContribution {
   id: string;
   title: string;
   slot?: string;
-  /** Material icon name rendered by this host (generic `symbol` refs TBD). */
+  /** Material icon name, drawn when `symbol` is absent or unknown. */
   icon?: string;
+  /** Symbols API reference (`namespace:id`) to the button's own art. */
   symbol?: string;
   /**
    * Button action. `openPanel`/`togglePanel` target a `panel` from the same
@@ -193,6 +194,8 @@ export interface ActionContribution {
   id: string;
   title: string;
   icon?: string;
+  /** Symbols API reference (`namespace:id`), drawn in place of `icon`. */
+  symbol?: string;
   /** Target kinds, or kinds narrowed with `match` / `self` (raw manifest JSON). */
   targets: unknown[];
   action: ButtonContribution['action'];

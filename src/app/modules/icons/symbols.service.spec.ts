@@ -1,3 +1,4 @@
+import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 import { describe, expect, it } from 'vitest';
@@ -88,5 +89,66 @@ describe('SymbolService reloads', () => {
     expect(mapImages.getExternalSymbol('vessel-self')?.getSrc()).toBe(
       '/plugin/self.svg'
     );
+  });
+});
+
+/**
+ * A plotter extension names its own button or action art with `symbol`, a
+ * Symbols API reference. It is drawn only when it names a provider symbol;
+ * otherwise the extension's Material `icon` stands in.
+ */
+describe('SymbolService extension art', () => {
+  const sextant = {
+    uuid: 'sights-sextant',
+    name: 'Sextant',
+    url: '/plotterext/my-sights/sextant.svg',
+    mediaType: 'image/svg+xml',
+    alias: ['my-sights:sextant']
+  };
+
+  const service = (responses: Array<() => Observable<unknown>>) => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AppFacade, useValue: { skApiVersion: 2 } },
+        {
+          provide: SignalKClient,
+          useValue: {
+            api: {
+              get: () => (responses.shift() as () => Observable<unknown>)()
+            }
+          }
+        }
+      ]
+    });
+    return TestBed.inject(SymbolService);
+  };
+
+  it('names a provider symbol by its exact reference, and nothing else', async () => {
+    const symbols = service([() => of({ [sextant.uuid]: sextant })]);
+    await symbols.load();
+
+    expect(symbols.extensionIcon('my-sights:sextant')).toBe(
+      'my-sights:sextant'
+    );
+    expect(symbols.extensionIcon('my-sights:astrolabe')).toBeUndefined();
+    // a bare id or default: is a stored skIcon's way to a built-in, not this
+    expect(symbols.extensionIcon('sextant')).toBeUndefined();
+    expect(symbols.extensionIcon('default:waypoint')).toBeUndefined();
+    expect(symbols.extensionIcon(undefined)).toBeUndefined();
+    expect(symbols.extensionIcon(42)).toBeUndefined();
+  });
+
+  it('draws the art once the symbols load, and stops when they go', async () => {
+    const symbols = service([
+      () => of({ [sextant.uuid]: sextant }),
+      () => of({})
+    ]);
+    const drawn = computed(() => symbols.extensionIcon('my-sights:sextant'));
+
+    expect(drawn()).toBeUndefined();
+    await symbols.load();
+    expect(drawn()).toBe('my-sights:sextant');
+    await symbols.load();
+    expect(drawn()).toBeUndefined();
   });
 });

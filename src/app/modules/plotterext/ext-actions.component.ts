@@ -16,6 +16,7 @@ import { MatMenuModule } from '@angular/material/menu';
 
 import { PlotterExtensionService } from './plotterext.service';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
+import { SymbolService } from 'src/app/modules/icons/symbols.service';
 import type { SelectedTarget, UsableAction } from './actions';
 
 /** More than this many actions go into a menu instead of a row of buttons. */
@@ -35,7 +36,11 @@ export const POPOVER_ACTION_BUTTONS = 4;
         <mat-menu #more="matMenu">
           @for (a of actions(); track a.extension + '/' + a.action.id) {
             <button mat-menu-item (click)="choose(a)">
-              <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+              @if (symbolIcon(a); as svgIcon) {
+                <mat-icon [svgIcon]="svgIcon"></mat-icon>
+              } @else {
+                <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+              }
               <span>{{ a.action.title }}</span>
               <span class="ext-source">{{ a.extensionName }}</span>
             </button>
@@ -49,7 +54,11 @@ export const POPOVER_ACTION_BUTTONS = 4;
           <div class="ext-buttons">
             @for (a of g.actions; track a.action.id) {
               <button mat-button (click)="choose(a)">
-                <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+                @if (symbolIcon(a); as svgIcon) {
+                  <mat-icon [svgIcon]="svgIcon"></mat-icon>
+                } @else {
+                  <mat-icon>{{ a.action.icon || 'extension' }}</mat-icon>
+                }
                 {{ a.action.title }}
               </button>
             }
@@ -90,6 +99,7 @@ export class ExtActionsComponent {
   protected readonly maxButtons = POPOVER_ACTION_BUTTONS;
   private service = inject(PlotterExtensionService);
   private mapInteract = inject(FBMapInteractService);
+  private symbols = inject(SymbolService);
 
   /** None during a pick, a modal interaction. */
   protected actions = computed<UsableAction[]>(() => {
@@ -115,6 +125,10 @@ export class ExtActionsComponent {
     }
     return groups;
   });
+
+  protected symbolIcon(a: UsableAction): string | undefined {
+    return this.symbols.extensionIcon(a.action.symbol);
+  }
 
   protected choose(a: UsableAction) {
     const t = this.target();

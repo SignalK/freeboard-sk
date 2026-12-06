@@ -81,7 +81,11 @@ import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.s
           [matBadgeHidden]="!item.badge"
           (click)="item.action?.()"
         >
-          <mat-icon>{{ item.icon || 'extension' }}</mat-icon>
+          @if (item.svgIcon) {
+            <mat-icon [svgIcon]="item.svgIcon"></mat-icon>
+          } @else {
+            <mat-icon>{{ item.icon || 'extension' }}</mat-icon>
+          }
         </button>
       }
     </div>
