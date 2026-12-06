@@ -406,7 +406,7 @@ describe('own-vessel left/right overrides (#1508)', () => {
       );
     });
 
-    it('falls back to the built-in when there is no override at all', () => {
+    it('falls back to the built-in without the variant or vessel-self', () => {
       const images = registry({
         'vessel-self-right': new Icon({ src: './self-right.svg' })
       });
@@ -422,19 +422,19 @@ describe('own-vessel left/right overrides (#1508)', () => {
       ).toContain('self_catamaran.svg');
     });
 
-    it('keeps a variant-only override when following the hull type', () => {
+    it('needs vessel-self to stand in for the hull type icon', () => {
       const images = registry({
         'vessel-self-right': new Icon({ src: './self-right.svg' })
       });
       expect(selfVesselIconType(images, 'hullType', 'catamaran', 36)).toBe(
-        'classic'
+        'catamaran'
       );
     });
   });
 
   describe('VesselComponent', () => {
     const component = (heading: number, viewRotation = 0) => {
-      const view = new View({ rotation: deg(viewRotation) });
+      const view = new View();
       const c = new VesselComponent(
         { detach: (): void => undefined } as unknown as ChangeDetectorRef,
         {
@@ -450,11 +450,12 @@ describe('own-vessel left/right overrides (#1508)', () => {
         id: 'self',
         position: [1, 2],
         heading: deg(heading),
+        viewRotation: deg(viewRotation),
         stale: false,
         iconType: 'classic'
       });
       c.ngOnInit();
-      return { c, view };
+      return c;
     };
     const src = (c: VesselComponent) =>
       ((c.vessel?.getStyle() as Style).getImage() as Icon).getSrc();
@@ -463,14 +464,21 @@ describe('own-vessel left/right overrides (#1508)', () => {
       c.heading = deg(heading);
       c.ngOnChanges({ heading: new SimpleChange(previous, c.heading, false) });
     };
+    const turnMap = (c: VesselComponent, rotation: number) => {
+      const previous = c.viewRotation;
+      c.viewRotation = deg(rotation);
+      c.ngOnChanges({
+        viewRotation: new SimpleChange(previous, c.viewRotation, false)
+      });
+    };
 
     it('draws the variant for the half the bow points into', () => {
-      expect(src(component(90).c)).toContain('self-right.svg');
-      expect(src(component(270).c)).toContain('self-left.svg');
+      expect(src(component(90))).toContain('self-right.svg');
+      expect(src(component(270))).toContain('self-left.svg');
     });
 
     it('rotates the variant to the heading', () => {
-      const { c } = component(120);
+      const c = component(120);
       const image = (c.vessel?.getStyle() as Style).getImage() as Icon;
       expect(image.getRotation()).toBeCloseTo(deg(120));
       expect(image.getRotateWithView()).toBe(true);
@@ -478,20 +486,44 @@ describe('own-vessel left/right overrides (#1508)', () => {
 
     it('adds the view rotation to the heading', () => {
       // heading 60° on a map turned 120° anticlockwise: the bow is on the left
-      expect(src(component(60, -120).c)).toContain('self-left.svg');
+      expect(src(component(60, -120))).toContain('self-left.svg');
     });
 
     it('switches variant when the map turns', () => {
-      const { c, view } = component(60);
+      const c = component(60);
       expect(src(c)).toContain('self-right.svg');
 
-      view.setRotation(deg(-120));
+      turnMap(c, -120);
 
       expect(src(c)).toContain('self-left.svg');
     });
 
+    it('keeps its side in heading-up mode through hard turns', () => {
+      const c = component(0);
+      const side = src(c);
+      // 30° per update, the map turned to the new heading in the same update
+      for (let heading = 30; heading <= 720; heading += 30) {
+        c.heading = deg(heading);
+        c.viewRotation = -deg(heading);
+        c.ngOnChanges({
+          heading: new SimpleChange(0, c.heading, false),
+          viewRotation: new SimpleChange(0, c.viewRotation, false)
+        });
+        expect(src(c)).toBe(side);
+      }
+      for (let heading = 690; heading >= 0; heading -= 30) {
+        c.heading = deg(heading);
+        c.viewRotation = -deg(heading);
+        c.ngOnChanges({
+          heading: new SimpleChange(0, c.heading, false),
+          viewRotation: new SimpleChange(0, c.viewRotation, false)
+        });
+        expect(src(c)).toBe(side);
+      }
+    });
+
     it('does not flip on heading noise around straight up', () => {
-      const { c } = component(20);
+      const c = component(20);
       expect(src(c)).toContain('self-right.svg');
 
       steer(c, 355);
@@ -507,7 +539,7 @@ describe('own-vessel left/right overrides (#1508)', () => {
     });
 
     it('dims the variant while another vessel is selected', () => {
-      const { c } = component(270);
+      const c = component(270);
       c.activeId = 'other';
       c.parseVessel();
       const image = (c.vessel?.getStyle() as Style).getImage() as Icon;

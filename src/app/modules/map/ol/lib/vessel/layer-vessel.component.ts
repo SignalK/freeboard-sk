@@ -93,15 +93,6 @@ export function selfVesselOverride(
   return variant ?? mapImages.getExternalSymbol(VESSEL_SELF_MARKER);
 }
 
-/** Whether a symbol provider overrides the own vessel at all. */
-function hasSelfVesselOverride(mapImages: MapImageRegistry): boolean {
-  return [
-    VESSEL_SELF_MARKER,
-    VESSEL_SELF_RIGHT_MARKER,
-    VESSEL_SELF_LEFT_MARKER
-  ].some((id) => mapImages.getExternalSymbol(id) !== null);
-}
-
 /** The icon type the own vessel is drawn with. Following the hull type keeps
  * a symbol provider's override: it stands in for any icon not picked by hand. */
 export function selfVesselIconType(
@@ -110,7 +101,10 @@ export function selfVesselIconType(
   hullType: HullType | null | undefined,
   aisShipTypeId: number | null | undefined
 ): OwnVesselIconType {
-  if (setting === HULL_TYPE_ICON && hasSelfVesselOverride(mapImages)) {
+  if (
+    setting === HULL_TYPE_ICON &&
+    mapImages.getExternalSymbol(VESSEL_SELF_MARKER)
+  ) {
     return DEFAULT_OWN_VESSEL_ICON;
   }
   return ownVesselIconType(setting, hullType, aisShipTypeId);
@@ -201,6 +195,11 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
   @Input() activeId?: string | null;
   @Input() position?: Coordinate | null;
   @Input() heading = 0;
+  /** The rotation the map view is set to (heading-up). The icon rotates with
+   * the view, so the bow's side of the screen is judged against this target:
+   * the view itself trails a heading change while it glides there, and that
+   * lag alone would push the bow past the side-switch margin in a hard turn. */
+  @Input() viewRotation = 0;
   @Input() vesselStyles?: { [key: string]: Style };
   @Input() fixedLocation?: boolean;
   /** Position is no longer being updated — dim the icon and flag it. */
@@ -263,7 +262,6 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
     if (map) {
       this.view = map.getView();
       this.view.on('change:resolution', this.onResolutionChange);
-      this.view.on('change:rotation', this.onRotationChange);
     }
   }
 
@@ -278,6 +276,7 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
           key === 'activeId' ||
           key === 'position' ||
           key === 'heading' ||
+          key === 'viewRotation' ||
           key === 'stale'
         ) {
           if (this.source) {
@@ -319,14 +318,6 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
     this.parseVessel();
   };
 
-  /** The icon rotates with the view, so turning the map can move the bow
-   * into the other half of the screen. */
-  private onRotationChange = () => {
-    if (this.vessel && this.nextSide() !== this.side) {
-      this.parseVessel();
-    }
-  };
-
   /** A custom icon has no size until its image loads. Rebuild the style once
    * it does so actual-size scaling uses the real dimensions. */
   private onScaledIconChange = () => {
@@ -344,7 +335,6 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
 
   ngOnDestroy() {
     this.view?.un('change:resolution', this.onResolutionChange);
-    this.view?.un('change:rotation', this.onRotationChange);
     this.scaledIcon?.unlistenImageChange(this.onScaledIconChange);
     this.scaledIcon = null;
     this.view = undefined;
@@ -397,16 +387,10 @@ export class VesselComponent implements OnInit, OnDestroy, OnChanges {
     }
   }
 
-  private nextSide(): SelfVesselSide {
-    const viewRotation =
-      this.mapComponent?.getMap()?.getView()?.getRotation() ?? 0;
-    return selfVesselSide(this.heading + viewRotation, this.side);
-  }
-
   /** Rebuild the icon when the bow crosses into the other half of the screen,
    * so a side-specific override takes over. */
   private updateSide() {
-    const side = this.nextSide();
+    const side = selfVesselSide(this.heading + this.viewRotation, this.side);
     if (side === this.side) {
       return;
     }

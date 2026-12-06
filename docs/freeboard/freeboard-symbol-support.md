@@ -144,8 +144,11 @@ heading. To stop heading noise flipping the icon, the side only changes once
 the bow is more than 10° past straight up or straight down. A missing variant
 falls back to `vessel-self`, then to the built-in, so a provider can ship just
 one, for example `vessel-self-right` as a mirror image of its `vessel-self`.
-The variants are drawn exactly like `vessel-self` (same icon types, size,
-*actual size* stretching and dimming) with their own `anchor`.
+Publish `vessel-self` alongside any variant: it covers the missing side, and
+only `vessel-self` stands in for the hull type icon (the default setting).
+Like `vessel-self`, the variants replace only the Default vessel symbol, and
+are drawn the same way (size, *actual size* stretching and dimming) with their
+own `anchor`.
 
 **AIS vessel icons** (by ship class/state; rotate to `orientation`):
 
@@ -227,8 +230,9 @@ that kind uses it.
 - **`scale` is honoured, except in three places**, where Freeboard sets the
   size itself:
   - **`vessel-self`** and its `-right` / `-left` variants are drawn at the
-    user's vessel icon size (Settings → Vessels; default 0.9). With *actual size* on, it is also stretched on each
-    axis to the vessel's length and beam when those are larger than that size.
+    user's vessel icon size (Settings → Vessels; default 0.9). With *actual
+    size* on, they are also stretched on each axis to the vessel's length and
+    beam when those are larger than that size.
   - **`oceanCurrentIndicator-arrow`** is scaled from 0.65 to 1.15 by current
     speed.
   - **`tidalCurrentIndicator-arrow`** is scaled to `pixelSize / 24`, where
