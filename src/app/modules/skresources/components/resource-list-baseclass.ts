@@ -79,16 +79,49 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
   }
 
   /**
-   * @description Toggle selections on / off
+   * @description Toggle selections on / off. While the filter narrows the
+   * list, only the listed rows change, as ticking each one would. Otherwise
+   * every entry does, and "all" stays the unfiltered state that also shows
+   * resources created later.
    * @param checked Determines if all checkboxes are checked or unchecked
    */
   protected toggleAll(checked: boolean) {
+    const listed = untracked(this.filteredList);
+    if (listed.length < this.fullList.length) {
+      // the listed rows are the fullList entries themselves
+      const changed = listed.filter((item) => !!item[2] !== checked);
+      changed.forEach((item) => (item[2] = checked));
+      this.alignSelections();
+      this.syncSelections();
+      if (changed.length) {
+        this.showListed(checked, changed);
+      }
+      return;
+    }
     this.markAll(checked);
     if (checked) {
       this.skres.selectionUnfilter(this.collection);
     } else {
       this.skres.selectionClear(this.collection);
     }
+    this.showAll(checked);
+  }
+
+  /**
+   * Show or hide every resource of the collection: select all with nothing
+   * filtered out.
+   * @override
+   */
+  protected showAll(_checked: boolean) {
+    // overridable
+  }
+
+  /**
+   * Show or hide `entries`, the listed rows select all just changed.
+   * @override
+   */
+  protected showListed(_checked: boolean, _entries: T[]) {
+    // overridable
   }
 
   /** Check or uncheck every entry, leaving the selections alone. */
@@ -110,9 +143,16 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
    */
   protected toggleItem(checked: boolean, id: string): number {
     const idx = this.markItem(checked, id);
-    const countFullList = this.fullList.length;
-    const countSelected = this.fullList.filter((i) => i[2]).length;
-    const fullSel = countFullList === countSelected;
+    this.syncSelections();
+    return idx;
+  }
+
+  /**
+   * Bring the selection list in line with the entries' checks: an explicit
+   * list once some entry is unchecked, unfiltered again once all are checked.
+   */
+  private syncSelections() {
+    const fullSel = this.fullList.every((item) => item[2]);
     if (!this.skres.selectionIsFiltered(this.collection) && !fullSel) {
       // update selections array to contain selected items
       const sel = this.fullList
@@ -123,7 +163,6 @@ export class ResourceListBase<T extends ResourceListEntry = ResourceListEntry> {
     } else if (this.skres.selectionIsFiltered(this.collection) && fullSel) {
       this.skres.selectionUnfilter(this.collection);
     }
-    return idx;
   }
 
   /**

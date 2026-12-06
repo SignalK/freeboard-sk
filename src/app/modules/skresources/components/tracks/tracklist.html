@@ -47,7 +47,7 @@
         <div>
           <mat-checkbox
             #selall
-            [disabled]="fullList.length === 0"
+            [disabled]="filteredList().length === 0"
             [checked]="allSel"
             [indeterminate]="someSel"
             (change)="toggleAll($event.checked)"

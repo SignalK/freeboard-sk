@@ -155,16 +155,19 @@ export class RouteListComponent extends ResourceListBase {
     }
   }
 
-  /**
-   * @description Toggle selections on / off
-   * @param checked Determines if all checkboxes are checked or unchecked
-   */
-  protected override toggleAll(checked: boolean) {
-    super.toggleAll(checked);
+  protected override showAll(checked: boolean) {
     if (checked) {
       this.skres.routeAddFromServer();
     } else {
       this.skres.routeRemove();
+    }
+  }
+
+  protected override showListed(checked: boolean, entries: FBRoutes) {
+    if (checked) {
+      this.skres.routeAdd(entries);
+    } else {
+      this.skres.routeRemove(entries.map((e) => e[0]));
     }
   }
 

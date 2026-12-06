@@ -2580,7 +2580,10 @@ export class SKResourceService {
           routes.map((r: FBRoute) => r[0])
         );
       }
-      return current.concat(routes);
+      // the active route stays cached when it is hidden (routeRemove), so
+      // showing it again replaces that entry rather than adding a second one
+      const ids = routes.map((r: FBRoute) => r[0]);
+      return current.filter((r: FBRoute) => !ids.includes(r[0])).concat(routes);
     });
     // The waypoints these routes link to are loaded wherever they are.
     this.loadAlwaysLoadedWaypoints(true);

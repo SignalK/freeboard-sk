@@ -257,12 +257,13 @@ export class AISListComponent extends ResourceListBase<FBVessel> {
     this.app.saveConfig();
   }
 
-  /**
-   * @description Toggle selections on / off
-   * @param checked Determines if all checkboxes are checked or unchecked
-   */
-  protected override toggleAll(checked: boolean) {
-    super.toggleAll(checked);
+  protected override showListed(checked: boolean, entries: FBVessels) {
+    const ids = entries.map((e) => e[0]);
+    if (checked) {
+      this.skres.selectionAdd(this.collection, ids);
+    } else {
+      this.skres.selectionRemove(this.collection, ids);
+    }
   }
 
   /**

@@ -139,16 +139,19 @@ export class RegionListComponent extends ResourceListBase {
     }
   }
 
-  /**
-   * @description Toggle selections on / off
-   * @param checked Determines if all checkboxes are checked or unchecked
-   */
-  protected override toggleAll(checked: boolean) {
-    super.toggleAll(checked);
+  protected override showAll(checked: boolean) {
     if (checked) {
       this.skres.regionAddFromServer();
     } else {
       this.skres.regionRemove();
+    }
+  }
+
+  protected override showListed(checked: boolean, entries: FBRegions) {
+    if (checked) {
+      this.skres.regionAdd(entries);
+    } else {
+      this.skres.regionRemove(entries.map((e) => e[0]));
     }
   }
 

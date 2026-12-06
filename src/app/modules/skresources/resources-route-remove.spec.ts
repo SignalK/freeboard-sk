@@ -109,3 +109,18 @@ describe('SKResourceService.refreshRoutes() and the followed route', () => {
     expect(cacheIds(s)).toEqual(['r1']);
   });
 });
+
+// The active route stays cached after it is hidden, so showing it again from
+// the Route list (one row, or select all on a filtered list) must not cache it
+// twice (#1446).
+describe('SKResourceService.routeAdd()', () => {
+  it('replaces a route that is still cached instead of adding it again', () => {
+    const s = svc([], [route('r2')], 'r2');
+    Object.assign(s as unknown as Record<string, unknown>, {
+      loadAlwaysLoadedWaypoints: (): void => undefined
+    });
+    s.routeAdd([route('r1'), route('r2')]);
+    expect(cacheIds(s).sort()).toEqual(['r1', 'r2']);
+    expect(selectionOf(s)).toEqual(['r1', 'r2']);
+  });
+});
