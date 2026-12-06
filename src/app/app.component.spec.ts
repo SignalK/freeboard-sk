@@ -603,14 +603,14 @@ describe('AppComponent', () => {
           navDataPanel: WritableSignal<{
             show: boolean;
             nextPointCtrl: boolean;
-            apModeColor: string;
+            apEngaged: boolean;
             apModeText: string;
           }>;
         }
       ).navDataPanel.set({
         show: true,
         nextPointCtrl: false,
-        apModeColor: '',
+        apEngaged: false,
         apModeText: ''
       });
       fixture.detectChanges();
