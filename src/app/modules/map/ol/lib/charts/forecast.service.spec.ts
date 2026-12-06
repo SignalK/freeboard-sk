@@ -6,7 +6,8 @@ import {
   chartInstant,
   drawnNodes,
   frameAt,
-  nodeStride
+  nodeStride,
+  waterLevelText
 } from './forecast.service';
 
 const times = [
@@ -79,5 +80,14 @@ describe('forecast nodes', () => {
   it('draws arrows in whole CSS pixels, never too short to show direction', () => {
     expect(arrowPixels(10)).toBe(38);
     expect(arrowPixels(0.02)).toBe(6);
+  });
+});
+
+describe('water level labels', () => {
+  it('marks the trend where it is known', () => {
+    expect(waterLevelText('2.6 m', 2)).toBe('2.6 m ↑');
+    expect(waterLevelText('2.6 m', 1)).toBe('2.6 m ↓');
+    expect(waterLevelText('2.6 m', 3)).toBe('2.6 m →');
+    expect(waterLevelText('2.6 m', 0)).toBe('2.6 m');
   });
 });

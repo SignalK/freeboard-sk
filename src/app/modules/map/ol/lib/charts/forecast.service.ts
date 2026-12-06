@@ -191,3 +191,12 @@ export function frameAt(times: string[], instant: number): number {
   }
   return nearestTime(times, instant);
 }
+
+/** S-104's trend values (`WaterLevelTrend`): decreasing, increasing, steady. */
+const TREND_MARKS: Record<number, string> = { 1: '↓', 2: '↑', 3: '→' };
+
+/** A water level's label: its height and, where known, its trend. */
+export function waterLevelText(height: string, trend: number): string {
+  const mark = TREND_MARKS[trend];
+  return mark ? `${height} ${mark}` : height;
+}

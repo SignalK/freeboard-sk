@@ -120,6 +120,8 @@
       <fb-s101-chart [zIndex]="10 + idx" [chart]="c"> </fb-s101-chart>
     } @else if (c[1].type?.toLowerCase() === 's-102') {
       <fb-s102-chart [zIndex]="10 + idx" [chart]="c"> </fb-s102-chart>
+    } @else if (c[1].type?.toLowerCase() === 's-104') {
+      <fb-s104-chart [zIndex]="10 + idx" [chart]="c"> </fb-s104-chart>
     } @else if (c[1].type?.toLowerCase() === 's-111') {
       <fb-s111-chart [zIndex]="10 + idx" [chart]="c"> </fb-s111-chart>
     } @else if (c[1].type?.toLowerCase() === 'mapstylejson') {
