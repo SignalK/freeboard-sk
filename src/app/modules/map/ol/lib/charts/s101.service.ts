@@ -85,6 +85,23 @@ export function cellsInView(
   return inView.filter((c) => (c.minimumDisplayScale ?? 0) === smallest);
 }
 
+/** A map pane's view: its extent in lon/lat and the scale it shows. */
+export interface PaneView {
+  extent: Extent;
+  scale: number;
+}
+
+/** The cells any of the panes draws (see `cellsInView`), each once. */
+export function cellsInPanes(
+  cells: S101CellEntry[],
+  panes: PaneView[]
+): S101CellEntry[] {
+  const wanted = new Set(
+    panes.flatMap((p) => cellsInView(cells, p.extent, p.scale))
+  );
+  return cells.filter((c) => wanted.has(c));
+}
+
 /**
  * Whether a cell reaches into the view in any world copy the view shows: a
  * view across the antimeridian has longitudes beyond ±180.

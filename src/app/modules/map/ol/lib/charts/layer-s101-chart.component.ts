@@ -12,6 +12,9 @@ import { Subscription } from 'rxjs';
 import type Feature from 'ol/Feature';
 import type { FeatureLike } from 'ol/Feature';
 import type { EventsKey } from 'ol/events';
+import type { Coordinate } from 'ol/coordinate';
+import type Layer from 'ol/layer/Layer';
+import BaseVectorLayer from 'ol/layer/BaseVector';
 import { unByKey } from 'ol/Observable';
 import VectorImageLayer from 'ol/layer/VectorImage';
 import VectorSource from 'ol/source/Vector';
@@ -30,13 +33,15 @@ import type { DrawItem } from '@dirkwa/s-100/instructions';
 import { MapComponent } from '../map.component';
 import { FBChart } from 'src/app/types';
 import { setChartExtent } from './chart-utils';
+import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
 import {
-  cellsInView,
+  cellsInPanes,
   contextKey,
   portrayCurrent,
   S101Service,
   s101Context,
+  type PaneView,
   type S101CellEntry,
   type S101CellList
 } from './s101.service';
@@ -83,9 +88,13 @@ export class S101ChartLayerComponent implements OnDestroy {
   private destroyed = false;
   /** Counts the loads of a cell list, so results of an earlier list are dropped. */
   private generation = 0;
-  // The scale is worked out once per resolution and view centre, not per feature.
-  private scaleRes = 0;
-  private scale = 0;
+  /** The layer's copies in other map panes (the split view's second pane). */
+  private twins = new Set<Layer>();
+  // Each map's scale is worked out once per resolution and view centre, not per feature.
+  private scales = new WeakMap<
+    Map,
+    { resolution: number; center: Coordinate | undefined; scale: number }
+  >();
 
   constructor() {
     this.changeDetectorRef.detach();
@@ -127,7 +136,8 @@ export class S101ChartLayerComponent implements OnDestroy {
       source: this.source,
       style: (f, res) => this.style(f, res, map),
       imageRatio: 2,
-      renderBuffer: AUGMENTED_RENDER_BUFFER
+      renderBuffer: AUGMENTED_RENDER_BUFFER,
+      properties: { [ON_TWIN]: ((twin) => this.addTwin(twin)) as OnTwin }
     });
     if (chart[1].bounds?.length) {
       this.layer.setExtent(
@@ -139,8 +149,43 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.layer.set('chartType', chart[1].type);
     this.layer.set('chartFormat', chart[1].format);
     map.addLayer(this.layer);
-    map.getView().on('change:center', () => (this.scaleRes = 0));
     this.load(map, chart);
+  }
+
+  /**
+   * A copy of the layer in another pane: it draws at that pane's scale, and
+   * the cells that pane shows are loaded and kept too.
+   */
+  private addTwin(twin: Layer): () => void {
+    if (twin instanceof BaseVectorLayer) {
+      twin.setStyle((f: FeatureLike, res: number) => {
+        const map = twin.getMapInternal();
+        return map ? this.style(f, res, map) : undefined;
+      });
+    }
+    this.twins.add(twin);
+    let moveKey: EventsKey | undefined;
+    const follow = () => {
+      if (moveKey) {
+        unByKey(moveKey);
+      }
+      moveKey = twin.getMapInternal()?.on('moveend', () => this.update());
+      this.update();
+    };
+    const mapKey = twin.on('propertychange', (e) => {
+      if (e.key === 'map') {
+        follow();
+      }
+    });
+    follow();
+    return () => {
+      unByKey(mapKey);
+      if (moveKey) {
+        unByKey(moveKey);
+      }
+      this.twins.delete(twin);
+      this.update();
+    };
   }
 
   /** The chart now lists its cells elsewhere: drops what came from the old list. */
@@ -186,39 +231,54 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.catalogue = catalogue;
     this.stylist = new Stylist(this.catalogue, 'Day');
     this.stylist.onPatternReady = () => this.layer?.changed();
-    this.moveKey = map.on('moveend', () => this.update(map));
+    this.moveKey = map.on('moveend', () => this.update());
     // The S-57 settings (depths, shades, boundaries) apply to S-101 too.
     this.refreshSub = this.s57.refresh.subscribe(() => {
       void this.portrayAgain();
     });
-    this.update(map);
+    this.update();
   }
 
   private viewScale(map: Map, resolution: number): number {
-    if (resolution !== this.scaleRes) {
-      this.scaleRes = resolution;
-      const center = map.getView().getCenter() ?? [0, 0];
-      this.scale = scaleAt(resolution, toLonLat(center)[1]);
+    const center = map.getView().getCenter();
+    const cached = this.scales.get(map);
+    if (cached?.resolution === resolution && cached.center === center) {
+      return cached.scale;
     }
-    return this.scale;
+    const scale = scaleAt(resolution, toLonLat(center ?? [0, 0])[1]);
+    this.scales.set(map, { resolution, center, scale });
+    return scale;
   }
 
-  /** Shows the cells the view needs, loading those not loaded yet. */
-  private update(map: Map) {
-    const view = map.getView();
-    const res = view.getResolution();
-    if (!res || !this.catalogue) {
+  /** What each pane showing the layer sees: the main map and its twins' maps. */
+  private paneViews(): PaneView[] {
+    const maps = [
+      this.mapComponent.getMap(),
+      ...[...this.twins].map((t) => t.getMapInternal())
+    ];
+    return maps.flatMap((map) => {
+      const view = map?.getView();
+      const res = view?.getResolution();
+      const size = map?.getSize();
+      if (!map || !view || !res || !size) {
+        return [];
+      }
+      const extent = transformExtent(
+        view.calculateExtent(size),
+        'EPSG:3857',
+        'EPSG:4326'
+      );
+      return [{ extent, scale: this.viewScale(map, res) }];
+    });
+  }
+
+  /** Shows the cells any pane needs, loading those not loaded yet. */
+  private update() {
+    if (!this.catalogue || this.destroyed) {
       return;
     }
-    const extent = transformExtent(
-      view.calculateExtent(map.getSize()),
-      'EPSG:3857',
-      'EPSG:4326'
-    );
     const wanted = new Set(
-      cellsInView(this.cells, extent, this.viewScale(map, res)).map(
-        (c) => c.name
-      )
+      cellsInPanes(this.cells, this.paneViews()).map((c) => c.name)
     );
     for (const cell of this.cells) {
       const entry = this.loaded.get(cell.name);
@@ -250,10 +310,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       const entry: LoadedCell = { files, features, shown: false, context };
       this.loaded.set(cell.name, entry);
       this.show(entry, wanted.has(cell.name));
-      const map = this.mapComponent.getMap();
-      if (map) {
-        this.update(map);
-      }
+      this.update();
     } catch (err) {
       if (this.current(generation)) {
         this.loaded.delete(cell.name);

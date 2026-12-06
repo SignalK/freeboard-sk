@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cellsInPanes,
   cellsInView,
   portrayCurrent,
   s101Context,
@@ -17,6 +18,25 @@ const approach = cell('approach', [-72, 46, -71, 47], 90000);
 const port = cell('port', [-71.2, 46.8, -71.1, 46.9], 22000);
 const away = cell('away', [10, 50, 11, 51], 22000);
 const cells = [approach, port, away];
+
+describe('cellsInPanes', () => {
+  it('draws the cells either pane shows, each once', () => {
+    const port: [number, number, number, number] = [
+      -71.18, 46.82, -71.16, 46.84
+    ];
+    const far: [number, number, number, number] = [-80, 40, -60, 50];
+    const names = (panes: { extent: typeof port; scale: number }[]) =>
+      cellsInPanes(cells, panes).map((c) => c.name);
+    expect(names([{ extent: far, scale: 5_000_000 }])).toEqual(['approach']);
+    expect(
+      names([
+        { extent: far, scale: 5_000_000 },
+        { extent: port, scale: 20000 }
+      ])
+    ).toEqual(['approach', 'port']);
+    expect(names([])).toEqual([]);
+  });
+});
 
 describe('cellsInView', () => {
   it('draws the cells reaching into the view that suit its scale', () => {

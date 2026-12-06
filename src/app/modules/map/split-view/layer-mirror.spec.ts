@@ -405,6 +405,26 @@ describe('mirrorLayers', () => {
     expect(inPaneWhenGone).toBe(false);
   });
 
+  it('leaves the style to a vector layer that takes its twins in hand', () => {
+    const main = new OlMap();
+    const chart = new VectorImageLayer({ source: new VectorSource() });
+    const own = new Style();
+    chart.set(ON_TWIN, (t: BaseLayer) => {
+      (t as VectorImageLayer<VectorSource>).setStyle(own);
+      return () => undefined;
+    });
+    main.addLayer(chart);
+    const second = new OlMap();
+    mirrorLayers(main, second);
+    const [twin] = twinsOn(second) as VectorImageLayer<VectorSource>[];
+    const revision = twin.getRevision();
+
+    chart.setStyle(new Style());
+
+    expect(twin.getStyle()).toBe(own);
+    expect(twin.getRevision()).toBeGreaterThan(revision);
+  });
+
   it('tells a layer its twin is gone when the mirror stops', () => {
     const main = new OlMap();
     const overlay = new ImageLayer();

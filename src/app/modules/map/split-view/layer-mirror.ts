@@ -192,8 +192,16 @@ function twinOf(layer: BaseLayer): Twin | null {
     );
     if (twin instanceof Layer) {
       keys.push(...followImageFilter(twin));
-      forget = (layer.get(ON_TWIN) as OnTwin | undefined)?.(twin);
-      if (layer instanceof BaseVectorLayer && twin instanceof BaseVectorLayer) {
+      const onTwin = layer.get(ON_TWIN) as OnTwin | undefined;
+      // A vector layer that takes its twins in hand styles them itself: its
+      // style may depend on the map it is drawn on.
+      const copiesStyle = !onTwin;
+      forget = onTwin?.(twin);
+      if (
+        copiesStyle &&
+        layer instanceof BaseVectorLayer &&
+        twin instanceof BaseVectorLayer
+      ) {
         twin.setStyle(layer.getStyle());
       }
       // A new style or background is not a property change, and a layer
@@ -206,6 +214,7 @@ function twinOf(layer: BaseLayer): Twin | null {
             twin.setBackground(background);
           }
           if (
+            copiesStyle &&
             layer instanceof BaseVectorLayer &&
             twin instanceof BaseVectorLayer &&
             twin.getStyle() !== layer.getStyle()
