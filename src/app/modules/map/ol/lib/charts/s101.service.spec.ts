@@ -20,20 +20,18 @@ const away = cell('away', [10, 50, 11, 51], 22000);
 const cells = [approach, port, away];
 
 describe('cellsInPanes', () => {
-  it('draws the cells either pane shows, each once', () => {
-    const port: [number, number, number, number] = [
-      -71.18, 46.82, -71.16, 46.84
-    ];
-    const far: [number, number, number, number] = [-80, 40, -60, 50];
-    const names = (panes: { extent: typeof port; scale: number }[]) =>
+  it('draws the cells either pane shows, each once, in either pane order', () => {
+    const quebec: [number, number, number, number] = [-80, 40, -60, 50];
+    const germany: [number, number, number, number] = [10.2, 50.2, 10.4, 50.4];
+    const names = (panes: { extent: typeof quebec; scale: number }[]) =>
       cellsInPanes(cells, panes).map((c) => c.name);
-    expect(names([{ extent: far, scale: 5_000_000 }])).toEqual(['approach']);
-    expect(
-      names([
-        { extent: far, scale: 5_000_000 },
-        { extent: port, scale: 20000 }
-      ])
-    ).toEqual(['approach', 'port']);
+    const overQuebec = { extent: quebec, scale: 5_000_000 };
+    const overGermany = { extent: germany, scale: 20000 };
+    expect(names([overQuebec])).toEqual(['approach']);
+    expect(names([overGermany])).toEqual(['away']);
+    expect(names([overQuebec, overGermany])).toEqual(['approach', 'away']);
+    expect(names([overGermany, overQuebec])).toEqual(['approach', 'away']);
+    expect(names([overQuebec, overQuebec])).toEqual(['approach']);
     expect(names([])).toEqual([]);
   });
 });
