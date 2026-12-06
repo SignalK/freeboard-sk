@@ -1822,7 +1822,8 @@ export class SKResourceService {
    * chart is drawn as raster tiles; a vector chart never applies one). The
    * URL-template sources (tilelayer, tileJSON) also need the `time.url`
    * template to request an instant with; WMS and WMTS take it through the
-   * request parameter / dimension instead. Without this a chart could be
+   * request parameter / dimension instead, and an S-111 chart reads the
+   * instant from its datasets. Without this a chart could be
    * "scrubbed" while still showing live tiles, its auto-refresh suspended.
    * @param chart Chart entry
    */
@@ -1843,7 +1844,7 @@ export class SKResourceService {
     if (type === 'tilejson') {
       return hasTemplate;
     }
-    return type === 'wms' || type === 'wmts';
+    return type === 'wms' || type === 'wmts' || type === 's-111';
   }
 
   /**

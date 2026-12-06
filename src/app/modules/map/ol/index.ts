@@ -54,6 +54,7 @@ import { MapStyleJsonChartLayerComponent } from './lib/charts/layer-mapstylejson
 import { S57ChartLayerComponent } from './lib/charts/layer-s57-chart.component';
 import { S101ChartLayerComponent } from './lib/charts/layer-s101-chart.component';
 import { S102ChartLayerComponent } from './lib/charts/layer-s102-chart.component';
+import { S111ChartLayerComponent } from './lib/charts/layer-s111-chart.component';
 import { ChartBoundsLayerComponent } from './lib/charts/layer-chart-bounds.component';
 import { RadarComponent } from './lib/radar/layer-radar.component';
 import { PluginOverlayComponent } from './lib/plugin-overlay/layer-plugin-overlay.component';
@@ -122,6 +123,7 @@ export { MapStyleJsonChartLayerComponent } from './lib/charts/layer-mapstylejson
 export { S57ChartLayerComponent } from './lib/charts/layer-s57-chart.component';
 export { S101ChartLayerComponent } from './lib/charts/layer-s101-chart.component';
 export { S102ChartLayerComponent } from './lib/charts/layer-s102-chart.component';
+export { S111ChartLayerComponent } from './lib/charts/layer-s111-chart.component';
 export { ChartBoundsLayerComponent } from './lib/charts/layer-chart-bounds.component';
 export { RadarComponent } from './lib/radar/layer-radar.component';
 export { PluginOverlayComponent } from './lib/plugin-overlay/layer-plugin-overlay.component';
@@ -188,6 +190,7 @@ const declarations = [
   S57ChartLayerComponent,
   S101ChartLayerComponent,
   S102ChartLayerComponent,
+  S111ChartLayerComponent,
   ViewFootprintComponent
 ];
 
