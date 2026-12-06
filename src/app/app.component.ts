@@ -1995,7 +1995,7 @@ export class AppComponent {
   protected confirmStopNavigating() {
     this.app
       .showConfirm(
-        'Stop navigating to the current destination?',
+        'Stop navigating? This clears the active route or destination.',
         'Stop Navigating',
         'Stop',
         'Cancel'
