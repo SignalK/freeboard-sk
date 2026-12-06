@@ -5,6 +5,7 @@ import Icon from 'ol/style/Icon';
 import VectorSource from 'ol/source/Vector';
 import { Point } from 'ol/geom';
 import { toLonLat } from 'ol/proj';
+import View from 'ol/View';
 import type { MapComponent } from '../map.component';
 import type { MapImageRegistry } from '../map-image-registry.service';
 import {
@@ -12,7 +13,9 @@ import {
   STALE_VESSEL_OPACITY,
   INACTIVE_VESSEL_OPACITY,
   selfVesselIcon,
-  selfVesselIconType
+  selfVesselIconType,
+  selfVesselSide,
+  SELF_VESSEL_SIDE_HYSTERESIS
 } from './layer-vessel.component';
 import type { OwnVesselIconType } from 'src/app/modules/icons/vessels';
 
@@ -330,6 +333,218 @@ describe('selfVesselIcon own-vessel types', () => {
       expect(selfVesselIconType(noOverrides, 'hullType', 'catamaran', 36)).toBe(
         'catamaran'
       );
+    });
+  });
+});
+
+describe('own-vessel left/right overrides (#1508)', () => {
+  const deg = (d: number) => (d * Math.PI) / 180;
+
+  describe('selfVesselSide', () => {
+    it.each<[number, 'left' | 'right']>([
+      [45, 'right'],
+      [90, 'right'],
+      [135, 'right'],
+      [225, 'left'],
+      [270, 'left'],
+      [315, 'left'],
+      [-90, 'left'],
+      [450, 'right']
+    ])('puts a bow at %i° on the %s', (angle, side) => {
+      expect(selfVesselSide(deg(angle))).toBe(side);
+    });
+
+    it('keeps the current side near straight up and straight down', () => {
+      const inside = SELF_VESSEL_SIDE_HYSTERESIS / 2;
+      expect(selfVesselSide(-inside, 'right')).toBe('right');
+      expect(selfVesselSide(inside, 'left')).toBe('left');
+      expect(selfVesselSide(Math.PI + inside, 'right')).toBe('right');
+      expect(selfVesselSide(Math.PI - inside, 'left')).toBe('left');
+    });
+
+    it('switches once the bow is past the boundary by the margin', () => {
+      const past = SELF_VESSEL_SIDE_HYSTERESIS * 1.5;
+      expect(selfVesselSide(-past, 'right')).toBe('left');
+      expect(selfVesselSide(past, 'left')).toBe('right');
+      expect(selfVesselSide(Math.PI + past, 'right')).toBe('left');
+      expect(selfVesselSide(Math.PI - past, 'left')).toBe('right');
+    });
+
+    it('keeps the current side without a heading', () => {
+      expect(selfVesselSide(NaN, 'left')).toBe('left');
+    });
+  });
+
+  const registry = (overrides: { [id: string]: Icon }) =>
+    ({
+      getExternalSymbol: (id: string): Icon | null => overrides[id] ?? null
+    }) as unknown as MapImageRegistry;
+  const both = () => ({
+    'vessel-self': new Icon({ src: './self.svg' }),
+    'vessel-self-right': new Icon({ src: './self-right.svg' }),
+    'vessel-self-left': new Icon({ src: './self-left.svg' })
+  });
+
+  describe('selfVesselIcon', () => {
+    it('draws the variant for the side', () => {
+      const images = registry(both());
+      expect(selfVesselIcon(images, 1, 'classic', 'right').getSrc()).toContain(
+        'self-right.svg'
+      );
+      expect(selfVesselIcon(images, 1, 'classic', 'left').getSrc()).toContain(
+        'self-left.svg'
+      );
+    });
+
+    it('falls back to vessel-self when the side has no variant', () => {
+      const images = registry({
+        'vessel-self': new Icon({ src: './self.svg' }),
+        'vessel-self-right': new Icon({ src: './self-right.svg' })
+      });
+      expect(selfVesselIcon(images, 1, 'classic', 'left').getSrc()).toContain(
+        '/self.svg'
+      );
+    });
+
+    it('falls back to the built-in without the variant or vessel-self', () => {
+      const images = registry({
+        'vessel-self-right': new Icon({ src: './self-right.svg' })
+      });
+      expect(selfVesselIcon(images, 1, 'classic', 'left').getSrc()).toContain(
+        'self.png'
+      );
+    });
+
+    it('ignores the variants for an icon picked by hand', () => {
+      const images = registry(both());
+      expect(
+        selfVesselIcon(images, 1, 'catamaran', 'right').getSrc()
+      ).toContain('self_catamaran.svg');
+    });
+
+    it('needs vessel-self to stand in for the hull type icon', () => {
+      const images = registry({
+        'vessel-self-right': new Icon({ src: './self-right.svg' })
+      });
+      expect(selfVesselIconType(images, 'hullType', 'catamaran', 36)).toBe(
+        'catamaran'
+      );
+    });
+  });
+
+  describe('VesselComponent', () => {
+    const component = (heading: number, viewRotation = 0) => {
+      const view = new View();
+      const c = new VesselComponent(
+        { detach: (): void => undefined } as unknown as ChangeDetectorRef,
+        {
+          getMap: () => ({
+            getView: () => view,
+            addLayer: (): void => undefined,
+            render: (): void => undefined
+          })
+        } as unknown as MapComponent,
+        registry(both())
+      );
+      Object.assign(c, {
+        id: 'self',
+        position: [1, 2],
+        heading: deg(heading),
+        viewRotation: deg(viewRotation),
+        stale: false,
+        iconType: 'classic'
+      });
+      c.ngOnInit();
+      return c;
+    };
+    const src = (c: VesselComponent) =>
+      ((c.vessel?.getStyle() as Style).getImage() as Icon).getSrc();
+    const steer = (c: VesselComponent, heading: number) => {
+      const previous = c.heading;
+      c.heading = deg(heading);
+      c.ngOnChanges({ heading: new SimpleChange(previous, c.heading, false) });
+    };
+    const turnMap = (c: VesselComponent, rotation: number) => {
+      const previous = c.viewRotation;
+      c.viewRotation = deg(rotation);
+      c.ngOnChanges({
+        viewRotation: new SimpleChange(previous, c.viewRotation, false)
+      });
+    };
+
+    it('draws the variant for the half the bow points into', () => {
+      expect(src(component(90))).toContain('self-right.svg');
+      expect(src(component(270))).toContain('self-left.svg');
+    });
+
+    it('rotates the variant to the heading', () => {
+      const c = component(120);
+      const image = (c.vessel?.getStyle() as Style).getImage() as Icon;
+      expect(image.getRotation()).toBeCloseTo(deg(120));
+      expect(image.getRotateWithView()).toBe(true);
+    });
+
+    it('adds the view rotation to the heading', () => {
+      // heading 60° on a map turned 120° anticlockwise: the bow is on the left
+      expect(src(component(60, -120))).toContain('self-left.svg');
+    });
+
+    it('switches variant when the map turns', () => {
+      const c = component(60);
+      expect(src(c)).toContain('self-right.svg');
+
+      turnMap(c, -120);
+
+      expect(src(c)).toContain('self-left.svg');
+    });
+
+    it('keeps its side in heading-up mode through hard turns', () => {
+      const c = component(0);
+      const side = src(c);
+      // 30° per update, the map turned to the new heading in the same update
+      for (let heading = 30; heading <= 720; heading += 30) {
+        c.heading = deg(heading);
+        c.viewRotation = -deg(heading);
+        c.ngOnChanges({
+          heading: new SimpleChange(0, c.heading, false),
+          viewRotation: new SimpleChange(0, c.viewRotation, false)
+        });
+        expect(src(c)).toBe(side);
+      }
+      for (let heading = 690; heading >= 0; heading -= 30) {
+        c.heading = deg(heading);
+        c.viewRotation = -deg(heading);
+        c.ngOnChanges({
+          heading: new SimpleChange(0, c.heading, false),
+          viewRotation: new SimpleChange(0, c.viewRotation, false)
+        });
+        expect(src(c)).toBe(side);
+      }
+    });
+
+    it('does not flip on heading noise around straight up', () => {
+      const c = component(20);
+      expect(src(c)).toContain('self-right.svg');
+
+      steer(c, 355);
+      expect(src(c)).toContain('self-right.svg');
+      steer(c, 5);
+      steer(c, 352);
+      expect(src(c)).toContain('self-right.svg');
+
+      steer(c, 340);
+      expect(src(c)).toContain('self-left.svg');
+      steer(c, 5);
+      expect(src(c)).toContain('self-left.svg');
+    });
+
+    it('dims the variant while another vessel is selected', () => {
+      const c = component(270);
+      c.activeId = 'other';
+      c.parseVessel();
+      const image = (c.vessel?.getStyle() as Style).getImage() as Icon;
+      expect(image.getSrc()).toContain('self-left.svg');
+      expect(image.getOpacity()).toBe(INACTIVE_VESSEL_OPACITY);
     });
   });
 });

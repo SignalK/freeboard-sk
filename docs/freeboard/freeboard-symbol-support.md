@@ -134,6 +134,22 @@ built-in shape. It is drawn at the user's vessel icon size, not the symbol's
 (Settings → Vessels) the own vessel draws a different built-in, which can't be
 overridden.
 
+`vessel-self-right` and `vessel-self-left` are optional variants for art with a
+"right way up", such as a three-quarter view of a ship. `vessel-self-right` is
+drawn while the bow points into the right half of the screen and
+`vessel-self-left` while it points into the left half. The side is the
+vessel's heading **plus the map's rotation**, since the icon turns with the
+map: in heading-up mode the bow stays near straight up whatever the compass
+heading. To stop heading noise flipping the icon, the side only changes once
+the bow is more than 10° past straight up or straight down. A missing variant
+falls back to `vessel-self`, then to the built-in, so a provider can ship just
+one, for example `vessel-self-right` as a mirror image of its `vessel-self`.
+Publish `vessel-self` alongside any variant: it covers the missing side, and
+only `vessel-self` stands in for the hull type icon (the default setting).
+Like `vessel-self`, the variants replace only the Default vessel symbol, and
+are drawn the same way (size, *actual size* stretching and dimming) with their
+own `anchor`.
+
 **AIS vessel icons** (by ship class/state; rotate to `orientation`):
 
 ```
@@ -213,9 +229,10 @@ that kind uses it.
   about its anchor.
 - **`scale` is honoured, except in three places**, where Freeboard sets the
   size itself:
-  - **`vessel-self`** is drawn at the user's vessel icon size (Settings →
-    Vessels; default 0.9). With *actual size* on, it is also stretched on each
-    axis to the vessel's length and beam when those are larger than that size.
+  - **`vessel-self`** and its `-right` / `-left` variants are drawn at the
+    user's vessel icon size (Settings → Vessels; default 0.9). With *actual
+    size* on, they are also stretched on each axis to the vessel's length and
+    beam when those are larger than that size.
   - **`oceanCurrentIndicator-arrow`** is scaled from 0.65 to 1.15 by current
     speed.
   - **`tidalCurrentIndicator-arrow`** is scaled to `pixelSize / 24`, where
