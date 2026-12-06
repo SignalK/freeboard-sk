@@ -1990,6 +1990,23 @@ export class AppComponent {
     this.course.clearCourse();
   }
 
+  /** Stop navigating from the course panel once the user confirms: its
+   * button is easy to hit by accident in rough seas. */
+  protected confirmStopNavigating() {
+    this.app
+      .showConfirm(
+        'Stop navigating? This clears the active route or destination.',
+        'Stop Navigating',
+        'Stop',
+        'Cancel'
+      )
+      .subscribe((r) => {
+        if (r) {
+          this.clearDestination();
+        }
+      });
+  }
+
   // ********** MAP / UI ACTIONS **********
 
   // ** set active route starting at nearest point **
