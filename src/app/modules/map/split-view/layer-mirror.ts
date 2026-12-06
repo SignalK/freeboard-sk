@@ -7,6 +7,7 @@ import LayerGroup from 'ol/layer/Group';
 import ImageLayer from 'ol/layer/Image';
 import Layer from 'ol/layer/Layer';
 import TileLayer from 'ol/layer/Tile';
+import VectorImageLayer from 'ol/layer/VectorImage';
 import VectorLayer from 'ol/layer/Vector';
 import VectorTileLayer from 'ol/layer/VectorTile';
 import WebGLTileLayer from 'ol/layer/WebGLTile';
@@ -112,6 +113,15 @@ function createTwin(
   if (layer instanceof VectorLayer) {
     return { twin: new VectorLayer({ className, ...drawing }) };
   }
+  if (layer instanceof VectorImageLayer) {
+    return {
+      twin: new VectorImageLayer({
+        className,
+        ...drawing,
+        imageRatio: layer.getImageRatio()
+      })
+    };
+  }
   // A WebGL tile layer's style is not a property: a layer styled for its data
   // hands its twin the style through ON_TWIN.
   if (layer instanceof WebGLTileLayer) {
@@ -182,8 +192,16 @@ function twinOf(layer: BaseLayer): Twin | null {
     );
     if (twin instanceof Layer) {
       keys.push(...followImageFilter(twin));
-      forget = (layer.get(ON_TWIN) as OnTwin | undefined)?.(twin);
-      if (layer instanceof BaseVectorLayer && twin instanceof BaseVectorLayer) {
+      const onTwin = layer.get(ON_TWIN) as OnTwin | undefined;
+      // A vector layer that takes its twins in hand styles them itself: its
+      // style may depend on the map it is drawn on.
+      const copiesStyle = !onTwin;
+      forget = onTwin?.(twin);
+      if (
+        copiesStyle &&
+        layer instanceof BaseVectorLayer &&
+        twin instanceof BaseVectorLayer
+      ) {
         twin.setStyle(layer.getStyle());
       }
       // A new style or background is not a property change, and a layer
@@ -196,6 +214,7 @@ function twinOf(layer: BaseLayer): Twin | null {
             twin.setBackground(background);
           }
           if (
+            copiesStyle &&
             layer instanceof BaseVectorLayer &&
             twin instanceof BaseVectorLayer &&
             twin.getStyle() !== layer.getStyle()
