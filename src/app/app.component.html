@@ -962,6 +962,16 @@
                         </mat-icon>
                       </button>
                     </div>
+                    <div>
+                      <button
+                        mat-icon-button
+                        class="course-stop"
+                        matTooltip="Stop Navigating"
+                        (click)="confirmStopNavigating()"
+                      >
+                        <mat-icon>stop_circle</mat-icon>
+                      </button>
+                    </div>
                   </div>
                   <!-- Shown at a VMG of 0 too, so the bar keeps its width as
                        VMG crosses zero. -->

@@ -592,6 +592,51 @@ describe('AppComponent', () => {
     });
   });
 
+  // #1391: the course panel's Stop Navigating button asks first.
+  describe('the course panel Stop Navigating button', () => {
+    const press = (answer: { ok: boolean } | null) => {
+      const fixture = TestBed.createComponent(AppComponent);
+      const app = TestBed.inject(AppFacade);
+      app.data.activeRoute = 'route-1';
+      (
+        fixture.componentInstance as unknown as {
+          navDataPanel: WritableSignal<{
+            show: boolean;
+            nextPointCtrl: boolean;
+            apModeColor: string;
+            apModeText: string;
+          }>;
+        }
+      ).navDataPanel.set({
+        show: true,
+        nextPointCtrl: false,
+        apModeColor: '',
+        apModeText: ''
+      });
+      fixture.detectChanges();
+      const confirm = vi.spyOn(app, 'showConfirm').mockReturnValue(of(answer));
+      const clear = vi
+        .spyOn(TestBed.inject(CourseService), 'clearCourse')
+        .mockImplementation(() => undefined);
+      fixture.debugElement
+        .query(By.css('button.course-stop'))
+        .nativeElement.click();
+      return { confirm, clear };
+    };
+
+    it('stops navigating once the user confirms', () => {
+      const { confirm, clear } = press({ ok: true });
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(clear).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps navigating when the user cancels', () => {
+      const { confirm, clear } = press(null);
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(clear).not.toHaveBeenCalled();
+    });
+  });
+
   // The route bar's height above the widgets under it follows its width, so
   // its cells must not come and go as VMG crosses zero (#1350).
   describe('the route bar as VMG crosses zero', () => {
