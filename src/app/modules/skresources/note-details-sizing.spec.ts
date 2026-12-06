@@ -19,7 +19,7 @@ type CapturedDialogConfig = {
   width?: string;
   minWidth?: string;
   maxWidth?: string;
-  data?: { editable?: boolean };
+  data?: { editable?: boolean; canMove?: boolean };
 };
 
 type Captured = { component?: unknown; config?: CapturedDialogConfig };
@@ -29,6 +29,8 @@ function svcCapturingDialogOpen(captured: Captured) {
   Object.assign(svc as unknown as Record<string, unknown>, {
     app: { sIsFetching: { set: (): void => undefined } },
     fromServer: async () => ({ name: 'X', mimeType: '', properties: {} }),
+    // details opened without a map tap
+    mapInteract: { tapped: (): null => null, draw: { features: null } },
     dialog: {
       open: (component: unknown, config: CapturedDialogConfig) => {
         captured.component = component;
@@ -53,5 +55,7 @@ describe('Note Details dialog sizing (#462)', () => {
     });
     // read-only view is what the graphic-clipping report is about
     expect(captured.config?.data?.editable).toBe(false);
+    // no map tap opened it, so Move isn't offered (#1479)
+    expect(captured.config?.data?.canMove).toBe(false);
   });
 });

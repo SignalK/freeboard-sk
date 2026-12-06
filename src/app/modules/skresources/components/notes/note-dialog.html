@@ -133,7 +133,7 @@
             >
               <mat-icon>edit</mat-icon>
             </button>
-            &nbsp; @if(data.note.position) {
+            &nbsp; @if(data.note.position && data.canMove) {
             <button
               mat-icon-button
               (click)="dialogRef.close({result:true, data: 'move'})"

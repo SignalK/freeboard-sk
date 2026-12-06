@@ -40,6 +40,8 @@ interface DialogData {
   editable: boolean;
   addMode: boolean;
   position?: SKPosition;
+  /** Move can start: the details came from a tap on the map. */
+  canMove?: boolean;
 }
 
 @Component({
