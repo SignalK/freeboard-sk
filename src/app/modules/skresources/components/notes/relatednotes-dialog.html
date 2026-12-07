@@ -125,7 +125,6 @@
             <div style="text-align: right">
               <button
                 mat-icon-button
-                [disabled]="data.readOnly"
                 (click)="editNote(n[0])"
                 matTooltip="Edit Note"
               >
@@ -134,7 +133,6 @@
               &nbsp;
               <button
                 mat-icon-button
-                [disabled]="data.readOnly"
                 (click)="deleteNote(n[0])"
                 matTooltip="Delete Note"
               >
@@ -149,7 +147,7 @@
     }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
-    <button mat-flat-button [disabled]="data.readOnly" (click)="addNote()">
+    <button mat-flat-button (click)="addNote()">
       <mat-icon>local_offer</mat-icon>
       ADD
     </button>

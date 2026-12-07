@@ -490,13 +490,7 @@
                       (points)="
                         featureProperties({ id: $event.id, type: 'route' })
                       "
-                      (notes)="
-                        skres.showRelatedNotes(
-                          $event.id,
-                          'route',
-                          $event.readOnly
-                        )
-                      "
+                      (notes)="skres.showRelatedNotes($event.id, 'route')"
                       (closed)="displayLeftMenu()"
                     >
                     </route-list>
@@ -511,13 +505,7 @@
                       (goto)="course.navigateToWaypoint($event.id)"
                       (deactivate)="clearDestination()"
                       (center)="centerAndZoom($event)"
-                      (notes)="
-                        skres.showRelatedNotes(
-                          $event.id,
-                          'waypoint',
-                          $event.readOnly
-                        )
-                      "
+                      (notes)="skres.showRelatedNotes($event.id, 'waypoint')"
                       (closed)="displayLeftMenu()"
                     >
                     </waypoint-list>

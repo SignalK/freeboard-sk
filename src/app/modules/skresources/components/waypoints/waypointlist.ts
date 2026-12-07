@@ -245,7 +245,7 @@ export class WaypointListComponent
   deactivate = output<{ id: null }>();
   closed = output<void>();
   center = output<Position>();
-  notes = output<{ id: string; readOnly: boolean }>();
+  notes = output<{ id: string }>();
 
   protected override fullList: FBWaypoints = [];
   protected override filteredList = signal<FBWaypoints>([]);
@@ -551,10 +551,7 @@ export class WaypointListComponent
    * @param wpt waypoint object
    */
   protected itemViewNotes(wpt: FBWaypoint) {
-    this.notes.emit({
-      id: wpt[0],
-      readOnly: wpt[1].feature?.properties?.readOnly ?? false
-    });
+    this.notes.emit({ id: wpt[0] });
   }
 
   /**
