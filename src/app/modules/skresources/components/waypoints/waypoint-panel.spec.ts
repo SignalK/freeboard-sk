@@ -42,6 +42,9 @@ const marina: ResourceTemplate = {
   }
 };
 
+/** What tapping an image opens. */
+const dialogOpen = vi.fn();
+
 /** The panel the last render() made, for its outputs. */
 let lastPanel: WaypointPanel;
 
@@ -91,7 +94,7 @@ function render(
         useValue: { with: vi.fn(async () => []) }
       },
       { provide: CourseService, useValue: {} },
-      { provide: MatDialog, useValue: {} }
+      { provide: MatDialog, useValue: { open: dialogOpen } }
     ]
   });
   const fixture = TestBed.createComponent(WaypointPanel);
@@ -306,5 +309,22 @@ describe('waypoint panel Move', () => {
     TestBed.resetTestingModule();
     const el = render('custom:marina', {}, undefined, { canMove: false });
     expect(moveButton(el)).toBeUndefined();
+  });
+});
+
+describe('waypoint panel images', () => {
+  it('opens an image in the description enlarged when tapped', () => {
+    dialogOpen.mockClear();
+    const el = render('custom:marina', {}, undefined, {
+      description: '![Dock](https://example.com/dock.jpg)'
+    });
+    const img = el.querySelector<HTMLImageElement>('.wpt-description img');
+    expect(img).not.toBeNull();
+    img!.click();
+    expect(dialogOpen).toHaveBeenCalledTimes(1);
+    expect(dialogOpen.mock.calls[0][1].data).toEqual({
+      src: 'https://example.com/dock.jpg',
+      alt: 'Dock'
+    });
   });
 });

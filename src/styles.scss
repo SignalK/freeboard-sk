@@ -187,3 +187,10 @@ screen and (min-width: 1280px) and (max-width: 1919px),
 screen and (min-width: 1920px) and (max-width: 5000px) {
 
 }
+/* Images that open enlarged on a tap (ImageZoomDirective). */
+[fbImageZoom] img {
+  cursor: zoom-in;
+}
+[fbImageZoom] a img {
+  cursor: pointer;
+}

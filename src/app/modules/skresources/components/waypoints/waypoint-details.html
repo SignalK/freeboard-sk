@@ -1,6 +1,11 @@
 <div class="wpt-name">{{waypoint().name}}</div>
 @let view = detail(); @let desc = description(view); @if(desc) {
-<remark class="wpt-description" [processor]="mdProcessor" [markdown]="desc">
+<remark
+  class="wpt-description"
+  fbImageZoom
+  [processor]="mdProcessor"
+  [markdown]="desc"
+>
   <ng-template remarkTemplate="heading" let-node>
     @if(node.depth === 1) {
     <h1 [remarkNode]="node" style="font-size: 14pt"></h1>
@@ -18,7 +23,12 @@
   </ng-template>
 </remark>
 } @if(template()) { @if(view) {
-<remark class="wpt-view" [processor]="mdProcessor" [markdown]="view.markdown">
+<remark
+  class="wpt-view"
+  fbImageZoom
+  [processor]="mdProcessor"
+  [markdown]="view.markdown"
+>
   <ng-template remarkTemplate="heading" let-node>
     @if(node.depth === 1) {
     <h1 [remarkNode]="node" style="font-size: 14pt"></h1>

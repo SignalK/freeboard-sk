@@ -14,6 +14,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
 
 import { RemarkModule } from 'ngx-remark';
+import { ImageZoomDirective } from 'src/app/lib/components';
 import { markdownProcessor } from '../../../../lib/markdown';
 import { AddTargetPipe } from './safe.pipe';
 
@@ -35,7 +36,8 @@ import { Position } from 'src/app/types';
     MatDivider,
     CoordsPipe,
     AddTargetPipe,
-    RemarkModule
+    RemarkModule,
+    ImageZoomDirective
   ],
   templateUrl: `note-panel.html`,
   styleUrls: ['notes.css']

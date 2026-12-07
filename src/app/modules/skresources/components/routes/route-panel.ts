@@ -38,7 +38,10 @@ import {
   FBResourceGroups,
   SKResourceGroupService
 } from '../groups/groups.service';
-import { SingleSelectListDialog } from 'src/app/lib/components';
+import {
+  ImageZoomDirective,
+  SingleSelectListDialog
+} from 'src/app/lib/components';
 import { CourseService } from 'src/app/modules/course';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { MatStepperModule } from '@angular/material/stepper';
@@ -72,7 +75,8 @@ interface RoutePanelPoint {
     MatListModule,
     MatExpansionModule,
     MatStepperModule,
-    RemarkModule
+    RemarkModule,
+    ImageZoomDirective
   ],
   templateUrl: `route-panel.html`,
   styleUrls: []
