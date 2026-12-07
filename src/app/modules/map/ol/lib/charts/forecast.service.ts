@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 import { nearestTime, type CoverageGeometry } from '@dirkwa/s-100/coverage';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
@@ -11,14 +12,20 @@ export type ForecastProduct = 'S-104' | 'S-111';
 export interface ForecastSeries {
   bounds: [number, number, number, number];
   geometry: CoverageGeometry;
+  /** The S-100 vertical datum code of its values, where the product gives one. */
+  verticalDatum: number | undefined;
   times: string[];
 }
 
 export interface OpenForecast {
-  handle: number;
+  /** Names the dataset in the worker that opened it, and only there. */
+  handle: ForecastHandle;
   series: ForecastSeries[];
-  /** The S-100 vertical datum code, where the product gives one. */
-  verticalDatum: number | undefined;
+}
+
+export interface ForecastHandle {
+  worker: number;
+  dataset: number;
 }
 
 export type ForecastRequest =
@@ -38,7 +45,6 @@ interface ForecastReply {
   id: number;
   handle?: number;
   series?: ForecastSeries[];
-  verticalDatum?: number;
   values?: object;
   items?: [string, DrawItem[]][];
   error?: string;
@@ -66,10 +72,13 @@ export function nodeStride(geometry: CoverageGeometry, max: number): number {
   if (geometry.kind !== 'grid') {
     return 1;
   }
-  return Math.max(
-    1,
-    Math.ceil(Math.sqrt((geometry.columns * geometry.rows) / max))
-  );
+  const { columns, rows } = geometry;
+  let stride = Math.max(1, Math.ceil(Math.sqrt((columns * rows) / max)));
+  // A thin grid is not thinned along its short side, so the long one takes more.
+  while (Math.ceil(columns / stride) * Math.ceil(rows / stride) > max) {
+    stride++;
+  }
+  return stride;
 }
 
 /** The grid nodes (or points) to draw, in the order the values run. */
@@ -91,38 +100,45 @@ export function drawnNodes(geometry: CoverageGeometry, max: number): number[] {
 @Injectable({ providedIn: 'root' })
 export class ForecastService {
   private worker?: Worker;
+  /** Counts the workers started, so a handle of one that failed is known. */
+  private workerCount = 0;
   private nextId = 0;
   private pending = new Map<
     number,
     { resolve: (r: ForecastReply) => void; reject: (e: Error) => void }
   >();
+  /** A worker failed: every dataset it held is gone and must be opened again. */
+  public readonly lost = new Subject<void>();
 
   /** Opens a dataset; the bytes go to the worker and are gone here. */
   async open(
     product: ForecastProduct,
     bytes: Uint8Array
   ): Promise<OpenForecast> {
+    const worker = this.reader();
     const reply = await this.ask(
       (id) => ({ op: 'open', id, product, bytes }),
       [bytes.buffer as ArrayBuffer]
     );
     return {
-      handle: reply.handle ?? -1,
-      series: reply.series ?? [],
-      verticalDatum: reply.verticalDatum
+      handle: { worker, dataset: reply.handle ?? -1 },
+      series: reply.series ?? []
     };
   }
 
   /** The values of every node of a series at one of its times. */
   async read<V extends object>(
-    handle: number,
+    handle: ForecastHandle,
     series: number,
     time: number
   ): Promise<V> {
+    if (handle.worker !== this.reader()) {
+      throw new Error('dataset lost with its reader');
+    }
     const reply = await this.ask((id) => ({
       op: 'read',
       id,
-      handle,
+      handle: handle.dataset,
       series,
       time
     }));
@@ -148,15 +164,20 @@ export class ForecastService {
     return new globalThis.Map(reply.items ?? []);
   }
 
-  close(handle: number) {
-    this.worker?.postMessage({ op: 'close', handle } satisfies ForecastRequest);
+  close(handle: ForecastHandle) {
+    if (this.worker && handle.worker === this.workerCount) {
+      this.worker.postMessage({
+        op: 'close',
+        handle: handle.dataset
+      } satisfies ForecastRequest);
+    }
   }
 
   private ask(
     request: (id: number) => ForecastRequest,
     transfer: Transferable[] = []
   ): Promise<ForecastReply> {
-    const worker = this.reader();
+    const worker = this.started();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -164,7 +185,13 @@ export class ForecastService {
     });
   }
 
-  private reader(): Worker {
+  /** The running worker's number, starting one where none runs. */
+  private reader(): number {
+    this.started();
+    return this.workerCount;
+  }
+
+  private started(): Worker {
     if (this.worker) {
       return this.worker;
     }
@@ -189,8 +216,10 @@ export class ForecastService {
       const failed = [...this.pending.values()];
       this.pending.clear();
       failed.forEach((p) => p.reject(new Error('forecast reader failed')));
+      this.lost.next();
     });
     this.worker = worker;
+    this.workerCount++;
     return worker;
   }
 }

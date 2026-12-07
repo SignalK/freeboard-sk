@@ -47,12 +47,14 @@ addEventListener('message', (e: MessageEvent<ForecastRequest>) => {
         postMessage({
           id: msg.id,
           handle,
-          verticalDatum: ds.verticalDatum,
-          series: ds.series.map(({ bounds, geometry, times }) => ({
-            bounds,
-            geometry,
-            times
-          }))
+          series: ds.series.map(
+            ({ bounds, geometry, verticalDatum, times }) => ({
+              bounds,
+              geometry,
+              verticalDatum,
+              times
+            })
+          )
         });
       },
       (err: unknown) => postMessage({ id: msg.id, error: String(err) })

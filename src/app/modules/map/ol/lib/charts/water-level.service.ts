@@ -11,6 +11,8 @@ export interface WaterLevelSurface {
   height: Float32Array;
   /** The S-100 vertical datum code the heights are given above. */
   verticalDatum: number | undefined;
+  /** The instant (ms) the heights are for. */
+  instant: number;
 }
 
 /**
@@ -19,70 +21,104 @@ export interface WaterLevelSurface {
  */
 const STATION_REACH_DEG = 0.05;
 
-function overlaps(
-  a: [number, number, number, number],
-  b: [number, number, number, number]
-): boolean {
+type Bounds = [number, number, number, number];
+
+function overlaps(a: Bounds, b: Bounds): boolean {
   return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 }
 
-/** The height at the station nearest a position, NaN beyond reach or without data. */
-function stationHeight(
-  surface: WaterLevelSurface & { geometry: { kind: 'points' } },
-  lon: number,
-  lat: number
-): number {
-  const { longitude, latitude } = surface.geometry;
-  let best = NaN;
-  let bestGap = STATION_REACH_DEG * STATION_REACH_DEG;
-  for (let i = 0; i < longitude.length; i++) {
-    const gap = (longitude[i] - lon) ** 2 + (latitude[i] - lat) ** 2;
-    if (gap <= bestGap && !Number.isNaN(surface.height[i])) {
-      best = surface.height[i];
-      bestGap = gap;
+/** Stations reach this far beyond a grid; a grid of levels only covers its own bounds. */
+function reach(surface: WaterLevelSurface): Bounds {
+  const [w, s, e, n] = surface.bounds;
+  const r = surface.geometry.kind === 'points' ? STATION_REACH_DEG : 0;
+  return [w - r, s - r, e + r, n + r];
+}
+
+/** Each depth node takes the height of the nearest station within reach that has data. */
+function adjustFromStations(
+  grid: S102Grid,
+  stations: CoverageGeometry & { kind: 'points' },
+  height: Float32Array,
+  depth: Float32Array,
+  done: Uint8Array
+) {
+  const [w, s, e, n] = grid.bounds;
+  const near: number[] = [];
+  for (let i = 0; i < stations.longitude.length; i++) {
+    const lon = stations.longitude[i];
+    const lat = stations.latitude[i];
+    if (
+      !Number.isNaN(height[i]) &&
+      lon >= w - STATION_REACH_DEG &&
+      lon <= e + STATION_REACH_DEG &&
+      lat >= s - STATION_REACH_DEG &&
+      lat <= n + STATION_REACH_DEG
+    ) {
+      near.push(i);
     }
   }
-  return best;
+  if (near.length === 0) {
+    return;
+  }
+  const maxGap = STATION_REACH_DEG * STATION_REACH_DEG;
+  for (let row = 0; row < grid.rows; row++) {
+    const lat = grid.origin[1] + row * grid.spacing[1];
+    for (let col = 0; col < grid.columns; col++) {
+      const i = row * grid.columns + col;
+      if (done[i]) {
+        continue;
+      }
+      const lon = grid.origin[0] + col * grid.spacing[0];
+      let best = -1;
+      let bestGap = maxGap;
+      for (const k of near) {
+        const gap =
+          (stations.longitude[k] - lon) ** 2 +
+          (stations.latitude[k] - lat) ** 2;
+        if (gap <= bestGap) {
+          best = k;
+          bestGap = gap;
+        }
+      }
+      if (best >= 0) {
+        depth[i] += height[best];
+        done[i] = 1;
+      }
+    }
+  }
 }
 
 /**
  * The grid's depths as the water stands (S-98 Annex C, water level
  * adjustment): each charted depth plus the S-104 height above the same
  * vertical datum at the nearest node. Undefined where no surface on the
- * grid's datum reaches it; nodes no surface covers keep their charted depth.
+ * grid's datum reaches it, or where the surfaces that do are for different
+ * instants (S-104 charts set to different times), which leaves no one water
+ * level to draw; nodes no surface covers keep their charted depth.
  */
 export function adjustedDepths(
   grid: S102Grid,
   verticalDatum: number,
   surfaces: Iterable<WaterLevelSurface>
 ): Float32Array | undefined {
-  let depth: Float32Array | undefined;
+  const reaching = [...surfaces].filter(
+    (surface) =>
+      surface.verticalDatum === verticalDatum &&
+      overlaps(reach(surface), grid.bounds)
+  );
+  if (
+    reaching.length === 0 ||
+    reaching.some((surface) => surface.instant !== reaching[0].instant)
+  ) {
+    return undefined;
+  }
+  const depth = Float32Array.from(grid.depth);
   const done = new Uint8Array(grid.depth.length);
-  for (const surface of surfaces) {
-    if (
-      surface.verticalDatum !== verticalDatum ||
-      !overlaps(surface.bounds, grid.bounds)
-    ) {
-      continue;
-    }
-    depth ??= Float32Array.from(grid.depth);
+  for (const surface of reaching) {
     if (surface.geometry.kind === 'grid') {
       adjustFromGrid(grid, surface.geometry, surface.height, depth, done);
     } else {
-      const [w, s, e, n] = grid.bounds;
-      const h = stationHeight(
-        surface as WaterLevelSurface & { geometry: { kind: 'points' } },
-        (w + e) / 2,
-        (s + n) / 2
-      );
-      if (!Number.isNaN(h)) {
-        for (let i = 0; i < depth.length; i++) {
-          if (!done[i]) {
-            depth[i] += h;
-            done[i] = 1;
-          }
-        }
-      }
+      adjustFromStations(grid, surface.geometry, surface.height, depth, done);
     }
   }
   return depth;

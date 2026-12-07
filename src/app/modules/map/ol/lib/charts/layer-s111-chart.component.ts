@@ -38,10 +38,13 @@ export class S111ChartLayerComponent extends ForecastChartLayer<SurfaceCurrent> 
       catalogue.cat.rules,
       SURFACE_CURRENT
     );
-    this.coverage = items.get('1')?.find((item) => item.kind === 'coverage');
-    if (!this.coverage) {
+    const coverage = items.get('1')?.find((item) => item.kind === 'coverage');
+    if (!coverage) {
       throw new Error('the S-111 catalogue gives no surface current arrows');
     }
+    return () => {
+      this.coverage = coverage;
+    };
   }
 
   protected override paletteChanged() {

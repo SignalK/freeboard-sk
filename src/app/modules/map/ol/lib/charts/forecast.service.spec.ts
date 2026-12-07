@@ -74,4 +74,10 @@ describe('forecast nodes', () => {
     expect(nodes.slice(0, 2)).toEqual([0, 2]);
     expect(nodes[50]).toBe(200);
   });
+
+  it('keeps a thin grid within the given count', () => {
+    expect(drawnNodes(grid(2, 50), 10).length).toBeLessThanOrEqual(10);
+    expect(drawnNodes(grid(1, 10000), 400).length).toBeLessThanOrEqual(400);
+    expect(nodeStride(grid(100, 100), 400)).toBe(5);
+  });
 });

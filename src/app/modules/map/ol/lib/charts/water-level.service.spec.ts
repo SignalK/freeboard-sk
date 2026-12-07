@@ -9,6 +9,7 @@ import {
 
 const LAT = 23;
 const LLWLT = 27;
+const NOON = Date.parse('2025-11-17T12:00:00Z');
 
 // 3 x 2 nodes, 0.01 deg apart, from (0, 0).
 const grid = (): S102Grid => ({
@@ -32,7 +33,29 @@ const levels = (verticalDatum: number | undefined): WaterLevelSurface => ({
     rows: 1
   },
   height: Float32Array.from([0.5, 1.5]),
-  verticalDatum
+  verticalDatum,
+  instant: NOON
+});
+
+const stations = (
+  longitude: number[],
+  latitude: number[],
+  height: number[]
+): WaterLevelSurface => ({
+  bounds: [
+    Math.min(...longitude),
+    Math.min(...latitude),
+    Math.max(...longitude),
+    Math.max(...latitude)
+  ],
+  geometry: {
+    kind: 'points',
+    longitude: Float64Array.from(longitude),
+    latitude: Float64Array.from(latitude)
+  },
+  height: Float32Array.from(height),
+  verticalDatum: LAT,
+  instant: NOON
 });
 
 describe('water level adjustment', () => {
@@ -65,19 +88,47 @@ describe('water level adjustment', () => {
     expect(adjustedDepths(grid(), LAT, [away])).toBeUndefined();
   });
 
-  it('takes the nearest station within reach for the whole grid', () => {
-    const stations: WaterLevelSurface = {
-      bounds: [0, 0, 1, 1],
-      geometry: {
-        kind: 'points',
-        longitude: Float64Array.from([0.01, 1]),
-        latitude: Float64Array.from([0.02, 1])
-      },
-      height: Float32Array.from([2, 9]),
-      verticalDatum: LAT
-    };
-    const depth = adjustedDepths(grid(), LAT, [stations]);
+  it('takes a station beyond the grid that is within reach', () => {
+    const depth = adjustedDepths(grid(), LAT, [
+      stations([0.01, 1], [0.02, 1], [2, 9])
+    ]);
     expect(Array.from(depth ?? [])).toEqual([3, 4, 5, 6, NaN, 1.5]);
+  });
+
+  it('gives each depth the height of the station nearest it', () => {
+    const wide: S102Grid = {
+      ...grid(),
+      bounds: [0, 0, 0.06, 0],
+      spacing: [0.03, 0.01],
+      rows: 1,
+      depth: Float32Array.from([1, 1, 1]),
+      uncertainty: new Float32Array(3)
+    };
+    const depth = adjustedDepths(wide, LAT, [
+      stations([0, 0.08], [0, 0], [1, 3])
+    ]);
+    expect(Array.from(depth ?? [])).toEqual([2, 2, 4]);
+  });
+
+  it('keeps charted depths beyond the reach of every station', () => {
+    const far: S102Grid = {
+      ...grid(),
+      bounds: [0, 0, 0.2, 0],
+      spacing: [0.1, 0.01],
+      rows: 1,
+      depth: Float32Array.from([1, 1, 1]),
+      uncertainty: new Float32Array(3)
+    };
+    const depth = adjustedDepths(far, LAT, [stations([0], [0], [2])]);
+    expect(Array.from(depth ?? [])).toEqual([3, 1, 1]);
+  });
+
+  it('draws charted depths while the water levels in reach are for different instants', () => {
+    const later = { ...levels(LAT), instant: NOON + 3600000 };
+    expect(adjustedDepths(grid(), LAT, [levels(LAT), later])).toBeUndefined();
+    expect(
+      adjustedDepths(grid(), LAT, [levels(LAT), { ...levels(LAT) }])
+    ).toBeDefined();
   });
 
   it('tells its listeners when a chart shows or drops a water level', () => {

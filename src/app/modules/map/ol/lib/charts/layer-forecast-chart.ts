@@ -41,12 +41,15 @@ import {
   drawnNodes,
   ForecastService,
   frameAt,
+  type ForecastHandle,
   type ForecastProduct,
   type ForecastSeries
 } from './forecast.service';
 
 /** How often a chart showing the present looks for the next time step. */
 const LIVE_CHECK_MS = 60000;
+/** `wanted` of a series whose last read failed: any frame is read again. */
+const READ_AGAIN = -2;
 interface SeriesState<V> {
   series: ForecastSeries;
   features: Feature[];
@@ -54,15 +57,16 @@ interface SeriesState<V> {
   nodes: number[];
   /** The time index shown, -1 for none. */
   frame: number;
-  /** The time index being read. */
+  /** The time index being read, or `READ_AGAIN`. */
   wanted: number;
   values?: V;
 }
 
 interface LoadedDataset<V> {
-  handle: number;
-  verticalDatum: number | undefined;
+  handle: ForecastHandle;
   series: SeriesState<V>[];
+  /** Closed with its list or its reader: a read still under way is dropped. */
+  closed: boolean;
 }
 
 /** A product's portrayal catalogue, as the chart provider serves it. */
@@ -86,8 +90,12 @@ export abstract class ForecastChartLayer<
   protected abstract readonly maxNodes: number;
   /** The node's style for its values, or none where it has no data. */
   protected abstract nodeStyle(values: V, node: number): Style | undefined;
-  /** Runs the catalogue's rules for what does not change with the values; before any node is drawn. */
-  protected abstract prepare(catalogue: ForecastCatalogue): Promise<void>;
+  /**
+   * Runs the catalogue's rules for what does not change with the values;
+   * before any node is drawn. What it gives is committed only while the
+   * catalogue is still the chart's.
+   */
+  protected abstract prepare(catalogue: ForecastCatalogue): Promise<() => void>;
 
   /** Runs the catalogue's rules for a time step's values, before its nodes are drawn. */
   protected prepareValues(
@@ -129,8 +137,7 @@ export abstract class ForecastChartLayer<
   protected seriesShown(
     _key: object,
     _series: ForecastSeries,
-    _values: V | undefined,
-    _verticalDatum: number | undefined
+    _values: V | undefined
   ): void {
     // Most forecasts are only drawn.
   }
@@ -154,9 +161,11 @@ export abstract class ForecastChartLayer<
     string,
     LoadedDataset<V> | Promise<void>
   >();
-  private instant = Date.now();
+  /** The instant (ms) the chart shows. */
+  protected instant = Date.now();
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
+  private lostSub?: Subscription;
   private liveTimer?: ReturnType<typeof setInterval>;
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
@@ -194,6 +203,7 @@ export abstract class ForecastChartLayer<
     }
     clearInterval(this.liveTimer);
     this.refreshSub?.unsubscribe();
+    this.lostSub?.unsubscribe();
     this.closeAll();
     const map = this.mapComponent.getMap();
     if (this.layer && map) {
@@ -218,6 +228,11 @@ export abstract class ForecastChartLayer<
     this.moveKey = map.on('moveend', () => this.update());
     // The colour table picks the catalogue palette.
     this.refreshSub = this.s57.refresh.subscribe(() => this.source.changed());
+    // The datasets in view are opened again in the reader that replaces it.
+    this.lostSub = this.forecasts.lost.subscribe(() => {
+      this.closeAll();
+      this.update();
+    });
     this.load(chart);
   }
 
@@ -283,9 +298,10 @@ export abstract class ForecastChartLayer<
   private closeAll() {
     for (const entry of this.loaded.values()) {
       if (!(entry instanceof Promise)) {
+        entry.closed = true;
         this.forecasts.close(entry.handle);
         for (const s of entry.series) {
-          this.seriesShown(s, s.series, undefined, entry.verticalDatum);
+          this.seriesShown(s, s.series, undefined);
         }
       }
     }
@@ -316,10 +332,11 @@ export abstract class ForecastChartLayer<
     }
     const key = new URL(list.catalogue, this.listUrl).href;
     const catalogue = { key, cat: await this.s101.catalogue(key) };
-    await this.prepare(catalogue);
+    const commit = await this.prepare(catalogue);
     if (!this.current(generation)) {
       return;
     }
+    commit();
     this.catalogue = catalogue;
     this.datasets = list.datasets;
     this.update();
@@ -375,7 +392,7 @@ export abstract class ForecastChartLayer<
       }
       const entry: LoadedDataset<V> = {
         handle: opened.handle,
-        verticalDatum: opened.verticalDatum,
+        closed: false,
         series: opened.series.map((series) => ({
           series,
           features: [],
@@ -418,34 +435,45 @@ export abstract class ForecastChartLayer<
       }
       s.wanted = frame;
       if (frame < 0) {
-        this.showValues(entry, s, -1, undefined);
+        this.showValues(s, -1, undefined);
         continue;
       }
+      const wanted = () => s.wanted === frame && !entry.closed;
       this.forecasts
         .read<V>(entry.handle, index, frame)
         .then(async (values) => {
+          if (!wanted()) {
+            return;
+          }
           await this.prepareValues(catalogue, values, s.nodes);
-          if (s.wanted === frame && !this.destroyed) {
-            this.showValues(entry, s, frame, values);
+          if (wanted()) {
+            this.showValues(s, frame, values);
           }
         })
         .catch((err: unknown) => {
-          s.wanted = -1;
+          if (wanted()) {
+            s.wanted = READ_AGAIN;
+          }
           console.warn(`${this.product} values:`, err);
         });
     }
   }
 
-  private showValues(
-    entry: LoadedDataset<V>,
-    s: SeriesState<V>,
-    frame: number,
-    values: V | undefined
-  ) {
+  /** The shown time steps' values must be prepared again (the user's units changed). */
+  protected prepareAgain() {
+    for (const entry of this.loaded.values()) {
+      if (!(entry instanceof Promise)) {
+        entry.series.forEach((s) => (s.wanted = READ_AGAIN));
+        this.showFrames(entry);
+      }
+    }
+  }
+
+  private showValues(s: SeriesState<V>, frame: number, values: V | undefined) {
     const shown = s.values !== undefined;
     s.frame = frame;
     s.values = values;
-    this.seriesShown(s, s.series, values, entry.verticalDatum);
+    this.seriesShown(s, s.series, values);
     if (values && !shown) {
       this.source.addFeatures(s.features);
     } else if (!values && shown) {

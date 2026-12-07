@@ -1,4 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject
+} from '@angular/core';
 import { Circle, Fill, Style } from 'ol/style';
 
 import type { DrawItem } from '@dirkwa/s-100/instructions';
@@ -44,10 +49,32 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
   /** Each time step's labels by node, as the catalogue's rules wrote them. */
   private texts = new WeakMap<WaterLevel, globalThis.Map<number, DrawItem>>();
   private labels = new Map<string, Style>();
+  /** A height as the labels show it, to see when the user's depth unit changes. */
+  private unitSample = '';
+
+  constructor() {
+    super();
+    effect(() => {
+      this.app.uiConfig();
+      this.app.serverConfig.unitPreferences();
+      const sample = this.heightText(1);
+      if (this.unitSample && sample !== this.unitSample) {
+        this.prepareAgain();
+      }
+      this.unitSample = sample;
+    });
+  }
 
   /** The labels depend on the heights alone: the rules run per time step. */
   protected prepare() {
-    return Promise.resolve();
+    return Promise.resolve(() => undefined);
+  }
+
+  private heightText(metres: number): string {
+    return this.app.formatValueForDisplay(metres, 'm', {
+      category: 'depth',
+      precision: 1
+    });
   }
 
   /**
@@ -69,10 +96,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
               code: 'WaterLevel',
               primitive: 'Point' as const,
               attributes: {
-                waterLevelHeight: this.app.formatValueForDisplay(height, 'm', {
-                  category: 'depth',
-                  precision: 1
-                })
+                waterLevelHeight: this.heightText(height)
               }
             }
           ];
@@ -100,8 +124,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
   protected override seriesShown(
     key: object,
     series: ForecastSeries,
-    values: WaterLevel | undefined,
-    verticalDatum: number | undefined
+    values: WaterLevel | undefined
   ) {
     this.waterLevels.set(
       key,
@@ -109,7 +132,8 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
         bounds: series.bounds,
         geometry: series.geometry,
         height: values.height,
-        verticalDatum
+        verticalDatum: series.verticalDatum,
+        instant: this.instant
       }
     );
   }
