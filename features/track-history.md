@@ -20,8 +20,10 @@ history button doesn't appear.
 
 Tap a vessel on the chart, your own or an AIS vessel, and use the **history**
 button in its popover. In the AIS vessel list the same button is labelled
-**HISTORY**. The vessel's whole recorded track is drawn as a solid, muted
-line behind its usual trail, and the **Track history** window opens.
+**HISTORY**. For your own boat there is one more: the **Track history** row
+under the filter in the Tracks list (**Resources → Tracks**). The vessel's
+whole recorded track is drawn as a solid, muted line behind its usual trail,
+and the **Track history** window opens. Pressing the button again hides it.
 
 The button is greyed out for a vessel with nothing recorded. How far back a
 track goes depends on your server: the Tracks plugin keeps your own track

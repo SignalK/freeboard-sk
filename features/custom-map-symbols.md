@@ -77,6 +77,16 @@ navigation-structure   fuel        tunnel      waterway-guage
 **Your own vessel:** `vessel-self` — replaces the **Default vessel symbol** only; a
 Monohull, Catamaran or Powerboat chosen in **Settings → Vessels** is still drawn.
 
+Freeboard turns `vessel-self` to your heading, which suits a picture drawn from
+above. A picture drawn from the side, such as a three-quarter view of a ship,
+would end up upside down when the boat heads the other way. For that kind of
+art, add `vessel-self-right` (bow pointing right) and `vessel-self-left` (bow
+pointing left). Freeboard draws whichever matches the half of the screen your
+bow points into, and swaps it as the boat turns. In heading-up mode it doesn't
+flicker between the two. A missing one falls back to `vessel-self`, then to the
+built-in boat. They follow the same rules as `vessel-self`: the vessel icon
+size, actual size, and the Default vessel symbol setting.
+
 **AIS vessels** (by type):
 
 ```
