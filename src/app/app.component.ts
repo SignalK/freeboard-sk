@@ -97,9 +97,7 @@ import { Convert } from 'src/app/lib/convert';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
 import {
-  NAVDATA_NARROW_MEDIA,
   NavPanelMode,
-  defaultNavPanelMode,
   loadNavPanelMode,
   nextNavPanelMode,
   saveNavPanelMode
@@ -374,19 +372,13 @@ export class AppComponent {
   protected navDataFlush = computed(() =>
     this.plotterExt.shownWidgets().some((p) => p.anchor === 'bl')
   );
-  // Absent where the browser has no matchMedia (the unit tests' DOM).
-  private navDataNarrowQuery = globalThis.matchMedia?.(NAVDATA_NARROW_MEDIA);
-  private navDataNarrow = signal(this.navDataNarrowQuery?.matches ?? false);
-  private onNavDataNarrowChange = (e: MediaQueryListEvent) =>
-    this.navDataNarrow.set(e.matches);
   /** The mode picked with the panel's button on this device, if any. */
   private navDataChosenMode = signal<NavPanelMode | null>(loadNavPanelMode());
-  /** How much of the nav data panel shows; the screen width decides until the user picks. */
+  /** How much of the nav data panel shows: full until the user picks. */
   protected navDataMode = computed(() => {
-    const auto = defaultNavPanelMode(this.navDataNarrow());
-    const mode = this.navDataChosenMode() ?? auto;
+    const mode = this.navDataChosenMode() ?? 'full';
     // Kiosk mode has no left toolbar to bring a hidden bar back from.
-    return mode === 'hidden' && this.app.kioskMode() ? auto : mode;
+    return mode === 'hidden' && this.app.kioskMode() ? 'full' : mode;
   });
 
   // The right-hand toolbar stops above the Action Button (56 px tall, 23 px
@@ -397,11 +389,6 @@ export class AppComponent {
   });
 
   constructor() {
-    this.navDataNarrowQuery?.addEventListener(
-      'change',
-      this.onNavDataNarrowChange
-    );
-
     // set self to active vessel
     this.app.data.vessels.active = this.app.data.vessels.self;
 
@@ -556,10 +543,6 @@ export class AppComponent {
     this.stream.terminate();
     this.signalk.disconnect();
     this.obsList.forEach((i) => i.unsubscribe());
-    this.navDataNarrowQuery?.removeEventListener(
-      'change',
-      this.onNavDataNarrowChange
-    );
   }
 
   /** There is a course or a route for the nav data panel to show. */

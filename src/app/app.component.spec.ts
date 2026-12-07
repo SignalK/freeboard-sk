@@ -807,12 +807,10 @@ describe('AppComponent', () => {
     });
   });
 
-  // Full, simple or hidden: the screen width picks until the user does, on
-  // this device.
+  // Full, simple or hidden: full until the user picks, on this device.
   describe('the route bar modes', () => {
     afterEach(() => {
       localStorage.removeItem(NAVDATA_MODE_KEY);
-      vi.unstubAllGlobals();
     });
     const setup = () => {
       const fixture = TestBed.createComponent(AppComponent);
@@ -866,16 +864,7 @@ describe('AppComponent', () => {
       modeButton(fixture).click();
       fixture.detectChanges();
     };
-    const narrowScreen = (matches: boolean) =>
-      vi.stubGlobal('matchMedia', (query: string) => ({
-        matches,
-        media: query,
-        addEventListener: () => undefined,
-        removeEventListener: () => undefined
-      }));
-
-    it('shows everything on a wide screen', () => {
-      narrowScreen(false);
+    it('opens in full, with everything, on any screen', () => {
       const fixture = setup();
       expect(titles(fixture)).toContain('VMG');
       expect(titles(fixture)).toContain('XTE');
@@ -884,9 +873,9 @@ describe('AppComponent', () => {
       expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(true);
     });
 
-    it('opens simple on a narrow screen: the values steered by, no buttons', () => {
-      narrowScreen(true);
+    it('in simple: the values steered by, no buttons', () => {
       const fixture = setup();
+      press(fixture);
       expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
       expect(has(fixture, '[svgicon="command-autopilot"]')).toBe(false);
       expect(has(fixture, 'route-nextpoint')).toBe(false);
@@ -895,7 +884,6 @@ describe('AppComponent', () => {
     });
 
     it('steps full, simple, hidden and back with its button', () => {
-      narrowScreen(false);
       const fixture = setup();
       const full = titles(fixture);
 
@@ -918,7 +906,6 @@ describe('AppComponent', () => {
     });
 
     it('puts the way back to a hidden panel under Person Overboard', () => {
-      narrowScreen(false);
       const fixture = setup();
       press(fixture);
       press(fixture);
@@ -932,7 +919,6 @@ describe('AppComponent', () => {
     });
 
     it('never hides in kiosk mode, where there is no toolbar to bring it back', () => {
-      narrowScreen(false);
       TestBed.inject(AppFacade).kioskMode.set(true);
       const fixture = setup();
       const full = titles(fixture);
@@ -944,7 +930,6 @@ describe('AppComponent', () => {
     });
 
     it('shows a bar hidden earlier when kiosk mode is on', () => {
-      narrowScreen(false);
       localStorage.setItem(NAVDATA_MODE_KEY, 'hidden');
       TestBed.inject(AppFacade).kioskMode.set(true);
       const fixture = setup();
@@ -952,19 +937,15 @@ describe('AppComponent', () => {
     });
 
     it('has a move handle under the mode button', () => {
-      narrowScreen(true);
       const fixture = setup();
       const side = el(fixture).querySelector('.navdataPanel .navdataSide')!;
       expect(side.children[0].tagName).toBe('BUTTON');
       expect(side.children[1].hasAttribute('data-fb-move-handle')).toBe(true);
     });
 
-    it('opens next time in the mode picked on this device, whatever the width', () => {
-      narrowScreen(false);
+    it('opens next time in the mode picked on this device', () => {
       press(setup());
       expect(localStorage.getItem(NAVDATA_MODE_KEY)).toBe('simple');
-
-      narrowScreen(false);
       const reopened = setup();
       expect(titles(reopened)).toEqual(['BRG', 'XTE', 'DTG']);
       expect(has(reopened, 'route-nextpoint')).toBe(false);

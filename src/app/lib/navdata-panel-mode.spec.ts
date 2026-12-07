@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   NAVDATA_MODE_KEY,
-  defaultNavPanelMode,
   loadNavPanelMode,
   nextNavPanelMode,
   saveNavPanelMode
@@ -14,11 +13,6 @@ describe('nav data panel mode', () => {
     expect(nextNavPanelMode('full')).toBe('simple');
     expect(nextNavPanelMode('simple')).toBe('hidden');
     expect(nextNavPanelMode('hidden')).toBe('full');
-  });
-
-  it('opens simple on a narrow screen and full on a wide one', () => {
-    expect(defaultNavPanelMode(true)).toBe('simple');
-    expect(defaultNavPanelMode(false)).toBe('full');
   });
 
   it('remembers the mode on this device', () => {
