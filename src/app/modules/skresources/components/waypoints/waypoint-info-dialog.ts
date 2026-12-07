@@ -89,7 +89,7 @@ export type WaypointInfoDialogResult =
         </button>
       } @else {
         <button mat-button (click)="stop()">
-          <mat-icon>clear_all</mat-icon>
+          <mat-icon>stop</mat-icon>
           STOP
         </button>
       }
