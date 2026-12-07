@@ -227,14 +227,18 @@ interface CellStyle {
         color: #29b6f6;
       }
       /* active resource-filter chips */
+      /* full map width so the chips wrap rather than run off a narrow
+         screen; only the chips themselves take presses */
       .pe-chips {
         position: absolute;
         top: 8px;
-        left: 50%;
-        transform: translateX(-50%);
+        left: 12px;
+        right: 12px;
         display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
         gap: 6px;
-        pointer-events: auto;
+        pointer-events: none;
         z-index: 1;
       }
       .pe-chips-low {
@@ -249,10 +253,14 @@ interface CellStyle {
         border-radius: 16px;
         padding: 3px 6px 3px 10px;
         font-size: 12px;
-        max-width: 320px;
+        box-sizing: border-box;
+        min-width: 0;
+        max-width: min(320px, 100%);
+        pointer-events: auto;
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
       }
       .pe-chip-icon {
+        flex: none;
         font-size: 16px;
         width: 16px;
         height: 16px;
@@ -286,8 +294,8 @@ interface CellStyle {
         gap: 10px;
         border-radius: 32px;
         padding: 8px 10px 8px 18px;
-        font-size: 20px;
-        max-width: min(640px, calc(100vw - 24px));
+        font-size: 22px;
+        max-width: min(640px, 100%);
         border: 2px solid #29b6f6;
       }
       .pe-chip-large .pe-chip-icon {
