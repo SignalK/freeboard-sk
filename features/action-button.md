@@ -21,7 +21,8 @@ Choose it in **Settings → Display → Action Button**:
   *Person Overboard*).
 - **Autopilot Console** — opens and closes the autopilot console. It lights
   up while the autopilot is engaged, and is greyed out unless the server
-  reports an autopilot.
+  reports an autopilot. It is offered only while **Enable autopilot console**
+  is checked (see *Autopilot Console*).
 - **Radar Overlay** — shows the radar on the chart and opens its control
   panel. It lights up while the radar is showing, and is greyed out unless a
   radar has been found.

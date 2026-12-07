@@ -245,5 +245,8 @@
   { "feature": "widget-panel", "pr": 1421, "kind": "enhanced", "since": "v3.6.0-beta.0", "date": "2026-12-01", "title": "feat(plotterext): move widgets within the widget panel and between its pages" },
   { "feature": null, "pr": 883, "kind": "skip", "reason": "removal: the Instruments panel and its Settings card are gone; the Widgets button and Widget Panel (#1416) replace it, and webapps move to the Freeboard Companion Apps plugin" },
   { "feature": "extension-panels", "pr": 1497, "kind": "enhanced", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" },
-  { "feature": "extension-map-actions", "pr": 1497, "kind": "enhanced", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" }
+  { "feature": "extension-map-actions", "pr": 1497, "kind": "enhanced", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" },
+  { "feature": "autopilot-console", "kind": "new", "since": "v2.3.0", "date": "2023-10-23", "title": "autopilot console" },
+  { "feature": "autopilot-console", "kind": "enhanced", "since": "v2.13.0", "date": "2024-12-20", "title": "autopilot console updates" },
+  { "feature": "autopilot-console", "pr": 1491, "kind": "enhanced", "date": "2026-12-05", "title": "feat(autopilot): add a setting to disable the built-in autopilot console" }
 ]
