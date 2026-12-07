@@ -374,11 +374,18 @@ export class AppComponent {
   );
   /** The mode picked with the panel's button on this device, if any. */
   private navDataChosenMode = signal<NavPanelMode | null>(loadNavPanelMode());
+  /**
+   * The panel can be hidden only while the left toolbar, which holds the
+   * button that brings it back, is on screen: not in kiosk mode and not
+   * with the toolbars turned off.
+   */
+  protected navDataCanHide = computed(
+    () => !this.app.kioskMode() && !!this.app.uiConfig().toolbarButtons
+  );
   /** How much of the nav data panel shows: full until the user picks. */
   protected navDataMode = computed(() => {
     const mode = this.navDataChosenMode() ?? 'full';
-    // Kiosk mode has no left toolbar to bring a hidden bar back from.
-    return mode === 'hidden' && this.app.kioskMode() ? 'full' : mode;
+    return mode === 'hidden' && !this.navDataCanHide() ? 'full' : mode;
   });
 
   // The right-hand toolbar stops above the Action Button (56 px tall, 23 px
@@ -556,7 +563,7 @@ export class AppComponent {
   /** Steps the nav data panel through full, simple and hidden, and remembers the pick. */
   protected cycleNavDataMode() {
     let mode = nextNavPanelMode(this.navDataMode());
-    if (mode === 'hidden' && this.app.kioskMode()) {
+    if (mode === 'hidden' && !this.navDataCanHide()) {
       mode = nextNavPanelMode(mode);
     }
     this.navDataChosenMode.set(mode);

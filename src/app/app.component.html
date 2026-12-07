@@ -892,7 +892,7 @@
                       </button>
                     }
                     @case ('simple') {
-                      @if (app.kioskMode()) {
+                      @if (!navDataCanHide()) {
                         <button
                           mat-icon-button
                           matTooltip="Full view"

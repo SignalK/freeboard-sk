@@ -929,6 +929,34 @@ describe('AppComponent', () => {
       expect(titles(fixture)).toEqual(full);
     });
 
+    it('never hides with the toolbars off, where its way back is not shown', () => {
+      const fixture = setup();
+      TestBed.inject(AppFacade).uiConfig.update((c) => ({
+        ...c,
+        toolbarButtons: false
+      }));
+      fixture.detectChanges();
+      const full = titles(fixture);
+
+      press(fixture);
+      expect(modeButton(fixture).getAttribute('aria-label')).toBe('Full view');
+      press(fixture);
+      expect(titles(fixture)).toEqual(full);
+    });
+
+    it('shows a bar hidden earlier when the toolbars are turned off', () => {
+      const fixture = setup();
+      press(fixture);
+      press(fixture);
+      expect(el(fixture).querySelector('.navdataPanel')).toBeNull();
+      TestBed.inject(AppFacade).uiConfig.update((c) => ({
+        ...c,
+        toolbarButtons: false
+      }));
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('.navdataPanel')).not.toBeNull();
+    });
+
     it('does not remember a choice made in kiosk mode', () => {
       TestBed.inject(AppFacade).kioskMode.set(true);
       const fixture = setup();
