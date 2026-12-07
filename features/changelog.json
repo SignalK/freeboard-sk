@@ -248,5 +248,6 @@
   { "feature": "extension-map-actions", "pr": 1497, "kind": "enhanced", "date": "2026-12-06", "title": "feat(plotterext): let extensions draw their own button and action art" },
   { "feature": "autopilot-console", "kind": "new", "since": "v2.3.0", "date": "2023-10-23", "title": "autopilot console" },
   { "feature": "autopilot-console", "kind": "enhanced", "since": "v2.13.0", "date": "2024-12-20", "title": "autopilot console updates" },
-  { "feature": "autopilot-console", "pr": 1491, "kind": "enhanced", "date": "2026-12-05", "title": "feat(autopilot): add a setting to disable the built-in autopilot console" }
+  { "feature": "autopilot-console", "pr": 1491, "kind": "enhanced", "date": "2026-12-05", "title": "feat(autopilot): add a setting to disable the built-in autopilot console" },
+  { "feature": "s101-charts", "pr": 1501, "kind": "new", "date": "2026-12-06", "title": "feat(charts): draw S-101 charts with the IHO portrayal" }
 ]
