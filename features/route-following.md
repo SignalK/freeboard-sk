@@ -108,6 +108,9 @@ the alert arrives. Advancing on arrival, by hand or automatically, follows the
 planned leg rather than steering straight from the boat. The **Arrival
 Circle** size is set in the same place.
 
-**Stopping.** **Stop Navigating** ends navigation. It's beside the active
-route in the Routes list and its info panel, in the route's popover, in the
-More Actions menu, and in the chart's right-click menu.
+**Stopping.** **Stop Navigating** ends navigation. It's in the course data
+panel, beside the active route in the Routes list and its info panel, in the
+route's popover, in the More Actions menu, and in the chart's right-click menu.
+The course data panel's button asks first, so a stray tap in rough seas
+doesn't end your route: press **Stop** to end navigation, or **Cancel** to
+carry on.
