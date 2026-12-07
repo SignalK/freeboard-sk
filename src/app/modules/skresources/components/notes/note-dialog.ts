@@ -21,7 +21,7 @@ import {
   AngularEditorConfig
 } from '@kolkov/angular-editor';
 import { RemarkModule } from 'ngx-remark';
-import { ImageZoomDirective } from 'src/app/lib/components/image-zoom';
+import { ImageZoomDirective } from 'src/app/lib/components';
 import { markdownProcessor } from '../../../../lib/markdown';
 import { AddTargetPipe } from './safe.pipe';
 

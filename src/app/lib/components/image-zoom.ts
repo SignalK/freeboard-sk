@@ -1,4 +1,4 @@
-import { Directive, Component, inject } from '@angular/core';
+import { Component, Directive, ElementRef, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import {
@@ -70,10 +70,16 @@ export class ImageZoomDialog {
 })
 export class ImageZoomDirective {
   private dialog = inject(MatDialog);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   protected onClick(event: MouseEvent) {
     const img = event.target;
-    if (!(img instanceof HTMLImageElement) || img.closest('a')) {
+    if (!(img instanceof HTMLImageElement)) {
+      return;
+    }
+    // Only a link in the content itself: one around the whole host is layout.
+    const link = img.closest('a');
+    if (link && this.host.nativeElement.contains(link)) {
       return;
     }
     const src = img.currentSrc || img.src;

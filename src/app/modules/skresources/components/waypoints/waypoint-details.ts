@@ -1,6 +1,6 @@
 import { Component, computed, inject, input } from '@angular/core';
 import { RemarkModule } from 'ngx-remark';
-import { ImageZoomDirective } from 'src/app/lib/components/image-zoom';
+import { ImageZoomDirective } from 'src/app/lib/components';
 
 import { markdownProcessor } from 'src/app/lib/markdown';
 import { SKWaypoint } from '../../resource-classes';

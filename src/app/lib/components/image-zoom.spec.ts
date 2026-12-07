@@ -10,10 +10,13 @@ import { ImageZoomDialog, ImageZoomDirective } from './image-zoom';
     <div fbImageZoom>
       <p id="text">Some text</p>
       <img id="plain" src="https://example.com/a.png" alt="Anchorage" />
-      <a href="https://example.com"
-        ><img id="linked" src="https://example.com/b.png" alt=""
-      /></a>
+      <a href="#"><img id="linked" src="https://example.com/b.png" alt="" /></a>
     </div>
+    <a href="#">
+      <div fbImageZoom>
+        <img id="outer" src="https://example.com/c.png" alt="" />
+      </div>
+    </a>
   `
 })
 class HostComponent {}
@@ -58,5 +61,13 @@ describe('ImageZoomDirective', () => {
     const { open, tap } = render();
     tap('linked');
     expect(open).not.toHaveBeenCalled();
+  });
+});
+
+describe('ImageZoomDirective inside a link', () => {
+  it('still enlarges an image when the link wraps the whole host', () => {
+    const { open, tap } = render();
+    tap('outer');
+    expect(open).toHaveBeenCalledTimes(1);
   });
 });
