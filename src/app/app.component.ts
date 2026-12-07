@@ -560,7 +560,10 @@ export class AppComponent {
       mode = nextNavPanelMode(mode);
     }
     this.navDataChosenMode.set(mode);
-    saveNavPanelMode(mode);
+    // A kiosk screen is shared: its choice lasts until the page reloads.
+    if (!this.app.kioskMode()) {
+      saveNavPanelMode(mode);
+    }
   }
 
   // ********* DISPLAY / APPEARANCE ****************

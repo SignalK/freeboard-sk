@@ -929,6 +929,14 @@ describe('AppComponent', () => {
       expect(titles(fixture)).toEqual(full);
     });
 
+    it('does not remember a choice made in kiosk mode', () => {
+      TestBed.inject(AppFacade).kioskMode.set(true);
+      const fixture = setup();
+      press(fixture);
+      expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
+      expect(localStorage.getItem(NAVDATA_MODE_KEY)).toBeNull();
+    });
+
     it('shows a bar hidden earlier when kiosk mode is on', () => {
       localStorage.setItem(NAVDATA_MODE_KEY, 'hidden');
       TestBed.inject(AppFacade).kioskMode.set(true);
