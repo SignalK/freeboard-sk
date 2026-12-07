@@ -89,7 +89,7 @@ export class S102Service {
   private portrayed = new Map<string, Promise<CoverageLookup[]>>();
 
   /** The dataset; the bytes go to the worker and are gone here. */
-  async read(bytes: Uint8Array): Promise<S102Dataset> {
+  async read(bytes: Uint8Array<ArrayBuffer>): Promise<S102Dataset> {
     const answer = await this.ask({ id: 0, read: bytes }, [bytes.buffer]);
     if (!answer.dataset) {
       throw new Error('S-102 dataset not read');

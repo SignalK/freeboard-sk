@@ -6,6 +6,8 @@ import { Portrayer, type ContextParameter } from '@dirkwa/s-100/portray';
 import { coverageDatasetToLua } from '@dirkwa/s-100/lua-data';
 import { parseInstructions } from '@dirkwa/s-100/instructions';
 
+import { LatestByKey, TaskQueue } from './portrayal-queue';
+
 /** What the catalogue's rules need to run. */
 export interface S102Rules {
   /** Names the catalogue: the rules are loaded again only when it changes. */
@@ -22,17 +24,22 @@ export type S102Request =
 
 const DATASET = coverageDatasetToLua([{ id: '1', code: 'BathymetryCoverage' }]);
 
-let portrayer: { key: string; ready: Promise<Portrayer> } | undefined;
+const portrayers = new LatestByKey<Portrayer>();
+const portrayals = new TaskQueue();
 
-async function portray(rules: S102Rules, params: ContextParameter[]) {
-  if (portrayer?.key !== rules.key) {
-    const p = new Portrayer(
+function portray(rules: S102Rules, params: ContextParameter[]) {
+  return portrayals.run(() => portrayLookups(rules, params));
+}
+
+async function portrayLookups(rules: S102Rules, params: ContextParameter[]) {
+  const p = await portrayers.get(rules.key, async () => {
+    const made = new Portrayer(
       { rules: rules.rules, host: rules.hostLua },
       rules.wasmUri
     );
-    portrayer = { key: rules.key, ready: p.init().then(() => p) };
-  }
-  const p = await portrayer.ready;
+    await made.init();
+    return made;
+  });
   const r = await p.portray(DATASET, rules.fcLua, params);
   if (r.errors.length) {
     console.warn('S-102 portrayal errors', r.errors);
