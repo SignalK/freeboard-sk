@@ -11,11 +11,8 @@ export interface WaterLevelSurface {
   height: Float32Array;
   /** The S-100 vertical datum code the heights are given above. */
   verticalDatum: number | undefined;
-  /**
-   * The time its chart is set to ('' for the present): surfaces of charts set
-   * to different times are not drawn together.
-   */
-  timeSelection: string;
+  /** The forecast time of the heights: surfaces of different times are not drawn together. */
+  time: string;
 }
 
 /**
@@ -98,8 +95,8 @@ function adjustFromStations(
  * The grid's depths as the water stands (S-98 Annex C, water level
  * adjustment): each charted depth plus the S-104 height above the same
  * vertical datum at the nearest node. Undefined where no surface on the
- * grid's datum gives a node a height, or where the surfaces that do are of
- * charts set to different times, which leaves no one water level to draw;
+ * grid's datum gives a node a height, or where the surfaces that do are for
+ * different times, which leaves no one water level to draw;
  * nodes no surface covers keep their charted depth.
  */
 export function adjustedDepths(
@@ -127,7 +124,7 @@ export function adjustedDepths(
             done
           );
     if (adjusted) {
-      times.add(surface.timeSelection);
+      times.add(surface.time);
     }
   }
   return times.size === 1 ? depth : undefined;

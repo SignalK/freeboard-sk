@@ -131,13 +131,15 @@ export abstract class ForecastChartLayer<
   protected forecasts = inject(ForecastService);
 
   /**
-   * A series now shows these values, or none (out of its times, closed).
-   * `key` stays the same for the series while its dataset is open.
+   * A series now shows these values, those of its time step `frame`, or none
+   * (out of its times, closed). `key` stays the same for the series while its
+   * dataset is open.
    */
   protected seriesShown(
     _key: object,
     _series: ForecastSeries,
-    _values: V | undefined
+    _values: V | undefined,
+    _frame: number
   ): void {
     // Most forecasts are only drawn.
   }
@@ -163,11 +165,6 @@ export abstract class ForecastChartLayer<
   >();
   /** The instant (ms) the chart shows. */
   protected instant = Date.now();
-  /**
-   * The time the chart is set to, as its time control names it; '' for the
-   * present, which every chart following it shares.
-   */
-  protected timeSelection = '';
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private lostSub?: Subscription;
@@ -258,23 +255,10 @@ export abstract class ForecastChartLayer<
 
   private showInstant(chart: FBChart) {
     this.instant = chartInstant(chart[1].time, chart[1].timeValue, Date.now());
-    const selection =
-      typeof chart[1].timeValue === 'string' ? chart[1].timeValue : '';
-    const reselected = selection !== this.timeSelection;
-    this.timeSelection = selection;
     for (const entry of this.loaded.values()) {
-      if (entry instanceof Promise) {
-        continue;
+      if (!(entry instanceof Promise)) {
+        this.showFrames(entry);
       }
-      if (reselected) {
-        // A series that keeps its time step is now shown for the new time.
-        for (const s of entry.series) {
-          if (s.values) {
-            this.seriesShown(s, s.series, s.values);
-          }
-        }
-      }
-      this.showFrames(entry);
     }
   }
 
@@ -321,7 +305,7 @@ export abstract class ForecastChartLayer<
         entry.closed = true;
         this.forecasts.close(entry.handle);
         for (const s of entry.series) {
-          this.seriesShown(s, s.series, undefined);
+          this.seriesShown(s, s.series, undefined, -1);
         }
       }
     }
@@ -495,7 +479,7 @@ export abstract class ForecastChartLayer<
     const shown = s.values !== undefined;
     s.frame = frame;
     s.values = values;
-    this.seriesShown(s, s.series, values);
+    this.seriesShown(s, s.series, values, frame);
     if (values && !shown) {
       this.source.addFeatures(s.features);
     } else if (!values && shown) {

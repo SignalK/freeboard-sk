@@ -124,7 +124,8 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
   protected override seriesShown(
     key: object,
     series: ForecastSeries,
-    values: WaterLevel | undefined
+    values: WaterLevel | undefined,
+    frame: number
   ) {
     this.waterLevels.set(
       key,
@@ -133,7 +134,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
         geometry: series.geometry,
         height: values.height,
         verticalDatum: series.verticalDatum,
-        timeSelection: this.timeSelection
+        time: series.times[frame]
       }
     );
   }
