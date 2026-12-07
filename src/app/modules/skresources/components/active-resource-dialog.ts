@@ -55,8 +55,8 @@ import { followedPointIndex } from '../../map/route-point-pick';
                   (click)="deactivate()"
                   [matTooltip]="clearButtonText"
                 >
-                  <mat-icon>clear_all</mat-icon>
-                  Clear
+                  <mat-icon>stop</mat-icon>
+                  Stop Navigating
                 </button>
               } @else {
                 <button
@@ -205,7 +205,7 @@ export class ActiveResourcePropertiesModal implements OnInit {
   protected pointMeta: Array<{ name: string; description: string }> = [];
   protected legs: { bearing: string; distance: string }[] = [];
   protected selIndex = signal<number>(-1);
-  protected clearButtonText = 'Clear';
+  protected clearButtonText = 'Stop Navigating';
   protected showClearButton = signal<boolean>(false);
   protected readOnly = false;
   protected closestPoint = signal<number>(-1);

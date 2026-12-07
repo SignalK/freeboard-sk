@@ -179,9 +179,9 @@ const SoundFiles: Partial<Record<ALARM_STATE, string>> = {
                         @if (isLastPoint) {
                           <timer-button
                             [disabled]="nextPointClicked"
-                            [icon]="'clear_all'"
-                            [label]="'End Route in'"
-                            [cancelledLabel]="'End Route'"
+                            [icon]="'stop'"
+                            [label]="'Stop Navigating in'"
+                            [cancelledLabel]="'Stop Navigating'"
                             [period]="app.config.course.autoNextPointDelay"
                             (nextPoint)="endRoute()"
                           >
@@ -205,8 +205,8 @@ const SoundFiles: Partial<Record<ALARM_STATE, string>> = {
                           [disabled]="nextPointClicked"
                           (click)="endRoute()"
                         >
-                          <mat-icon>clear_all</mat-icon>
-                          END ROUTE
+                          <mat-icon>stop</mat-icon>
+                          STOP NAVIGATING
                         </button>
                       } @else {
                         <button
@@ -255,9 +255,9 @@ const SoundFiles: Partial<Record<ALARM_STATE, string>> = {
                 @if (isLastPoint) {
                   <timer-button
                     [disabled]="nextPointClicked"
-                    [icon]="'clear_all'"
-                    [label]="'End Route in'"
-                    [cancelledLabel]="'End Route'"
+                    [icon]="'stop'"
+                    [label]="'Stop Navigating in'"
+                    [cancelledLabel]="'Stop Navigating'"
                     [period]="app.config.course.autoNextPointDelay"
                     (nextPoint)="endRoute()"
                   >
@@ -277,12 +277,12 @@ const SoundFiles: Partial<Record<ALARM_STATE, string>> = {
                 @if (isLastPoint) {
                   <button
                     mat-icon-button
-                    matTooltip="End route"
-                    aria-label="End route"
+                    matTooltip="Stop Navigating"
+                    aria-label="Stop Navigating"
                     [disabled]="nextPointClicked"
                     (click)="endRoute()"
                   >
-                    <mat-icon>clear_all</mat-icon>
+                    <mat-icon>stop</mat-icon>
                   </button>
                 } @else {
                   <button

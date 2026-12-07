@@ -122,7 +122,7 @@
         }
         @if (course.courseData().position) {
           <a mat-menu-item (click)="clearDestination()">
-            <mat-icon>clear_all</mat-icon>
+            <mat-icon>stop</mat-icon>
             <span>Stop Navigating</span>
           </a>
           <a mat-menu-item (click)="clearCourseData()">
@@ -970,7 +970,7 @@
                         aria-label="Stop Navigating"
                         (click)="confirmStopNavigating()"
                       >
-                        <mat-icon>clear_all</mat-icon>
+                        <mat-icon>stop</mat-icon>
                       </button>
                     </div>
                   </div>

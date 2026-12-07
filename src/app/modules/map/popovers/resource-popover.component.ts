@@ -231,7 +231,7 @@ type PopoverProperty =
               matTooltip="Stop Navigating"
               matTooltipPosition="after"
             >
-              <mat-icon>clear_all</mat-icon>
+              <mat-icon>stop</mat-icon>
               STOP
             </button>
           </div>
