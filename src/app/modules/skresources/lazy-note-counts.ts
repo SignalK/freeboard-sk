@@ -1,11 +1,17 @@
 import { signal } from '@angular/core';
 
+/** What a screen reader says for a Notes badge. */
+export function noteCountLabel(n: number): string {
+  return n === 1 ? '1 note' : `${n} notes`;
+}
+
 /**
  * Note counts for the rows a list shows, fetched only once the rows have
  * stayed the same for `delay` ms. Typing a filter or scrolling keeps
  * restarting the wait, so no count is fetched for a row that only flashed
  * by. There is no query that counts the notes of several resources at
- * once, so each row costs a request: a count is kept until `clear()`.
+ * once, so each row costs a request: a count is kept until `invalidate()`.
+ * A failed fetch leaves the row uncounted, to be tried again.
  */
 export class LazyNoteCounts {
   private readonly _counts = signal<ReadonlyMap<string, number>>(new Map());
@@ -13,6 +19,8 @@ export class LazyNoteCounts {
 
   private shown: string[] = [];
   private pending = new Set<string>();
+  /** Counted before the last invalidate(): shown until counted again. */
+  private stale = new Set<string>();
   private timer?: ReturnType<typeof setTimeout>;
   /** Bumped by clear(), so a count fetched before it is dropped. */
   private generation = 0;
@@ -34,12 +42,12 @@ export class LazyNoteCounts {
     this.restart();
   }
 
-  /** Forget every count, e.g. once a note was added or deleted, and count
-   * the rows on screen again after the wait. */
-  clear() {
+  /** The notes changed: count the rows on screen again after the wait,
+   * and every other row once it is shown. Until then the old counts stay. */
+  invalidate() {
     this.generation++;
     this.pending = new Set();
-    this._counts.set(new Map());
+    this.stale = new Set(this._counts().keys());
     this.restart();
   }
 
@@ -55,13 +63,17 @@ export class LazyNoteCounts {
   private fetchShown() {
     const generation = this.generation;
     for (const id of this.shown) {
-      if (this._counts().has(id) || this.pending.has(id)) {
+      if (
+        (this._counts().has(id) && !this.stale.has(id)) ||
+        this.pending.has(id)
+      ) {
         continue;
       }
       this.pending.add(id);
       this.fetchCount(id)
         .then((n) => {
           if (generation === this.generation) {
+            this.stale.delete(id);
             this._counts.update((m) => new Map(m).set(id, n));
           }
         })

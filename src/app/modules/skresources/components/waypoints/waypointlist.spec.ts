@@ -58,7 +58,8 @@ describe('WaypointListComponent', () => {
     resetWaypointDisplay: ReturnType<typeof vi.fn>;
     waypointsLoadedByArea: ReturnType<typeof signal<boolean>>;
     notes: ReturnType<typeof signal<unknown[]>>;
-    getRelatedNotes: ReturnType<typeof vi.fn>;
+    notesChanged: ReturnType<typeof signal<number>>;
+    listFromServer: ReturnType<typeof vi.fn>;
   };
   let alerts: string[];
   let self: { position: [number, number] | null; positionReceived: boolean };
@@ -83,8 +84,9 @@ describe('WaypointListComponent', () => {
       resetWaypointDisplay: vi.fn(),
       waypointsLoadedByArea: signal(false),
       notes: signal([]),
-      getRelatedNotes: vi.fn(async (_c: string, id: string) =>
-        id === 'w2' ? [['n1'], ['n2']] : []
+      notesChanged: signal(0),
+      listFromServer: vi.fn(async (_c: string, query: string) =>
+        query.endsWith('/w2') ? [['n1'], ['n2']] : []
       )
     };
     TestBed.configureTestingModule({
@@ -647,14 +649,14 @@ describe('WaypointListComponent', () => {
     it('badges the rows on screen once they have stayed put for 2 s', async () => {
       vi.useFakeTimers();
       const fixture = await render();
-      expect(skres.getRelatedNotes).not.toHaveBeenCalled();
+      expect(skres.listFromServer).not.toHaveBeenCalled();
       expect(badges(fixture.nativeElement)).toEqual([null, null]);
 
       await vi.advanceTimersByTimeAsync(2000);
       fixture.detectChanges();
-      expect(skres.getRelatedNotes.mock.calls).toEqual([
-        ['waypoints', 'w1'],
-        ['waypoints', 'w2']
+      expect(skres.listFromServer.mock.calls).toEqual([
+        ['notes', 'href=/resources/waypoints/w1'],
+        ['notes', 'href=/resources/waypoints/w2']
       ]);
       expect(badges(fixture.nativeElement)).toEqual([null, '2']);
     });
@@ -663,10 +665,20 @@ describe('WaypointListComponent', () => {
       vi.useFakeTimers();
       const fixture = await render();
       await vi.advanceTimersByTimeAsync(2000);
+      skres.notesChanged.update((n) => n + 1);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(skres.listFromServer).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps its counts when the map reloads its notes', async () => {
+      vi.useFakeTimers();
+      const fixture = await render();
+      await vi.advanceTimersByTimeAsync(2000);
       skres.notes.set([['n3']]);
       fixture.detectChanges();
       await vi.advanceTimersByTimeAsync(2000);
-      expect(skres.getRelatedNotes).toHaveBeenCalledTimes(4);
+      expect(skres.listFromServer).toHaveBeenCalledTimes(2);
     });
   });
 });

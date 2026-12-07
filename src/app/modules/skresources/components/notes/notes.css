@@ -1,17 +1,15 @@
 .draft-watermark {
-    color:lightgrey;
-    font-size:120px;
-    transform:rotate(300deg);
-    -webkit-transform:rotate(300deg);
-    position: absolute;
-    z-index: 0;
-    left: 0;
-    bottom: 10%;
-    opacity: .4;   
+  color: lightgrey;
+  font-size: 120px;
+  transform: rotate(300deg);
+  -webkit-transform: rotate(300deg);
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  bottom: 10%;
+  opacity: 0.4;
 }
-
 
 :host ::ng-deep .angular-editor-textarea b {
-    font-weight: bold;
+  font-weight: bold;
 }
-

@@ -447,6 +447,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
   private popoverNotesFor = computed(() => this.notesTarget(this.overlay()));
   /** How many notes link to the popover's waypoint. */
   protected popoverNoteCount = signal(0);
+  /** The waypoint popoverNoteCount is for. */
+  private countedNotesFor: string | null = null;
 
   protected olMapControls = mapControls;
   protected trueWindDirection = trueWindDirection;
@@ -861,6 +863,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
     });
     effect(() => {
       const id = this.popoverNotesFor();
+      this.skres.notesChanged();
       untracked(() => this.countPopoverNotes(id));
     });
     // A guard zone edit is a modal interaction a pick must give way to.
@@ -4086,10 +4089,14 @@ export class FBMapComponent implements OnInit, OnDestroy {
       : null;
   }
 
-  /** Count the notes of the popover's waypoint. A popover opened on another
-   * waypoint while the count was fetched keeps its own count. */
+  /** Count the notes of the popover's waypoint, again when its notes
+   * change. A popover opened on another waypoint while the count was
+   * fetched keeps its own count. */
   private async countPopoverNotes(id: string | null) {
-    this.popoverNoteCount.set(0);
+    if (id !== this.countedNotesFor) {
+      this.popoverNoteCount.set(0);
+    }
+    this.countedNotesFor = id;
     if (!id) {
       return;
     }

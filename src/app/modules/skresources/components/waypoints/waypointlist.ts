@@ -54,7 +54,7 @@ import {
   WaypointSearchDialogResult
 } from './waypoint-search-dialog';
 import { DisplayBaseline, showModeOf } from '../../waypoint-display';
-import { LazyNoteCounts } from '../../lazy-note-counts';
+import { LazyNoteCounts, noteCountLabel } from '../../lazy-note-counts';
 
 @Component({
   selector: 'waypoint-list',
@@ -271,8 +271,11 @@ export class WaypointListComponent
   /** The note counts on the rows' Notes buttons, fetched only for the rows
    * drawn, once they have stayed put for 2 s. */
   private readonly noteCounts = new LazyNoteCounts((id) =>
-    this.skres.getRelatedNotes('waypoints', id).then((n) => n.length)
+    this.skres
+      .listFromServer('notes', `href=/resources/waypoints/${id}`)
+      .then((n) => n.length)
   );
+  protected readonly noteCountLabel = noteCountLabel;
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -310,11 +313,9 @@ export class WaypointListComponent
         .map((w) => w[0]);
       untracked(() => this.noteCounts.show(ids));
     });
-    // A note added or deleted anywhere refreshes the note cache, and may
-    // change a row's count.
     effect(() => {
-      this.skres.notes();
-      untracked(() => this.noteCounts.clear());
+      this.skres.notesChanged();
+      untracked(() => this.noteCounts.invalidate());
     });
     this.destroyRef.onDestroy(() => this.noteCounts.destroy());
   }

@@ -21,6 +21,7 @@ const bareComponent = (infoPanel = false) => {
   cmp.app = { useInfoPanel: () => infoPanel };
   cmp.popoverNotesFor = target;
   cmp.popoverNoteCount = signal(0);
+  cmp.countedNotesFor = null;
   cmp.skres = {
     getRelatedNotes: (collection: string, id: string) => {
       expect(collection).toBe('waypoints');
@@ -69,9 +70,23 @@ describe('FBMapComponent — note count on the popover Notes button', () => {
     expect(cmp.popoverNoteCount()).toBe(1);
   });
 
+  it("recounts the same waypoint's notes without blanking the badge", async () => {
+    const { cmp, target, fetches } = bareComponent();
+    target.set('w1');
+    const first = cmp.countPopoverNotes('w1');
+    fetches[0].resolve([['n1']]);
+    await first;
+    const again = cmp.countPopoverNotes('w1');
+    expect(cmp.popoverNoteCount()).toBe(1);
+    fetches[1].resolve([['n1'], ['n2']]);
+    await again;
+    expect(cmp.popoverNoteCount()).toBe(2);
+  });
+
   it('clears the count when the popover closes', async () => {
     const { cmp } = bareComponent();
     cmp.popoverNoteCount.set(4);
+    (cmp as unknown as { countedNotesFor: string }).countedNotesFor = 'w1';
     await cmp.countPopoverNotes(null);
     expect(cmp.popoverNoteCount()).toBe(0);
   });

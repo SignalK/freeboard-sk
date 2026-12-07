@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LazyNoteCounts } from './lazy-note-counts';
+import { LazyNoteCounts, noteCountLabel } from './lazy-note-counts';
 
 /**
  * The Waypoints list badges each row's Notes button with a note count, but
@@ -19,6 +19,13 @@ function counter() {
   };
   return { counts, asked, answer };
 }
+
+describe('noteCountLabel', () => {
+  it('says note or notes', () => {
+    expect(noteCountLabel(1)).toBe('1 note');
+    expect(noteCountLabel(3)).toBe('3 notes');
+  });
+});
 
 describe('LazyNoteCounts', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -72,7 +79,7 @@ describe('LazyNoteCounts', () => {
     expect(asked).toEqual(['a', 'b']);
   });
 
-  it('counts again after clear(), dropping answers from before it', async () => {
+  it('recounts after invalidate(), keeping the old counts until then', async () => {
     const { counts, asked, answer } = counter();
     counts.show(['a']);
     vi.advanceTimersByTime(2000);
@@ -80,8 +87,9 @@ describe('LazyNoteCounts', () => {
 
     counts.show(['a', 'b']);
     vi.advanceTimersByTime(2000);
-    counts.clear();
-    expect(counts.counts().size).toBe(0);
+    counts.invalidate();
+    expect(counts.counts().get('a')).toBe(1);
+    // An answer asked for before the notes changed may be out of date.
     await answer('b', 5);
     expect(counts.counts().has('b')).toBe(false);
 
@@ -93,6 +101,43 @@ describe('LazyNoteCounts', () => {
       ['a', 2],
       ['b', 6]
     ]);
+  });
+
+  it('recounts a row off screen at invalidate() once it is shown', async () => {
+    const { counts, asked, answer } = counter();
+    counts.show(['a']);
+    vi.advanceTimersByTime(2000);
+    await answer('a', 1);
+    counts.show(['b']);
+    counts.invalidate();
+    vi.advanceTimersByTime(2000);
+    expect(asked).toEqual(['a', 'b']);
+
+    counts.show(['a']);
+    vi.advanceTimersByTime(2000);
+    expect(asked).toEqual(['a', 'b', 'a']);
+  });
+
+  it('leaves a row whose fetch failed uncounted, to try again', async () => {
+    let fail = true;
+    const asked: string[] = [];
+    const counts = new LazyNoteCounts(async (id) => {
+      asked.push(id);
+      if (fail) {
+        throw new Error('offline');
+      }
+      return 4;
+    });
+    counts.show(['a']);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(counts.counts().has('a')).toBe(false);
+
+    fail = false;
+    counts.show([]);
+    counts.show(['a']);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(asked).toEqual(['a', 'a']);
+    expect(counts.counts().get('a')).toBe(4);
   });
 
   it('fetches nothing once destroyed', () => {

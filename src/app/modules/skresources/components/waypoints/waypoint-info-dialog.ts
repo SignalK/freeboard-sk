@@ -15,6 +15,7 @@ import { CourseService } from 'src/app/modules/course';
 import { AppIconDef, getResourceIcon } from 'src/app/modules/icons';
 import { SKWaypoint } from '../../resource-classes';
 import { ResourceTemplatesService } from '../../templates/resource-templates.service';
+import { noteCountLabel } from '../../lazy-note-counts';
 import { WaypointDetails } from './waypoint-details';
 
 export interface WaypointInfoDialogData {
@@ -102,7 +103,7 @@ export type WaypointInfoDialogResult =
         (click)="close('notes')"
         [matBadge]="noteCount()"
         [matBadgeHidden]="!noteCount()"
-        [matBadgeDescription]="noteCount() + ' notes'"
+        [matBadgeDescription]="noteCountLabel(noteCount())"
       >
         <mat-icon>local_offer</mat-icon>
         NOTES
@@ -181,6 +182,7 @@ export class WaypointInfoDialog {
   protected icon: AppIconDef = getResourceIcon('waypoints', this.data.waypoint);
   protected readOnly = !!this.data.waypoint.feature.properties?.readOnly;
   protected noteCount = signal(0);
+  protected readonly noteCountLabel = noteCountLabel;
   /** The template's name, as the info panel labels it. A computed, so it
    * follows the templates if they load after the dialog opens. */
   protected typeLabel = computed(() => {

@@ -711,6 +711,7 @@ export class SKResourceService {
       this.refreshRegions();
     }
     if (action['notes']) {
+      this.notesChangedSignal.update((n) => n + 1);
       this.refreshNotes();
     }
     if (action['charts']) {
@@ -4371,6 +4372,10 @@ export class SKResourceService {
 
   private noteCacheSignal = signal<FBNotes>([]);
   readonly notes = this.noteCacheSignal.asReadonly();
+  private notesChangedSignal = signal(0);
+  /** Bumped when the server reports a note added, changed or deleted. The
+   * note cache also reloads as the map moves, so it can't tell that. */
+  readonly notesChanged = this.notesChangedSignal.asReadonly();
 
   /**
    * @description Fill cache with notes fetched from sk server
