@@ -772,6 +772,7 @@
           [canSave]="isUnsavedRoute()"
           [canStart]="isDraftRoute()"
           [canReverse]="canReverseRoute()"
+          [noteCount]="popoverNoteCount()"
           (modify)="modifyFeature(); popoverClosed()"
           (save)="saveRouteFromPopover(); popoverClosed()"
           (reverse)="reverseRoute()"

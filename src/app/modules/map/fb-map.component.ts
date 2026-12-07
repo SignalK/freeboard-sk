@@ -442,6 +442,12 @@ export class FBMapComponent implements OnInit, OnDestroy {
     isSelf: false
   });
 
+  /** The waypoint whose popover offers Notes, so the count on that button
+   * is fetched only when the popover opens on another waypoint. */
+  private popoverNotesFor = computed(() => this.notesTarget(this.overlay()));
+  /** How many notes link to the popover's waypoint. */
+  protected popoverNoteCount = signal(0);
+
   protected olMapControls = mapControls;
   protected trueWindDirection = trueWindDirection;
   protected olMapInteractions = signal<Array<{ name: string }>>([]);
@@ -852,6 +858,10 @@ export class FBMapComponent implements OnInit, OnDestroy {
     effect(() => {
       const pane = this.splitView.secondaryMap();
       untracked(() => this.onPaneChanged(pane));
+    });
+    effect(() => {
+      const id = this.popoverNotesFor();
+      untracked(() => this.countPopoverNotes(id));
     });
     // A guard zone edit is a modal interaction a pick must give way to.
     effect(() => {
@@ -4066,6 +4076,27 @@ export class FBMapComponent implements OnInit, OnDestroy {
       return;
     }
     this.skres.showNoteEditor({ type, href: { id, exists: true } });
+  }
+
+  /** The waypoint a popover shows a Notes button for. The button is hidden
+   * where the info panel shows the notes instead. */
+  private notesTarget({ show, type, id }: IPopover): string | null {
+    return show && type === 'waypoint' && id && !this.app.useInfoPanel()
+      ? id
+      : null;
+  }
+
+  /** Count the notes of the popover's waypoint. A popover opened on another
+   * waypoint while the count was fetched keeps its own count. */
+  private async countPopoverNotes(id: string | null) {
+    this.popoverNoteCount.set(0);
+    if (!id) {
+      return;
+    }
+    const notes = await this.skres.getRelatedNotes('waypoints', id);
+    if (this.popoverNotesFor() === id) {
+      this.popoverNoteCount.set(notes.length);
+    }
   }
 
   // ** list the notes linked to the popover's resource

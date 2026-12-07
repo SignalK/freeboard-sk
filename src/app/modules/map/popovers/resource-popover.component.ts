@@ -9,6 +9,7 @@ import {
   linkedSignal
 } from '@angular/core';
 
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -50,6 +51,7 @@ type PopoverProperty =
   selector: 'resource-popover',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MatBadgeModule,
     MatButtonModule,
     MatTooltipModule,
     MatIconModule,
@@ -288,6 +290,9 @@ type PopoverProperty =
               (click)="emitNotes()"
               matTooltipPosition="after"
               matTooltip="Show Notes"
+              [matBadge]="noteCount()"
+              [matBadgeHidden]="!noteCount()"
+              [matBadgeDescription]="noteCount() + ' notes'"
             >
               <mat-icon>local_offer</mat-icon>
               NOTES
@@ -351,6 +356,8 @@ export class ResourcePopoverComponent {
   canStart = input<boolean>(false);
   /** Host-set: REVERSE can turn this route round (see RouteReverseService). */
   canReverse = input<boolean>(false);
+  /** Host-set: how many notes link to the resource, for the badge on Notes. */
+  noteCount = input<number>(0);
   modify = output<void>();
   save = output<void>();
   delete = output<void>();

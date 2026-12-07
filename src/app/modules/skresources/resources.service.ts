@@ -4007,7 +4007,12 @@ export class SKResourceService {
         minWidth: 'min(350px, 100vw)',
         maxWidth: this.app.isNarrowScreen() ? '100vw' : '90vw',
         maxHeight: '100vh',
-        data: { id, waypoint: wpt, canMove: this.canMoveWaypoint(id) }
+        data: {
+          id,
+          waypoint: wpt,
+          canMove: this.canMoveWaypoint(id),
+          noteCount: this.getRelatedNotes('waypoints', id).then((n) => n.length)
+        }
       })
       .afterClosed()
       .subscribe((r) => {
