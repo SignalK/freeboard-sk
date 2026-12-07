@@ -227,13 +227,14 @@ interface CellStyle {
         color: #29b6f6;
       }
       /* active resource-filter chips */
-      /* full map width so the chips wrap rather than run off a narrow
-         screen; only the chips themselves take presses */
+      /* between the left and right button columns (50px, drawn above this
+         overlay), so the chips wrap rather than run under them or off a
+         narrow screen; only the chips themselves take presses */
       .pe-chips {
         position: absolute;
         top: 8px;
-        left: 12px;
-        right: 12px;
+        left: 56px;
+        right: 56px;
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
