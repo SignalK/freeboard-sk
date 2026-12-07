@@ -9,7 +9,6 @@ import {
 
 const LAT = 23;
 const LLWLT = 27;
-const NOON = Date.parse('2025-11-17T12:00:00Z');
 
 // 3 x 2 nodes, 0.01 deg apart, from (0, 0).
 const grid = (): S102Grid => ({
@@ -34,7 +33,7 @@ const levels = (verticalDatum: number | undefined): WaterLevelSurface => ({
   },
   height: Float32Array.from([0.5, 1.5]),
   verticalDatum,
-  instant: NOON
+  timeSelection: ''
 });
 
 const stations = (
@@ -55,7 +54,7 @@ const stations = (
   },
   height: Float32Array.from(height),
   verticalDatum: LAT,
-  instant: NOON
+  timeSelection: ''
 });
 
 describe('water level adjustment', () => {
@@ -123,12 +122,26 @@ describe('water level adjustment', () => {
     expect(Array.from(depth ?? [])).toEqual([3, 1, 1]);
   });
 
-  it('draws charted depths while the water levels in reach are for different instants', () => {
-    const later = { ...levels(LAT), instant: NOON + 3600000 };
-    expect(adjustedDepths(grid(), LAT, [levels(LAT), later])).toBeUndefined();
+  it('draws charted depths while the water levels it takes are of charts set to different times', () => {
+    const noon = { ...levels(LAT), timeSelection: '2025-11-17T12:00:00Z' };
+    const station = {
+      ...stations([0.01], [0.01], [2]),
+      timeSelection: '2025-11-17T13:00:00Z'
+    };
+    // The level grid leaves row 1 to the station, at another time.
+    expect(adjustedDepths(grid(), LAT, [noon, station])).toBeUndefined();
     expect(
       adjustedDepths(grid(), LAT, [levels(LAT), { ...levels(LAT) }])
     ).toBeDefined();
+  });
+
+  it('pays no heed to the time of a station that reaches no depth', () => {
+    const away = {
+      ...stations([0.06], [0.05], [2]),
+      timeSelection: '2025-11-17T13:00:00Z'
+    };
+    const depth = adjustedDepths(grid(), LAT, [levels(LAT), away]);
+    expect(Array.from(depth ?? [])).toEqual([1.5, 3.5, 4.5, 4, NaN, -0.5]);
   });
 
   it('tells its listeners when a chart shows or drops a water level', () => {

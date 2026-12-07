@@ -163,6 +163,11 @@ export abstract class ForecastChartLayer<
   >();
   /** The instant (ms) the chart shows. */
   protected instant = Date.now();
+  /**
+   * The time the chart is set to, as its time control names it; '' for the
+   * present, which every chart following it shares.
+   */
+  protected timeSelection = '';
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private lostSub?: Subscription;
@@ -170,6 +175,8 @@ export abstract class ForecastChartLayer<
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
+  /** Counts `closeAll`s, so a dataset opened before one is closed again, not kept. */
+  private openings = 0;
   /** The layer's copies in other map panes (the split view's second pane). */
   private twins = new Set<Layer>();
 
@@ -251,10 +258,23 @@ export abstract class ForecastChartLayer<
 
   private showInstant(chart: FBChart) {
     this.instant = chartInstant(chart[1].time, chart[1].timeValue, Date.now());
+    const selection =
+      typeof chart[1].timeValue === 'string' ? chart[1].timeValue : '';
+    const reselected = selection !== this.timeSelection;
+    this.timeSelection = selection;
     for (const entry of this.loaded.values()) {
-      if (!(entry instanceof Promise)) {
-        this.showFrames(entry);
+      if (entry instanceof Promise) {
+        continue;
       }
+      if (reselected) {
+        // A series that keeps its time step is now shown for the new time.
+        for (const s of entry.series) {
+          if (s.values) {
+            this.seriesShown(s, s.series, s.values);
+          }
+        }
+      }
+      this.showFrames(entry);
     }
   }
 
@@ -305,6 +325,7 @@ export abstract class ForecastChartLayer<
         }
       }
     }
+    this.openings++;
     this.loaded.clear();
     this.source.clear();
   }
@@ -376,7 +397,8 @@ export abstract class ForecastChartLayer<
   }
 
   private async openDataset(dataset: DatasetEntry) {
-    const generation = this.generation;
+    const opening = this.openings;
+    const owned = () => !this.destroyed && opening === this.openings;
     try {
       const res = await fetch(new URL(dataset.file, this.listUrl).href);
       if (!res.ok) {
@@ -386,7 +408,7 @@ export abstract class ForecastChartLayer<
         this.product,
         new Uint8Array(await res.arrayBuffer())
       );
-      if (!this.current(generation)) {
+      if (!owned()) {
         this.forecasts.close(opened.handle);
         return;
       }
@@ -415,7 +437,7 @@ export abstract class ForecastChartLayer<
       this.loaded.set(dataset.name, entry);
       this.showFrames(entry);
     } catch (err) {
-      if (this.current(generation)) {
+      if (owned()) {
         this.loaded.delete(dataset.name);
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);

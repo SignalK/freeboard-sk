@@ -133,7 +133,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
         geometry: series.geometry,
         height: values.height,
         verticalDatum: series.verticalDatum,
-        instant: this.instant
+        timeSelection: this.timeSelection
       }
     );
   }

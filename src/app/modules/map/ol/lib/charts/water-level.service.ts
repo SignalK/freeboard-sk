@@ -11,8 +11,11 @@ export interface WaterLevelSurface {
   height: Float32Array;
   /** The S-100 vertical datum code the heights are given above. */
   verticalDatum: number | undefined;
-  /** The instant (ms) the heights are for. */
-  instant: number;
+  /**
+   * The time its chart is set to ('' for the present): surfaces of charts set
+   * to different times are not drawn together.
+   */
+  timeSelection: string;
 }
 
 /**
@@ -41,7 +44,7 @@ function adjustFromStations(
   height: Float32Array,
   depth: Float32Array,
   done: Uint8Array
-) {
+): boolean {
   const [w, s, e, n] = grid.bounds;
   const near: number[] = [];
   for (let i = 0; i < stations.longitude.length; i++) {
@@ -57,8 +60,9 @@ function adjustFromStations(
       near.push(i);
     }
   }
+  let adjusted = false;
   if (near.length === 0) {
-    return;
+    return adjusted;
   }
   const maxGap = STATION_REACH_DEG * STATION_REACH_DEG;
   for (let row = 0; row < grid.rows; row++) {
@@ -83,18 +87,20 @@ function adjustFromStations(
       if (best >= 0) {
         depth[i] += height[best];
         done[i] = 1;
+        adjusted = true;
       }
     }
   }
+  return adjusted;
 }
 
 /**
  * The grid's depths as the water stands (S-98 Annex C, water level
  * adjustment): each charted depth plus the S-104 height above the same
  * vertical datum at the nearest node. Undefined where no surface on the
- * grid's datum reaches it, or where the surfaces that do are for different
- * instants (S-104 charts set to different times), which leaves no one water
- * level to draw; nodes no surface covers keep their charted depth.
+ * grid's datum gives a node a height, or where the surfaces that do are of
+ * charts set to different times, which leaves no one water level to draw;
+ * nodes no surface covers keep their charted depth.
  */
 export function adjustedDepths(
   grid: S102Grid,
@@ -106,22 +112,25 @@ export function adjustedDepths(
       surface.verticalDatum === verticalDatum &&
       overlaps(reach(surface), grid.bounds)
   );
-  if (
-    reaching.length === 0 ||
-    reaching.some((surface) => surface.instant !== reaching[0].instant)
-  ) {
-    return undefined;
-  }
   const depth = Float32Array.from(grid.depth);
   const done = new Uint8Array(grid.depth.length);
+  const times = new Set<string>();
   for (const surface of reaching) {
-    if (surface.geometry.kind === 'grid') {
-      adjustFromGrid(grid, surface.geometry, surface.height, depth, done);
-    } else {
-      adjustFromStations(grid, surface.geometry, surface.height, depth, done);
+    const adjusted =
+      surface.geometry.kind === 'grid'
+        ? adjustFromGrid(grid, surface.geometry, surface.height, depth, done)
+        : adjustFromStations(
+            grid,
+            surface.geometry,
+            surface.height,
+            depth,
+            done
+          );
+    if (adjusted) {
+      times.add(surface.timeSelection);
     }
   }
-  return depth;
+  return times.size === 1 ? depth : undefined;
 }
 
 function adjustFromGrid(
@@ -130,7 +139,8 @@ function adjustFromGrid(
   height: Float32Array,
   depth: Float32Array,
   done: Uint8Array
-) {
+): boolean {
+  let adjusted = false;
   const index = (
     count: number,
     origin: number,
@@ -165,9 +175,11 @@ function adjustFromGrid(
       if (!Number.isNaN(h)) {
         depth[i] += h;
         done[i] = 1;
+        adjusted = true;
       }
     }
   }
+  return adjusted;
 }
 
 /**
