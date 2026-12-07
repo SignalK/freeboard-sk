@@ -24,7 +24,10 @@ import { unByKey } from 'ol/Observable';
 import { fromLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
-import { depthContour, depthImage, gridExtent } from '@dirkwa/s-100/depth';
+import { coverageImage } from '@dirkwa/s-100/coverage-fill';
+import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
+import type { CoverageLookup } from '@dirkwa/s-100/instructions';
+import type { Catalogue } from '@dirkwa/s-100/render';
 import type { S102Grid } from '@dirkwa/s-100/s102';
 
 import { FBChart } from 'src/app/types';
@@ -32,10 +35,10 @@ import { MapComponent } from '../map.component';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
+import { contextKey, S101Service, s101Context } from './s101.service';
 import {
+  cataloguePalette,
   datasetsInViews,
-  depthContours,
-  depthPalette,
   depthSettingsKey,
   S102Service,
   type S102DatasetEntry,
@@ -54,7 +57,7 @@ interface LoadedDataset {
   drawn: string;
 }
 
-// ** Freeboard S-102 Chart: depth grids in the depth shades, with the safety contour **
+// ** Freeboard S-102 Chart: depth grids as the S-102 portrayal catalogue shades them, with the safety contour **
 @Component({
   selector: 'ol-map > fb-s102-chart',
   template: '<ng-content></ng-content>',
@@ -68,6 +71,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private mapComponent = inject(MapComponent);
   private s57 = inject(S57Service);
   private s102 = inject(S102Service);
+  private s101 = inject(S101Service);
   private waterLevels = inject(WaterLevelService);
   private changeDetectorRef = inject(ChangeDetectorRef);
 
@@ -77,6 +81,9 @@ export class S102ChartLayerComponent implements OnDestroy {
   private contourStyle?: Style;
   private datasets: S102DatasetEntry[] = [];
   private listUrl = '';
+  private catalogue?: { url: string; cat: Catalogue };
+  /** The depth shades the catalogue gave for the context parameters keyed. */
+  private lookups?: { key: string; lookups: CoverageLookup[] };
   private loaded = new globalThis.Map<string, LoadedDataset | Promise<void>>();
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
@@ -135,8 +142,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.group.set('chartType', chart[1].type);
     this.group.set('chartFormat', chart[1].format);
     map.addLayer(this.group);
-    // The depth shades' colours come from the S-57 colour table.
-    this.s57.fetchSymbols();
+    // The S-57 settings carry the mariner's contours and colour table.
     this.refreshSub = this.s57.refresh.subscribe(() => this.drawAgain());
     this.waterLevelSub = this.waterLevels.changed.subscribe(() =>
       this.drawAgain()
@@ -183,6 +189,8 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     this.loaded.clear();
     this.datasets = [];
+    this.catalogue = undefined;
+    this.lookups = undefined;
     this.load(chart);
     map.render();
   }
@@ -205,11 +213,46 @@ export class S102ChartLayerComponent implements OnDestroy {
       throw new Error(`dataset list: HTTP ${res.status}`);
     }
     const list = (await res.json()) as S102DatasetList;
+    if (!list.catalogue) {
+      throw new Error('the chart provider names no portrayal catalogue');
+    }
+    const url = new URL(list.catalogue, this.listUrl).href;
+    const cat = await this.s101.catalogue(url);
     if (!this.current(generation)) {
       return;
     }
+    this.catalogue = { url, cat };
     this.datasets = list.datasets;
     this.update();
+  }
+
+  /**
+   * The depth shades for the current settings, or undefined while the
+   * catalogue's rules run for them; when they are back, everything is
+   * drawn again.
+   */
+  private currentLookups(): CoverageLookup[] | undefined {
+    const catalogue = this.catalogue;
+    if (!catalogue) {
+      return undefined;
+    }
+    const params = s101Context(catalogue.cat.context, this.s57.options);
+    const key = contextKey(params);
+    if (this.lookups?.key === key) {
+      return this.lookups.lookups;
+    }
+    const generation = this.generation;
+    this.s102.lookups(catalogue.url, catalogue.cat, params).then(
+      (lookups) => {
+        if (!this.current(generation) || this.lookups?.key === key) {
+          return;
+        }
+        this.lookups = { key, lookups };
+        this.drawAgain();
+      },
+      (err: unknown) => console.warn('S-102 portrayal:', err)
+    );
+    return undefined;
   }
 
   /** What each pane showing the chart sees, in lon/lat. */
@@ -285,23 +328,26 @@ export class S102ChartLayerComponent implements OnDestroy {
   }
 
   /**
-   * Draws a dataset in the current depth settings. Until the S-57 colour
-   * table is loaded nothing is drawn; its loading draws again.
+   * Draws a dataset in the current depth settings. Until the catalogue's
+   * rules have given the depth shades nothing is drawn; they draw again.
    */
   private draw(entry: LoadedDataset) {
     const settings = this.s57.options;
-    const palette = depthPalette((name) => this.s57.getColor(name));
-    const contourColor = this.s57.getColor('DEPSC');
-    if (!palette || !contourColor) {
+    const lookups = this.currentLookups();
+    const palette =
+      this.catalogue?.cat.palettes[cataloguePalette(settings.colorTable)];
+    if (!lookups || !palette) {
       return;
     }
+    // The safety contour in the catalogue's colour for it (S-52 DEPSC).
+    const contourColor = palette.DEPSC ?? '#808080';
     // Depths as the water stands, where an S-104 chart on the map shows its level.
     const depths = entry.grids.map((grid) =>
       settings.waterLevelAdjustment
         ? adjustedDepths(grid, entry.verticalDatum, this.waterLevels.list())
         : undefined
     );
-    const key = `${depthSettingsKey(settings)}|${
+    const key = `${depthSettingsKey(settings)}|${this.lookups?.key ?? ''}|${
       depths.some((d) => d) ? this.waterLevels.version : ''
     }`;
     if (entry.drawn === key) {
@@ -311,8 +357,6 @@ export class S102ChartLayerComponent implements OnDestroy {
       stroke: new Stroke({ color: contourColor, width: SAFETY_CONTOUR_WIDTH })
     });
     this.remove(entry);
-    const contours = depthContours(settings);
-    const twoShades = settings.colors === 2;
     const grids = entry.grids.map((grid, i) => {
       const depth = depths[i];
       return depth ? { ...grid, depth } : grid;
@@ -320,7 +364,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     entry.images = grids.map((grid) => {
       const layer = new ImageLayer({
         source: new ImageStatic({
-          url: imageUrl(grid, contours, palette, twoShades),
+          url: imageUrl(grid, lookups, palette),
           imageExtent: gridExtent(grid),
           projection: 'EPSG:4326',
           // Each pixel is a grid node: blending neighbours would blur the shades' edges.
@@ -331,7 +375,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       return layer;
     });
     entry.contour = grids.flatMap((grid) =>
-      depthContour(grid, contours.safety).map(
+      depthContour(grid, settings.safetyDepth).map(
         (line) => new Feature(new LineString(line.map((p) => fromLonLat(p))))
       )
     );
@@ -354,11 +398,16 @@ export class S102ChartLayerComponent implements OnDestroy {
 
 function imageUrl(
   grid: S102Grid,
-  contours: ReturnType<typeof depthContours>,
-  palette: Record<string, string>,
-  twoShades: boolean
+  lookups: CoverageLookup[],
+  palette: Record<string, string>
 ): string {
-  const image = depthImage(grid, contours, palette, twoShades);
+  const image = coverageImage(
+    grid.depth,
+    grid.columns,
+    grid.rows,
+    lookups,
+    palette
+  );
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;

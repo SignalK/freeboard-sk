@@ -4,11 +4,13 @@
 import { openS104 } from '@dirkwa/s-100/s104';
 import { openS111 } from '@dirkwa/s-100/s111';
 import type { TimeSeriesDataset } from '@dirkwa/s-100/time-series';
+import { XsltPortrayer } from '@dirkwa/s-100/xslt';
 
 import type { ForecastProduct, ForecastRequest } from './forecast.service';
 
 const open = new Map<number, TimeSeriesDataset<object>>();
 let nextHandle = 0;
+let portrayer: { key: string; xslt: XsltPortrayer } | undefined;
 
 const openers: Record<
   ForecastProduct,
@@ -20,6 +22,21 @@ addEventListener('message', (e: MessageEvent<ForecastRequest>) => {
   if (msg.op === 'close') {
     open.get(msg.handle)?.close();
     open.delete(msg.handle);
+    return;
+  }
+  if (msg.op === 'portray') {
+    try {
+      if (portrayer?.key !== msg.key) {
+        portrayer = { key: msg.key, xslt: new XsltPortrayer(msg.rules) };
+      }
+    } catch (err) {
+      postMessage({ id: msg.id, error: String(err) });
+      return;
+    }
+    portrayer.xslt.portray(msg.xml).then(
+      (items) => postMessage({ id: msg.id, items: [...items] }),
+      (err: unknown) => postMessage({ id: msg.id, error: String(err) })
+    );
     return;
   }
   if (msg.op === 'open') {

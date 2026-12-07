@@ -2,12 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { CoverageGeometry } from '@dirkwa/s-100/coverage';
 
 import {
-  arrowPixels,
   chartInstant,
   drawnNodes,
   frameAt,
-  nodeStride,
-  waterLevelText
+  nodeStride
 } from './forecast.service';
 
 const times = [
@@ -75,19 +73,5 @@ describe('forecast nodes', () => {
     expect(nodes.length).toBe(2500);
     expect(nodes.slice(0, 2)).toEqual([0, 2]);
     expect(nodes[50]).toBe(200);
-  });
-
-  it('draws arrows in whole CSS pixels, never too short to show direction', () => {
-    expect(arrowPixels(10)).toBe(38);
-    expect(arrowPixels(0.02)).toBe(6);
-  });
-});
-
-describe('water level labels', () => {
-  it('marks the trend where it is known', () => {
-    expect(waterLevelText('2.6 m', 2)).toBe('2.6 m ↑');
-    expect(waterLevelText('2.6 m', 1)).toBe('2.6 m ↓');
-    expect(waterLevelText('2.6 m', 3)).toBe('2.6 m →');
-    expect(waterLevelText('2.6 m', 0)).toBe('2.6 m');
   });
 });

@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   datasetsInViews,
-  depthContours,
-  depthPalette,
+  cataloguePalette,
   depthSettingsKey,
   type DepthSettings,
   type S102DatasetEntry
@@ -40,14 +39,6 @@ describe('S-102 datasets', () => {
 });
 
 describe('S-102 depth settings', () => {
-  it('takes the contours from the S-57 depths', () => {
-    expect(depthContours(settings)).toEqual({
-      shallow: 2,
-      safety: 3,
-      deep: 6
-    });
-  });
-
   it('draws again only when a setting the drawing uses changes', () => {
     const key = depthSettingsKey(settings);
     expect(depthSettingsKey({ ...settings })).toBe(key);
@@ -56,15 +47,10 @@ describe('S-102 depth settings', () => {
     expect(depthSettingsKey({ ...settings, colorTable: 1 })).not.toBe(key);
   });
 
-  it('has no palette until every shade has a colour', () => {
-    const colors: Record<string, string> = {
-      DEPIT: 'RGBA(1, 2, 3,1)',
-      DEPVS: 'RGBA(4, 5, 6,1)',
-      DEPMS: 'RGBA(7, 8, 9,1)',
-      DEPMD: 'RGBA(10, 11, 12,1)'
-    };
-    expect(depthPalette((n) => colors[n])).toBeUndefined();
-    colors['DEPDW'] = 'RGBA(13, 14, 15,1)';
-    expect(depthPalette((n) => colors[n])).toEqual(colors);
+  it('takes the catalogue palette for the colour table', () => {
+    expect(cataloguePalette(0)).toBe('Day');
+    expect(cataloguePalette(2)).toBe('Day');
+    expect(cataloguePalette(3)).toBe('Dusk');
+    expect(cataloguePalette(4)).toBe('Night');
   });
 });

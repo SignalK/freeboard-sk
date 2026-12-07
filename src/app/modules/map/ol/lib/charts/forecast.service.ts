@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { nearestTime, type CoverageGeometry } from '@dirkwa/s-100/coverage';
+import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import { ChartTimeDimension } from 'src/app/types';
 import { resolveChartTime } from 'src/app/lib/chart-time';
@@ -23,7 +24,15 @@ export interface OpenForecast {
 export type ForecastRequest =
   | { op: 'open'; id: number; product: ForecastProduct; bytes: Uint8Array }
   | { op: 'read'; id: number; handle: number; series: number; time: number }
-  | { op: 'close'; handle: number };
+  | { op: 'close'; handle: number }
+  | {
+      op: 'portray';
+      id: number;
+      /** Names the catalogue: its rules are loaded again only when it changes. */
+      key: string;
+      rules: Record<string, string>;
+      xml: string;
+    };
 
 interface ForecastReply {
   id: number;
@@ -31,6 +40,7 @@ interface ForecastReply {
   series?: ForecastSeries[];
   verticalDatum?: number;
   values?: object;
+  items?: [string, DrawItem[]][];
   error?: string;
 }
 
@@ -119,6 +129,25 @@ export class ForecastService {
     return reply.values as V;
   }
 
+  /**
+   * Runs an XSLT portrayal catalogue's rules (S-104, S-111) over a dataset
+   * document (`xsltDataset`): the drawing items by feature id.
+   */
+  async portray(
+    key: string,
+    rules: Record<string, string>,
+    xml: string
+  ): Promise<globalThis.Map<string, DrawItem[]>> {
+    const reply = await this.ask((id) => ({
+      op: 'portray',
+      id,
+      key,
+      rules,
+      xml
+    }));
+    return new globalThis.Map(reply.items ?? []);
+  }
+
   close(handle: number) {
     this.worker?.postMessage({ op: 'close', handle } satisfies ForecastRequest);
   }
@@ -166,15 +195,6 @@ export class ForecastService {
   }
 }
 
-const CSS_PIXELS_PER_MM = 96 / 25.4;
-/** The shortest arrow drawn: below it a slow current's direction is lost. */
-const MIN_ARROW_PIXELS = 6;
-
-/** An arrow length in millimetres as whole CSS pixels. */
-export function arrowPixels(mm: number): number {
-  return Math.max(MIN_ARROW_PIXELS, Math.round(mm * CSS_PIXELS_PER_MM));
-}
-
 /** How far from a dataset's only time it is still shown. */
 const SINGLE_TIME_REACH_MS = 3600000;
 
@@ -197,13 +217,4 @@ export function frameAt(times: string[], instant: number): number {
     return -1;
   }
   return nearestTime(times, instant);
-}
-
-/** S-104's trend values (`WaterLevelTrend`): decreasing, increasing, steady. */
-const TREND_MARKS: Record<number, string> = { 1: '↓', 2: '↑', 3: '→' };
-
-/** A water level's label: its height and, where known, its trend. */
-export function waterLevelText(height: string, trend: number): string {
-  const mark = TREND_MARKS[trend];
-  return mark ? `${height} ${mark}` : height;
 }

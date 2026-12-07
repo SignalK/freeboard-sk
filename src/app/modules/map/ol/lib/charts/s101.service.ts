@@ -428,7 +428,7 @@ async function fetchCatalogue(url: string): Promise<Catalogue> {
       return (await res.json()) as Catalogue;
     }
     if (res.status !== 503 || attempt >= CATALOGUE_ATTEMPTS) {
-      throw new Error(`S-101 portrayal catalogue: HTTP ${res.status}`);
+      throw new Error(`portrayal catalogue: HTTP ${res.status}`);
     }
     const after = Number(res.headers.get('Retry-After'));
     await new Promise((r) =>

@@ -1,14 +1,19 @@
 import { Injectable } from '@angular/core';
 import type { Extent } from 'ol/extent';
-import { DEPTH_SHADES, type DepthContours } from '@dirkwa/s-100/depth';
+import type { CoverageLookup } from '@dirkwa/s-100/instructions';
+import type { ContextParameter } from '@dirkwa/s-100/portray';
+import type { Catalogue } from '@dirkwa/s-100/render';
 import type { S102Dataset } from '@dirkwa/s-100/s102';
 
-import { reaches } from './s101.service';
+import { contextKey, reaches } from './s101.service';
 import type { Options as S57Options } from './s57.service';
+import type { S102Request, S102Rules } from './s102.worker';
 
 /** An S-102 chart's dataset list, as the chart provider serves it. */
 export interface S102DatasetList {
   product: string;
+  /** The S-102 portrayal catalogue's URL, relative to the list's. */
+  catalogue?: string;
   datasets: S102DatasetEntry[];
 }
 
@@ -42,12 +47,12 @@ export function datasetsInViews(
   return datasets.filter((d) => views.some((v) => reaches(d.bounds, v)));
 }
 
-export function depthContours(settings: DepthSettings): DepthContours {
-  return {
-    shallow: settings.shallowDepth,
-    safety: settings.safetyDepth,
-    deep: settings.deepDepth
-  };
+/**
+ * The catalogue palette for Freeboard's colour table: the S-57 tables are
+ * all day tables, so Day unless a dusk or night table is chosen.
+ */
+export function cataloguePalette(colorTable: number): string {
+  return colorTable === 3 ? 'Dusk' : colorTable === 4 ? 'Night' : 'Day';
 }
 
 /** What a drawing of the depths depends on; equal keys draw the same. */
@@ -62,41 +67,73 @@ export function depthSettingsKey(settings: DepthSettings): string {
   ]);
 }
 
-/**
- * The depth shades' colours from the S-57 colour table, or undefined while
- * the table is not loaded.
- */
-export function depthPalette(
-  color: (name: string) => string | undefined
-): Record<string, string> | undefined {
-  const palette: Record<string, string> = {};
-  for (const shade of DEPTH_SHADES) {
-    const c = color(shade);
-    if (!c) {
-      return undefined;
-    }
-    palette[shade] = c;
-  }
-  return palette;
+interface Answer {
+  id: number;
+  dataset?: S102Dataset;
+  lookups?: CoverageLookup[];
+  error?: string;
 }
 
-/** Reads S-102 datasets in a web worker shared by every S-102 chart. */
+/**
+ * Reads S-102 datasets and runs the S-102 portrayal catalogue in a web
+ * worker shared by every S-102 chart.
+ */
 @Injectable({ providedIn: 'root' })
 export class S102Service {
   private worker?: Worker;
   private nextId = 0;
   private pending = new Map<
     number,
-    { resolve: (d: S102Dataset) => void; reject: (e: Error) => void }
+    { resolve: (a: Answer) => void; reject: (e: Error) => void }
   >();
+  private portrayed = new Map<string, Promise<CoverageLookup[]>>();
 
   /** The dataset; the bytes go to the worker and are gone here. */
-  read(bytes: Uint8Array): Promise<S102Dataset> {
+  async read(bytes: Uint8Array): Promise<S102Dataset> {
+    const answer = await this.ask({ id: 0, read: bytes }, [bytes.buffer]);
+    if (!answer.dataset) {
+      throw new Error('S-102 dataset not read');
+    }
+    return answer.dataset;
+  }
+
+  /**
+   * The depth shades' lookups the catalogue's rules give for these context
+   * parameters (the mariner's contours, four shades or two).
+   */
+  lookups(
+    key: string,
+    cat: Catalogue,
+    params: ContextParameter[]
+  ): Promise<CoverageLookup[]> {
+    const id = `${key}|${contextKey(params)}`;
+    let lookups = this.portrayed.get(id);
+    if (!lookups) {
+      const rules: S102Rules = {
+        key,
+        rules: cat.rules,
+        hostLua: cat.hostLua,
+        fcLua: cat.fcLua,
+        wasmUri: new URL('assets/s101/glue.wasm', document.baseURI).href
+      };
+      lookups = this.ask({ id: 0, portray: rules, params }).then(
+        (a) => a.lookups ?? []
+      );
+      this.portrayed.set(id, lookups);
+      lookups.catch(() => this.portrayed.delete(id));
+    }
+    return lookups;
+  }
+
+  private ask(
+    msg: S102Request,
+    transfer: Transferable[] = []
+  ): Promise<Answer> {
     const worker = this.reader();
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      worker.postMessage({ id, bytes }, [bytes.buffer]);
+      worker.postMessage({ ...msg, id }, transfer);
     });
   }
 
@@ -107,20 +144,15 @@ export class S102Service {
     const worker = new Worker(new URL('./s102.worker', import.meta.url), {
       type: 'module'
     });
-    worker.addEventListener(
-      'message',
-      (
-        e: MessageEvent<{ id: number; dataset?: S102Dataset; error?: string }>
-      ) => {
-        const p = this.pending.get(e.data.id);
-        this.pending.delete(e.data.id);
-        if (e.data.dataset) {
-          p?.resolve(e.data.dataset);
-        } else {
-          p?.reject(new Error(e.data.error ?? 'S-102 dataset not read'));
-        }
+    worker.addEventListener('message', (e: MessageEvent<Answer>) => {
+      const p = this.pending.get(e.data.id);
+      this.pending.delete(e.data.id);
+      if (e.data.error === undefined) {
+        p?.resolve(e.data);
+      } else {
+        p?.reject(new Error(e.data.error));
       }
-    );
+    });
     // A worker that failed answers nothing again: the next read starts a new one.
     worker.addEventListener('error', () => {
       worker.terminate();
@@ -129,7 +161,8 @@ export class S102Service {
       }
       const failed = [...this.pending.values()];
       this.pending.clear();
-      failed.forEach((p) => p.reject(new Error('S-102 reader failed')));
+      this.portrayed.clear();
+      failed.forEach((p) => p.reject(new Error('S-102 worker failed')));
     });
     this.worker = worker;
     return worker;
