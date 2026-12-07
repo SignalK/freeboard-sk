@@ -99,6 +99,7 @@
             @if(data.note.mimeType.includes('markdown')) {
             <div class="note-description">
               <remark
+                fbImageZoom
                 [processor]="mdProcessor"
                 [markdown]="data.note.description"
               />

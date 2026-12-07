@@ -28,7 +28,10 @@ import {
   FBResourceGroups,
   SKResourceGroupService
 } from '../groups/groups.service';
-import { SingleSelectListDialog } from 'src/app/lib/components';
+import {
+  ImageZoomDirective,
+  SingleSelectListDialog
+} from 'src/app/lib/components';
 import { MatDialog } from '@angular/material/dialog';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -42,7 +45,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
     MatDivider,
     MatListModule,
     MatExpansionModule,
-    RemarkModule
+    RemarkModule,
+    ImageZoomDirective
   ],
   templateUrl: `region-panel.html`,
   styleUrls: []

@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { ImageZoomDialog, ImageZoomDirective } from './image-zoom';
+
+@Component({
+  imports: [ImageZoomDirective],
+  template: `
+    <div fbImageZoom>
+      <p id="text">Some text</p>
+      <img id="plain" src="https://example.com/a.png" alt="Anchorage" />
+      <a href="https://example.com"
+        ><img id="linked" src="https://example.com/b.png" alt=""
+      /></a>
+    </div>
+  `
+})
+class HostComponent {}
+
+function render() {
+  const open = vi.fn();
+  TestBed.configureTestingModule({
+    imports: [HostComponent],
+    providers: [{ provide: MatDialog, useValue: { open } }]
+  });
+  const fixture = TestBed.createComponent(HostComponent);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const tap = (id: string) =>
+    el
+      .querySelector<HTMLElement>(`#${id}`)!
+      .dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true })
+      );
+  return { open, tap };
+}
+
+describe('ImageZoomDirective', () => {
+  it('opens a tapped image enlarged', () => {
+    const { open, tap } = render();
+    tap('plain');
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open.mock.calls[0][0]).toBe(ImageZoomDialog);
+    expect(open.mock.calls[0][1].data).toEqual({
+      src: 'https://example.com/a.png',
+      alt: 'Anchorage'
+    });
+  });
+
+  it('ignores a tap on anything but an image', () => {
+    const { open, tap } = render();
+    tap('text');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('leaves an image inside a link to the link', () => {
+    const { open, tap } = render();
+    tap('linked');
+    expect(open).not.toHaveBeenCalled();
+  });
+});

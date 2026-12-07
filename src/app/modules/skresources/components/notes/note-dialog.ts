@@ -21,6 +21,7 @@ import {
   AngularEditorConfig
 } from '@kolkov/angular-editor';
 import { RemarkModule } from 'ngx-remark';
+import { ImageZoomDirective } from 'src/app/lib/components/image-zoom';
 import { markdownProcessor } from '../../../../lib/markdown';
 import { AddTargetPipe } from './safe.pipe';
 
@@ -61,7 +62,8 @@ interface DialogData {
     AngularEditorModule,
     CoordsPipe,
     AddTargetPipe,
-    RemarkModule
+    RemarkModule,
+    ImageZoomDirective
   ],
   templateUrl: `note-dialog.html`,
   styleUrls: ['notes.css']
