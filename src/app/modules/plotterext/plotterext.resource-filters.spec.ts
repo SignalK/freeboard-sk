@@ -332,8 +332,60 @@ describe('PlotterExtensionService resource display filters', () => {
       filter: { ...MARINAS_WITH_DIESEL, label: 'Diesel marinas' }
     });
     expect(service.filterChips()).toEqual([
-      { type: 'waypoints', extension: 'ext-a', label: 'Diesel marinas' }
+      {
+        type: 'waypoints',
+        extension: 'ext-a',
+        label: 'Diesel marinas',
+        compact: false
+      }
     ]);
+  });
+
+  it('shrinks a chip on request, until a different filter is set (#1512)', async () => {
+    const setDiesel = () =>
+      call('ext-a', 'resources.setFilter', {
+        type: 'waypoints',
+        filter: { ...MARINAS_WITH_DIESEL, label: 'Diesel marinas' }
+      });
+    await setDiesel();
+    service.compactFilterChip('ext-a', 'waypoints');
+    expect(service.filterChips()[0].compact).toBe(true);
+    // the filter itself is untouched
+    expect(service.resourceFilters()['waypoints']?.['ext-a']).toBeDefined();
+
+    // re-sending the same filter keeps the chip small, whatever its key order
+    await setDiesel();
+    expect(service.filterChips()[0].compact).toBe(true);
+    const { mode, match } = MARINAS_WITH_DIESEL;
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { label: 'Diesel marinas', match, mode }
+    });
+    expect(service.filterChips()[0].compact).toBe(true);
+
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { mode: 'exclude', ids: ['wpt-a'], label: 'Diesel marinas' }
+    });
+    expect(service.filterChips()[0].compact).toBe(false);
+  });
+
+  it('shrinks only the chip asked for (#1512)', async () => {
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { mode: 'exclude', ids: ['wpt-a'] }
+    });
+    await call('ext-a', 'resources.setFilter', {
+      type: 'notes',
+      filter: { mode: 'exclude', ids: ['n1'] }
+    });
+    service.compactFilterChip('ext-a', 'notes');
+    expect(service.filterChips().map((c) => [c.type, c.compact])).toEqual([
+      ['waypoints', false],
+      ['notes', true]
+    ]);
+    // a chip with no filter behind it is ignored
+    expect(() => service.compactFilterChip('ext-b', 'notes')).not.toThrow();
   });
 
   it('names the resource type in the chip of an unlabelled filter', async () => {
@@ -429,10 +481,46 @@ describe('PlotterExtensionService resource display filters', () => {
         {
           type: 'waypoints',
           extension: HOST_FILTER_SOURCE,
-          label: 'Waypoints: Marina, Diesel: yes'
+          label: 'Waypoints: Marina, Diesel: yes',
+          compact: false
         }
       ]);
       expect(publish).not.toHaveBeenCalled();
+    });
+
+    it('keeps a shrunk chip small until the filter changes (#1512)', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      service.compactFilterChip(HOST_FILTER_SOURCE, 'waypoints');
+      expect(service.filterChips()[0].compact).toBe(true);
+      TestBed.tick();
+      expect(service.filterChips()[0].compact).toBe(true);
+
+      search.set({ templateId: 'custom:marina', criteria: [] });
+      TestBed.tick();
+      expect(service.filterChips()[0].compact).toBe(false);
+    });
+
+    it('keeps the chip large once changed, even when changed back (#1512)', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      service.compactFilterChip(HOST_FILTER_SOURCE, 'waypoints');
+      TestBed.tick();
+      typeName('wpt');
+      expect(service.filterChips()[0].compact).toBe(false);
+      typeName('');
+      expect(service.filterChips()[0].compact).toBe(false);
+    });
+
+    it('shows the chip large again when the list sets a new filter (#1512)', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      service.compactFilterChip(HOST_FILTER_SOURCE, 'waypoints');
+      search.clear();
+      TestBed.tick();
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      expect(service.filterChips()[0].compact).toBe(false);
     });
 
     it('follows a change to the filter, its name filter included', () => {

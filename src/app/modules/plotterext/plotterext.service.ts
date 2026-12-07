@@ -215,6 +215,16 @@ const isHostFilter = (
 ): entry is HostResourceFilter =>
   typeof (entry as HostResourceFilter).test === 'function';
 
+/** JSON with object keys sorted, so equal values compare equal. */
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        )
+      : v
+  );
+
 /** `setVisibility` choices: extension id → item id → shown. */
 type VisibilityChoices = Record<string, Record<string, boolean>>;
 type DecorationChoices = Record<string, Record<string, DecorationOverride>>;
@@ -1471,37 +1481,77 @@ export class PlotterExtensionService {
     );
   }
 
+  /**
+   * The chips the user has shrunk: filter entry -> its label when shrunk. A
+   * chip is shown large until shrunk, so an active filter is hard to miss.
+   * Setting a different filter makes a new entry, and changing one changes
+   * its label: either brings the chip back large.
+   */
+  private readonly compactedChips = new WeakMap<ResourceFilterEntry, string>();
+  private readonly compactedChipsVersion = signal(0);
+
   /** Active-filter chips for the host UI. */
   readonly filterChips = computed(() => {
+    this.compactedChipsVersion();
     const chips: Array<{
       type: string;
       extension: string;
       label: string;
+      compact: boolean;
     }> = [];
     for (const [type, byExt] of Object.entries(this.resourceFilters())) {
       for (const [extension, entry] of Object.entries(byExt)) {
+        const label = this.filterLabel(type, extension, entry);
         chips.push({
           type,
           extension,
-          label: isHostFilter(entry)
-            ? entry.label()
-            : (entry.label ??
-              `${this.manifests()[extension]?.name ?? extension} ${type} filter`)
+          label,
+          compact: this.compactedChips.get(entry) === label
         });
       }
     }
     return chips;
   });
 
+  /** Shrink a filter's chip; the filter stays active. */
+  compactFilterChip(extension: string, type: string) {
+    const entry = this.resourceFilters()[type]?.[extension];
+    if (!entry) {
+      return;
+    }
+    this.compactedChips.set(entry, this.filterLabel(type, extension, entry));
+    this.compactedChipsVersion.update((v) => v + 1);
+  }
+
+  private filterLabel(
+    type: string,
+    extension: string,
+    entry: ResourceFilterEntry
+  ): string {
+    return isHostFilter(entry)
+      ? entry.label()
+      : (entry.label ??
+          `${this.manifests()[extension]?.name ?? extension} ${type} filter`);
+  }
+
   setResourceFilter(
     extension: string,
     type: string,
     filter: ResourceFilterSpec
   ) {
-    this.resourceFilters.update((all) => ({
-      ...all,
-      [type]: { ...(all[type] ?? {}), [extension]: filter }
-    }));
+    // Re-sending the same filter keeps its entry, so a chip the user shrank
+    // stays small.
+    const current = this.resourceFilters()[type]?.[extension];
+    const unchanged =
+      current &&
+      !isHostFilter(current) &&
+      canonicalJson(current) === canonicalJson(filter);
+    if (!unchanged) {
+      this.resourceFilters.update((all) => ({
+        ...all,
+        [type]: { ...(all[type] ?? {}), [extension]: filter }
+      }));
+    }
     this.publishToExtension(extension, 'filters.changed', {
       type,
       active: true
@@ -1714,6 +1764,21 @@ export class PlotterExtensionService {
     effect(() => {
       const entries = this.overlays.entries();
       untracked(() => this.emitOverlayStates(entries));
+    });
+    // A shrunk chip whose filter changes is shown large again, and stays
+    // large even if the filter is changed back.
+    effect(() => {
+      this.compactedChipsVersion();
+      for (const [type, byExt] of Object.entries(this.resourceFilters())) {
+        for (const [extension, entry] of Object.entries(byExt)) {
+          // Read every label, so the effect follows each filter.
+          const label = this.filterLabel(type, extension, entry);
+          const shrunkAt = this.compactedChips.get(entry);
+          if (shrunkAt !== undefined && shrunkAt !== label) {
+            this.compactedChips.delete(entry);
+          }
+        }
+      }
     });
   }
 
