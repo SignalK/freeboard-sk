@@ -17,6 +17,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { FormsModule } from '@angular/forms';
 import { MatInputModule } from '@angular/material/input';
@@ -24,6 +25,7 @@ import {
   CdkVirtualScrollViewport,
   ScrollingModule
 } from '@angular/cdk/scrolling';
+import { ListRange } from '@angular/cdk/collections';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatDialog } from '@angular/material/dialog';
 import { MatChipsModule } from '@angular/material/chips';
@@ -52,6 +54,7 @@ import {
   WaypointSearchDialogResult
 } from './waypoint-search-dialog';
 import { DisplayBaseline, showModeOf } from '../../waypoint-display';
+import { LazyNoteCounts } from '../../lazy-note-counts';
 
 @Component({
   selector: 'waypoint-list',
@@ -225,6 +228,7 @@ import { DisplayBaseline, showModeOf } from '../../waypoint-display';
     MatIconModule,
     MatCardModule,
     MatCheckboxModule,
+    MatBadgeModule,
     MatButtonModule,
     FormsModule,
     MatInputModule,
@@ -262,6 +266,13 @@ export class WaypointListComponent
   /** The search's chips: the template, then one per field condition. */
   protected readonly searchChips = this.searchSvc.chips;
   private readonly scroller = viewChild(CdkVirtualScrollViewport);
+  /** The rows the scroller has drawn: those on screen and a few beside. */
+  private readonly renderedRange = signal<ListRange>({ start: 0, end: 0 });
+  /** The note counts on the rows' Notes buttons, fetched only for the rows
+   * drawn, once they have stayed put for 2 s. */
+  private readonly noteCounts = new LazyNoteCounts((id) =>
+    this.skres.getRelatedNotes('waypoints', id).then((n) => n.length)
+  );
 
   constructor(protected override skres: SKResourceService) {
     super('waypoints', skres);
@@ -292,6 +303,20 @@ export class WaypointListComponent
       this.templates.waypointTemplates();
       untracked(() => this.doFilter());
     });
+    effect(() => {
+      const { start, end } = this.renderedRange();
+      const ids = this.filteredList()
+        .slice(start, end)
+        .map((w) => w[0]);
+      untracked(() => this.noteCounts.show(ids));
+    });
+    // A note added or deleted anywhere refreshes the note cache, and may
+    // change a row's count.
+    effect(() => {
+      this.skres.notes();
+      untracked(() => this.noteCounts.clear());
+    });
+    this.destroyRef.onDestroy(() => this.noteCounts.destroy());
   }
 
   /**
@@ -301,6 +326,9 @@ export class WaypointListComponent
    */
   ngAfterViewInit() {
     const scroller = this.scroller();
+    scroller?.renderedRangeStream
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((r) => this.renderedRange.set(r));
     if (!scroller || typeof ResizeObserver === 'undefined') {
       return;
     }
@@ -334,6 +362,11 @@ export class WaypointListComponent
     } else {
       this.disableRefresh = false;
     }
+  }
+
+  /** How many notes link to the waypoint, once counted; 0 until then. */
+  protected noteCount(id: string): number {
+    return this.noteCounts.counts().get(id) ?? 0;
   }
 
   /** The row's summary line: see ResourceTemplatesService.waypointSummary. */
