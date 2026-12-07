@@ -44,6 +44,9 @@ imported by other apps, not only by Freeboard.
 - **Track Properties** (the pencil) changes its name and description. It is
   offered only for a track kept in Freeboard's own track collection; see
   below.
+- **Track history** (the history button under the filter) shows or hides your
+  own boat's recorded track history. It appears only when the server records
+  track history; see **Track History & Playback**.
 
 ## When was it sailed?
 
