@@ -113,10 +113,13 @@ many waypoints match. **Check all** and **Clear all** then tick or untick just t
 listed waypoints and leave the rest alone.
 
 The filter applies to the chart as well: it shows only the waypoints the list
-does. A chip at the top of the chart says what's filtered, for example
-*Waypoints: Marina, Diesel: yes*, and its **×** clears the filter. Closing the list
-keeps the filter on, and the chip is how you turn it off. The filter lasts until
-the app is reloaded. Clearing it brings back every waypoint that Include shows.
+does. A large chip at the top of the chart says what's filtered, for example
+*Waypoints: Marina, Diesel: yes*, so you don't forget that waypoints are hidden.
+**Make smaller** (the inward-arrows button beside **×**) shrinks it to a compact
+chip and leaves the filter on; it grows again when you change the filter. Its
+**×** clears the filter. Closing the list keeps the filter on, and the chip is how
+you turn it off. The filter lasts until the app is reloaded. Clearing it brings
+back every waypoint that Include shows.
 
 ## Large waypoint sources
 

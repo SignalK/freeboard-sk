@@ -45,8 +45,10 @@ screen.
 
 A panel can also narrow down what's shown on the chart — for example,
 filtering the waypoints list to just the ones matching your search. When a
-panel does this, a small chip appears near the top of the screen describing
-the filter; tap its **×** to clear it and show everything again.
+panel does this, a large chip appears near the top of the screen describing
+the filter. Tap its **×** to clear it and show everything again, or **Make
+smaller** (the inward-arrows button) to shrink it and keep the filter on. A
+shrunk chip grows again when the panel sets a different filter.
 
 A plugin can also put a single waypoint, route, region or chart on the chart,
 or take one off, without changing anything else you have shown. For example,

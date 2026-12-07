@@ -93,9 +93,10 @@ Layouts need the Freeboard-SK plugin enabled on your Signal K server. Without
 it the panel says so, and each screen still keeps its own widgets.
 
 Some widgets can also narrow down what's shown elsewhere on the chart — for
-example, showing only certain waypoints. When a widget does this, a small
-chip appears near the top of the screen describing the filter; tap its **×**
-to clear it and show everything again.
+example, showing only certain waypoints. When a widget does this, a large
+chip appears near the top of the screen describing the filter. Tap its **×**
+to clear it and show everything again, or **Make smaller** to shrink it and
+keep the filter on.
 
 **Matching Freeboard's look.** A widget draws its own card, so how it looks is
 up to its plugin. Widgets that support it follow Freeboard instead: they

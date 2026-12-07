@@ -249,5 +249,7 @@
   { "feature": "autopilot-console", "kind": "new", "since": "v2.3.0", "date": "2023-10-23", "title": "autopilot console" },
   { "feature": "autopilot-console", "kind": "enhanced", "since": "v2.13.0", "date": "2024-12-20", "title": "autopilot console updates" },
   { "feature": "autopilot-console", "pr": 1491, "kind": "enhanced", "date": "2026-12-05", "title": "feat(autopilot): add a setting to disable the built-in autopilot console" },
-  { "feature": "s101-charts", "pr": 1501, "kind": "new", "date": "2026-12-06", "title": "feat(charts): draw S-101 charts with the IHO portrayal" }
+  { "feature": "s101-charts", "pr": 1501, "kind": "new", "date": "2026-12-06", "title": "feat(charts): draw S-101 charts with the IHO portrayal" },
+  { "feature": "route-following", "pr": 1503, "kind": "enhanced", "date": "2026-12-06", "title": "feat(course): add a confirmed Stop Navigating button to the course panel" },
+  { "feature": "waypoints", "pr": 1514, "kind": "enhanced", "date": "2026-12-07", "title": "feat(plotterext): show a new filter's chip large, with a button to shrink it" }
 ]
