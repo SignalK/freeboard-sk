@@ -30,6 +30,7 @@ function svc(closeWith: unknown) {
     startWaypointModify: vi.fn(),
     deleteWaypoint: vi.fn(),
     showRelatedNotes: vi.fn(),
+    countRelatedNotes: async () => 2,
     canMoveWaypoint: () => true,
     dialog: {
       open: (component: unknown, config: Record<string, unknown>) => {
@@ -61,6 +62,13 @@ describe('Waypoint Details dialog', () => {
       data: { id: 'w1', waypoint: { name: 'Boot Key' }, canMove: true }
     });
     expect(editWaypointInfo).not.toHaveBeenCalled();
+  });
+
+  it('counts the notes that link to the waypoint, for the Notes badge', async () => {
+    const { s, opened } = svc(undefined);
+    await s.showWaypointInfo('w1');
+    const data = opened[0].config['data'] as { noteCount: Promise<number> };
+    expect(await data.noteCount).toBe(2);
   });
 
   it('takes the whole width of a phone', async () => {

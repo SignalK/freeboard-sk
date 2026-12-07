@@ -36,7 +36,9 @@ function render(
   description = 'Call *ahead*',
   template: ResourceTemplate = marina,
   $source?: string,
-  opts: { canMove?: boolean; active?: string } = { canMove: true }
+  opts: { canMove?: boolean; active?: string; noteCount?: number } = {
+    canMove: true
+  }
 ) {
   const close = vi.fn();
   const course = { navigateToWaypoint: vi.fn(), clearCourse: vi.fn() };
@@ -61,6 +63,9 @@ function render(
         useValue: {
           id: 'w1',
           canMove: opts.canMove,
+          ...(opts.noteCount !== undefined
+            ? { noteCount: Promise.resolve(opts.noteCount) }
+            : {}),
           waypoint: new SKWaypoint({
             name: 'Boot Key',
             description,
@@ -91,7 +96,7 @@ function render(
     Array.from(el.querySelectorAll('button')).find((b) =>
       b.textContent?.includes(label)
     );
-  return { el, close, button, course };
+  return { el, close, button, course, fixture };
 }
 
 describe('WaypointInfoDialog', () => {
@@ -192,5 +197,33 @@ describe('WaypointInfoDialog', () => {
         d.textContent?.trim()
       )
     ).toEqual(['Fuel', 'diesel', 'Source', 'ac']);
+  });
+
+  describe('note count on Notes', () => {
+    const badge = async (noteCount?: number) => {
+      const { button, fixture } = render(false, '', marina, undefined, {
+        canMove: true,
+        noteCount
+      });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const notes = button('NOTES')!;
+      return {
+        hidden: notes.classList.contains('mat-badge-hidden'),
+        // Material's small badge is a dot: it hides the number.
+        dot: notes.classList.contains('mat-badge-small'),
+        text: notes.querySelector('.mat-badge-content')?.textContent?.trim()
+      };
+    };
+
+    it('shows how many notes link to the waypoint', async () => {
+      expect(await badge(3)).toEqual({ hidden: false, dot: false, text: '3' });
+    });
+
+    it('shows no badge without notes', async () => {
+      expect((await badge(0)).hidden).toBe(true);
+      TestBed.resetTestingModule();
+      expect((await badge()).hidden).toBe(true);
+    });
   });
 });

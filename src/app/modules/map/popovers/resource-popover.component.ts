@@ -9,6 +9,7 @@ import {
   linkedSignal
 } from '@angular/core';
 
+import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
@@ -22,6 +23,7 @@ import { SKRoute, SKWaypoint, SKNote, SKRegion } from 'src/app/modules';
 import { FBNote, FBRegion, FBRoute, FBWaypoint } from 'src/app/types';
 import { AppIconDef, getResourceIcon } from 'src/app/modules/icons';
 import { ResourceTemplatesService } from 'src/app/modules/skresources/templates/resource-templates.service';
+import { noteCountLabel } from 'src/app/modules/skresources/lazy-note-counts';
 
 interface PopoverCtrl {
   showInfoButton: boolean;
@@ -50,6 +52,7 @@ type PopoverProperty =
   selector: 'resource-popover',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    MatBadgeModule,
     MatButtonModule,
     MatTooltipModule,
     MatIconModule,
@@ -288,6 +291,9 @@ type PopoverProperty =
               (click)="emitNotes()"
               matTooltipPosition="after"
               matTooltip="Show Notes"
+              [matBadge]="noteCount()"
+              [matBadgeHidden]="!noteCount()"
+              [matBadgeDescription]="noteCountLabel(noteCount())"
             >
               <mat-icon>local_offer</mat-icon>
               NOTES
@@ -351,6 +357,9 @@ export class ResourcePopoverComponent {
   canStart = input<boolean>(false);
   /** Host-set: REVERSE can turn this route round (see RouteReverseService). */
   canReverse = input<boolean>(false);
+  /** Host-set: how many notes link to the resource, for the badge on Notes. */
+  noteCount = input<number>(0);
+  protected readonly noteCountLabel = noteCountLabel;
   modify = output<void>();
   save = output<void>();
   delete = output<void>();

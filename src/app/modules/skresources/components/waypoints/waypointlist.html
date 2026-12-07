@@ -218,11 +218,15 @@
                 <mat-icon>delete</mat-icon>
               </button>
             </div>
+            @let notes = noteCount(r[0]);
             <button
               mat-icon-button
               (click)="itemViewNotes(r)"
               matTooltip="Waypoint notes"
               matTooltipPosition="above"
+              [matBadge]="notes"
+              [matBadgeHidden]="!notes"
+              [matBadgeDescription]="noteCountLabel(notes)"
             >
               <mat-icon>local_offer</mat-icon>
             </button>

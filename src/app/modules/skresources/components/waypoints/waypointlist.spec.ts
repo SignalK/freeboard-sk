@@ -57,6 +57,9 @@ describe('WaypointListComponent', () => {
     setWaypointsShown: ReturnType<typeof vi.fn>;
     resetWaypointDisplay: ReturnType<typeof vi.fn>;
     waypointsLoadedByArea: ReturnType<typeof signal<boolean>>;
+    notes: ReturnType<typeof signal<unknown[]>>;
+    notesChanged: ReturnType<typeof signal<number>>;
+    countRelatedNotes: ReturnType<typeof vi.fn>;
   };
   let alerts: string[];
   let self: { position: [number, number] | null; positionReceived: boolean };
@@ -79,7 +82,12 @@ describe('WaypointListComponent', () => {
       selectionClean: vi.fn(),
       setWaypointsShown: vi.fn(),
       resetWaypointDisplay: vi.fn(),
-      waypointsLoadedByArea: signal(false)
+      waypointsLoadedByArea: signal(false),
+      notes: signal([]),
+      notesChanged: signal(0),
+      countRelatedNotes: vi.fn(async (_c: string, id: string) =>
+        id === 'w2' ? 2 : 0
+      )
     };
     TestBed.configureTestingModule({
       providers: [
@@ -602,6 +610,75 @@ describe('WaypointListComponent', () => {
       expect(search.active()?.criteria).toEqual([]);
       // The ✕ removes; it doesn't also open the dialog.
       expect(open).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('note counts on the rows', () => {
+    afterEach(() => vi.useRealTimers());
+
+    const render = async () => {
+      const row = (id: string) =>
+        [
+          id,
+          {
+            name: id,
+            feature: {
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [-80.4, 25.0] },
+              properties: {}
+            }
+          },
+          true
+        ] as unknown as FBWaypoint;
+      skres.waypoints.set([row('w1'), row('w2')]);
+      const fixture = TestBed.createComponent(WaypointListComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture;
+    };
+    const badges = (el: HTMLElement) =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>('button[mattooltip="Waypoint notes"]')
+      ).map((b) =>
+        b.classList.contains('mat-badge-hidden')
+          ? null
+          : b.querySelector('.mat-badge-content')?.textContent?.trim()
+      );
+
+    it('badges the rows on screen once they have stayed put for 2 s', async () => {
+      vi.useFakeTimers();
+      const fixture = await render();
+      expect(skres.countRelatedNotes).not.toHaveBeenCalled();
+      expect(badges(fixture.nativeElement)).toEqual([null, null]);
+
+      await vi.advanceTimersByTimeAsync(2000);
+      fixture.detectChanges();
+      expect(skres.countRelatedNotes.mock.calls).toEqual([
+        ['waypoints', 'w1'],
+        ['waypoints', 'w2']
+      ]);
+      expect(badges(fixture.nativeElement)).toEqual([null, '2']);
+    });
+
+    it('counts again once a note is added or deleted', async () => {
+      vi.useFakeTimers();
+      const fixture = await render();
+      await vi.advanceTimersByTimeAsync(2000);
+      skres.notesChanged.update((n) => n + 1);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(skres.countRelatedNotes).toHaveBeenCalledTimes(4);
+    });
+
+    it('keeps its counts when the map reloads its notes', async () => {
+      vi.useFakeTimers();
+      const fixture = await render();
+      await vi.advanceTimersByTimeAsync(2000);
+      skres.notes.set([['n3']]);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(skres.countRelatedNotes).toHaveBeenCalledTimes(2);
     });
   });
 });

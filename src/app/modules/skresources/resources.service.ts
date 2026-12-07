@@ -711,6 +711,7 @@ export class SKResourceService {
       this.refreshRegions();
     }
     if (action['notes']) {
+      this.notesChangedSignal.update((n) => n + 1);
       this.refreshNotes();
     }
     if (action['charts']) {
@@ -4007,7 +4008,12 @@ export class SKResourceService {
         minWidth: 'min(350px, 100vw)',
         maxWidth: this.app.isNarrowScreen() ? '100vw' : '90vw',
         maxHeight: '100vh',
-        data: { id, waypoint: wpt, canMove: this.canMoveWaypoint(id) }
+        data: {
+          id,
+          waypoint: wpt,
+          canMove: this.canMoveWaypoint(id),
+          noteCount: this.countRelatedNotes('waypoints', id).catch(() => 0)
+        }
       })
       .afterClosed()
       .subscribe((r) => {
@@ -4366,6 +4372,10 @@ export class SKResourceService {
 
   private noteCacheSignal = signal<FBNotes>([]);
   readonly notes = this.noteCacheSignal.asReadonly();
+  private notesChangedSignal = signal(0);
+  /** Bumped when the server reports a note added, changed or deleted. The
+   * note cache also reloads as the map moves, so it can't tell that. */
+  readonly notesChanged = this.notesChangedSignal.asReadonly();
 
   /**
    * @description Fill cache with notes fetched from sk server
@@ -4613,6 +4623,21 @@ export class SKResourceService {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * How many notes link to the resource. Rejects when the server can't be
+   * asked, so a failure isn't mistaken for "no notes".
+   */
+  public async countRelatedNotes(
+    collection: SKResourceType,
+    id: string
+  ): Promise<number> {
+    const notes = await this.listFromServer<FBNote>(
+      'notes',
+      `href=/resources/${collection}/${id}`
+    );
+    return notes.length;
   }
 
   /**

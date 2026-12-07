@@ -442,6 +442,16 @@ export class FBMapComponent implements OnInit, OnDestroy {
     isSelf: false
   });
 
+  /** The waypoint whose popover offers Notes, so the count on that button
+   * is fetched only when the popover opens on another waypoint. */
+  private popoverNotesFor = computed(() => this.notesTarget(this.overlay()));
+  /** How many notes link to the popover's waypoint. */
+  protected popoverNoteCount = signal(0);
+  /** The waypoint popoverNoteCount is for. */
+  private countedNotesFor: string | null = null;
+  /** Only the latest count request may set the badge. */
+  private popoverCountRequest = 0;
+
   protected olMapControls = mapControls;
   protected trueWindDirection = trueWindDirection;
   protected olMapInteractions = signal<Array<{ name: string }>>([]);
@@ -852,6 +862,11 @@ export class FBMapComponent implements OnInit, OnDestroy {
     effect(() => {
       const pane = this.splitView.secondaryMap();
       untracked(() => this.onPaneChanged(pane));
+    });
+    effect(() => {
+      const id = this.popoverNotesFor();
+      this.skres.notesChanged();
+      untracked(() => this.countPopoverNotes(id));
     });
     // A guard zone edit is a modal interaction a pick must give way to.
     effect(() => {
@@ -4066,6 +4081,36 @@ export class FBMapComponent implements OnInit, OnDestroy {
       return;
     }
     this.skres.showNoteEditor({ type, href: { id, exists: true } });
+  }
+
+  /** The waypoint a popover shows a Notes button for. The button is hidden
+   * where the info panel shows the notes instead. */
+  private notesTarget({ show, type, id }: IPopover): string | null {
+    return show && type === 'waypoint' && id && !this.app.useInfoPanel()
+      ? id
+      : null;
+  }
+
+  /** Count the notes of the popover's waypoint, again when its notes
+   * change. Only the latest request sets the badge, and a failed one
+   * leaves it as it was. */
+  private async countPopoverNotes(id: string | null) {
+    const request = ++this.popoverCountRequest;
+    if (id !== this.countedNotesFor) {
+      this.popoverNoteCount.set(0);
+    }
+    this.countedNotesFor = id;
+    if (!id) {
+      return;
+    }
+    try {
+      const n = await this.skres.countRelatedNotes('waypoints', id);
+      if (request === this.popoverCountRequest) {
+        this.popoverNoteCount.set(n);
+      }
+    } catch {
+      // keep the count shown
+    }
   }
 
   // ** list the notes linked to the popover's resource
