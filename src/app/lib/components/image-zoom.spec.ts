@@ -49,6 +49,13 @@ describe('ImageZoomDirective', () => {
       src: 'https://example.com/a.png',
       alt: 'Anchorage'
     });
+    expect(open.mock.calls[0][1].ariaLabel).toBe('Anchorage');
+  });
+
+  it('names the dialog even when the image has no alt text', () => {
+    const { open, tap } = render();
+    tap('outer');
+    expect(open.mock.calls[0][1].ariaLabel).toBe('Enlarged image');
   });
 
   it('ignores a tap on anything but an image', () => {
@@ -65,9 +72,15 @@ describe('ImageZoomDirective', () => {
 });
 
 describe('ImageZoomDirective inside a link', () => {
-  it('still enlarges an image when the link wraps the whole host', () => {
+  it('still enlarges an image when the link wraps the whole host, without following it', () => {
     const { open, tap } = render();
-    tap('outer');
+    const notCancelled = tap('outer');
     expect(open).toHaveBeenCalledTimes(1);
+    expect(notCancelled).toBe(false);
+  });
+
+  it('lets a link inside the content navigate', () => {
+    const { tap } = render();
+    expect(tap('linked')).toBe(true);
   });
 });

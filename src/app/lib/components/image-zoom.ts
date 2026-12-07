@@ -86,9 +86,12 @@ export class ImageZoomDirective {
     if (!src) {
       return;
     }
+    // A link wrapping the host must not navigate away under the dialog.
+    event.preventDefault();
     event.stopPropagation();
     this.dialog.open(ImageZoomDialog, {
       data: { src, alt: img.alt } satisfies ImageZoomData,
+      ariaLabel: img.alt || 'Enlarged image',
       maxWidth: '95vw',
       maxHeight: '95vh',
       autoFocus: false
