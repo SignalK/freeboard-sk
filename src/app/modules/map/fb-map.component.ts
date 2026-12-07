@@ -228,7 +228,7 @@ import {
   ROUTE_POINT_PICK_PX,
   timeToGo
 } from './route-point-pick';
-import { AppIconDef, SymbolService } from '../icons';
+import { AppIconDef, SymbolService, getResourceIcon } from '../icons';
 import {
   coordinatesMetaFromPoints,
   editsRouteBuffer
@@ -2815,12 +2815,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
             break;
           }
           case 'waypoint': {
-            icon = {
-              name: 'location_on',
-              svgIcon: undefined,
-              class: 'icon-waypoint'
-            };
             const w = this.skres.fromCache('waypoints', t[1]);
+            icon = getResourceIcon('waypoints', w?.[1]);
             addToFeatureList = !!w;
             text = w?.[1].name ?? '';
             break;
