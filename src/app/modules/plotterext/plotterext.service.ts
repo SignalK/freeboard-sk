@@ -1473,9 +1473,9 @@ export class PlotterExtensionService {
 
   /**
    * The chips the user has shrunk: filter entry -> its label when shrunk. A
-   * chip is shown large until shrunk, so an active filter is hard to miss;
-   * setting a filter makes a new entry and changing it changes its label, and
-   * either brings the chip back large.
+   * chip is shown large until shrunk, so an active filter is hard to miss.
+   * Setting a different filter makes a new entry, and changing one changes
+   * its label: either brings the chip back large.
    */
   private readonly compactedChips = new WeakMap<ResourceFilterEntry, string>();
   private readonly compactedChipsVersion = signal(0);
@@ -1529,10 +1529,19 @@ export class PlotterExtensionService {
     type: string,
     filter: ResourceFilterSpec
   ) {
-    this.resourceFilters.update((all) => ({
-      ...all,
-      [type]: { ...(all[type] ?? {}), [extension]: filter }
-    }));
+    // Re-sending the same filter keeps its entry, so a chip the user shrank
+    // stays small.
+    const current = this.resourceFilters()[type]?.[extension];
+    const unchanged =
+      current &&
+      !isHostFilter(current) &&
+      JSON.stringify(current) === JSON.stringify(filter);
+    if (!unchanged) {
+      this.resourceFilters.update((all) => ({
+        ...all,
+        [type]: { ...(all[type] ?? {}), [extension]: filter }
+      }));
+    }
     this.publishToExtension(extension, 'filters.changed', {
       type,
       active: true
@@ -1745,6 +1754,21 @@ export class PlotterExtensionService {
     effect(() => {
       const entries = this.overlays.entries();
       untracked(() => this.emitOverlayStates(entries));
+    });
+    // A shrunk chip whose filter changes is shown large again, and stays
+    // large even if the filter is changed back.
+    effect(() => {
+      this.compactedChipsVersion();
+      for (const [type, byExt] of Object.entries(this.resourceFilters())) {
+        for (const [extension, entry] of Object.entries(byExt)) {
+          // Read every label, so the effect follows each filter.
+          const label = this.filterLabel(type, extension, entry);
+          const shrunkAt = this.compactedChips.get(entry);
+          if (shrunkAt !== undefined && shrunkAt !== label) {
+            this.compactedChips.delete(entry);
+          }
+        }
+      }
     });
   }
 

@@ -341,7 +341,7 @@ describe('PlotterExtensionService resource display filters', () => {
     ]);
   });
 
-  it('shrinks a chip on request, until the filter is set again (#1512)', async () => {
+  it('shrinks a chip on request, until a different filter is set (#1512)', async () => {
     const setDiesel = () =>
       call('ext-a', 'resources.setFilter', {
         type: 'waypoints',
@@ -353,7 +353,14 @@ describe('PlotterExtensionService resource display filters', () => {
     // the filter itself is untouched
     expect(service.resourceFilters()['waypoints']?.['ext-a']).toBeDefined();
 
+    // re-sending the same filter keeps the chip small
     await setDiesel();
+    expect(service.filterChips()[0].compact).toBe(true);
+
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { mode: 'exclude', ids: ['wpt-a'], label: 'Diesel marinas' }
+    });
     expect(service.filterChips()[0].compact).toBe(false);
   });
 
@@ -485,6 +492,17 @@ describe('PlotterExtensionService resource display filters', () => {
 
       search.set({ templateId: 'custom:marina', criteria: [] });
       TestBed.tick();
+      expect(service.filterChips()[0].compact).toBe(false);
+    });
+
+    it('keeps the chip large once changed, even when changed back (#1512)', () => {
+      search.set(DIESEL_MARINAS);
+      TestBed.tick();
+      service.compactFilterChip(HOST_FILTER_SOURCE, 'waypoints');
+      TestBed.tick();
+      typeName('wpt');
+      expect(service.filterChips()[0].compact).toBe(false);
+      typeName('');
       expect(service.filterChips()[0].compact).toBe(false);
     });
 
