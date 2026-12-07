@@ -30,7 +30,7 @@ function svc(closeWith: unknown) {
     startWaypointModify: vi.fn(),
     deleteWaypoint: vi.fn(),
     showRelatedNotes: vi.fn(),
-    getRelatedNotes: async () => [['n1'], ['n2']],
+    countRelatedNotes: async () => 2,
     canMoveWaypoint: () => true,
     dialog: {
       open: (component: unknown, config: Record<string, unknown>) => {

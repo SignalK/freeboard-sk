@@ -11,7 +11,8 @@ export function noteCountLabel(n: number): string {
  * restarting the wait, so no count is fetched for a row that only flashed
  * by. There is no query that counts the notes of several resources at
  * once, so each row costs a request: a count is kept until `invalidate()`.
- * A failed fetch leaves the row uncounted, to be tried again.
+ * A failed fetch leaves the row uncounted, to be tried again when the rows
+ * on screen or the notes next change.
  */
 export class LazyNoteCounts {
   private readonly _counts = signal<ReadonlyMap<string, number>>(new Map());
@@ -22,7 +23,7 @@ export class LazyNoteCounts {
   /** Counted before the last invalidate(): shown until counted again. */
   private stale = new Set<string>();
   private timer?: ReturnType<typeof setTimeout>;
-  /** Bumped by clear(), so a count fetched before it is dropped. */
+  /** Bumped by invalidate(), so a count fetched before it is dropped. */
   private generation = 0;
 
   constructor(
@@ -43,16 +44,21 @@ export class LazyNoteCounts {
   }
 
   /** The notes changed: count the rows on screen again after the wait,
-   * and every other row once it is shown. Until then the old counts stay. */
+   * and every other row once it is shown. Until then the old counts stay.
+   * Unlike show(), it never puts off a count already waiting, so notes
+   * changing again and again can't keep the counts from coming. */
   invalidate() {
     this.generation++;
     this.pending = new Set();
     this.stale = new Set(this._counts().keys());
-    this.restart();
+    if (this.timer === undefined) {
+      this.restart();
+    }
   }
 
   destroy() {
     clearTimeout(this.timer);
+    this.timer = undefined;
   }
 
   private restart() {
@@ -61,6 +67,7 @@ export class LazyNoteCounts {
   }
 
   private fetchShown() {
+    this.timer = undefined;
     const generation = this.generation;
     for (const id of this.shown) {
       if (

@@ -449,6 +449,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
   protected popoverNoteCount = signal(0);
   /** The waypoint popoverNoteCount is for. */
   private countedNotesFor: string | null = null;
+  /** Only the latest count request may set the badge. */
+  private popoverCountRequest = 0;
 
   protected olMapControls = mapControls;
   protected trueWindDirection = trueWindDirection;
@@ -4090,9 +4092,10 @@ export class FBMapComponent implements OnInit, OnDestroy {
   }
 
   /** Count the notes of the popover's waypoint, again when its notes
-   * change. A popover opened on another waypoint while the count was
-   * fetched keeps its own count. */
+   * change. Only the latest request sets the badge, and a failed one
+   * leaves it as it was. */
   private async countPopoverNotes(id: string | null) {
+    const request = ++this.popoverCountRequest;
     if (id !== this.countedNotesFor) {
       this.popoverNoteCount.set(0);
     }
@@ -4100,9 +4103,13 @@ export class FBMapComponent implements OnInit, OnDestroy {
     if (!id) {
       return;
     }
-    const notes = await this.skres.getRelatedNotes('waypoints', id);
-    if (this.popoverNotesFor() === id) {
-      this.popoverNoteCount.set(notes.length);
+    try {
+      const n = await this.skres.countRelatedNotes('waypoints', id);
+      if (request === this.popoverCountRequest) {
+        this.popoverNoteCount.set(n);
+      }
+    } catch {
+      // keep the count shown
     }
   }
 

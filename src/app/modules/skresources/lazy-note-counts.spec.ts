@@ -118,6 +118,16 @@ describe('LazyNoteCounts', () => {
     expect(asked).toEqual(['a', 'b', 'a']);
   });
 
+  it('does not put off a waiting count when the notes change', () => {
+    const { counts, asked } = counter();
+    counts.show(['a']);
+    for (let i = 0; i < 3; i++) {
+      vi.advanceTimersByTime(900);
+      counts.invalidate();
+    }
+    expect(asked).toEqual(['a']);
+  });
+
   it('leaves a row whose fetch failed uncounted, to try again', async () => {
     let fail = true;
     const asked: string[] = [];

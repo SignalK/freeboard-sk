@@ -271,9 +271,7 @@ export class WaypointListComponent
   /** The note counts on the rows' Notes buttons, fetched only for the rows
    * drawn, once they have stayed put for 2 s. */
   private readonly noteCounts = new LazyNoteCounts((id) =>
-    this.skres
-      .listFromServer('notes', `href=/resources/waypoints/${id}`)
-      .then((n) => n.length)
+    this.skres.countRelatedNotes('waypoints', id)
   );
   protected readonly noteCountLabel = noteCountLabel;
 

@@ -17,15 +17,22 @@ type Bare = {
 const bareComponent = (infoPanel = false) => {
   const cmp = Object.create(FBMapComponent.prototype);
   const target = signal<string | null>(null);
-  const fetches: Array<{ id: string; resolve: (n: unknown[]) => void }> = [];
+  const fetches: Array<{
+    id: string;
+    resolve: (n: number) => void;
+    reject: (e: Error) => void;
+  }> = [];
   cmp.app = { useInfoPanel: () => infoPanel };
   cmp.popoverNotesFor = target;
   cmp.popoverNoteCount = signal(0);
   cmp.countedNotesFor = null;
+  cmp.popoverCountRequest = 0;
   cmp.skres = {
-    getRelatedNotes: (collection: string, id: string) => {
+    countRelatedNotes: (collection: string, id: string) => {
       expect(collection).toBe('waypoints');
-      return new Promise((resolve) => fetches.push({ id, resolve }));
+      return new Promise((resolve, reject) =>
+        fetches.push({ id, resolve, reject })
+      );
     }
   };
   return { cmp: cmp as Bare, target, fetches };
@@ -52,7 +59,7 @@ describe('FBMapComponent — note count on the popover Notes button', () => {
     const { cmp, target, fetches } = bareComponent();
     target.set('w1');
     const done = cmp.countPopoverNotes('w1');
-    fetches[0].resolve([['n1'], ['n2'], ['n3']]);
+    fetches[0].resolve(3);
     await done;
     expect(cmp.popoverNoteCount()).toBe(3);
   });
@@ -63,9 +70,9 @@ describe('FBMapComponent — note count on the popover Notes button', () => {
     const first = cmp.countPopoverNotes('w1');
     target.set('w2');
     const second = cmp.countPopoverNotes('w2');
-    fetches[1].resolve([['n1']]);
+    fetches[1].resolve(1);
     await second;
-    fetches[0].resolve([['a'], ['b'], ['c']]);
+    fetches[0].resolve(3);
     await first;
     expect(cmp.popoverNoteCount()).toBe(1);
   });
@@ -74,13 +81,37 @@ describe('FBMapComponent — note count on the popover Notes button', () => {
     const { cmp, target, fetches } = bareComponent();
     target.set('w1');
     const first = cmp.countPopoverNotes('w1');
-    fetches[0].resolve([['n1']]);
+    fetches[0].resolve(1);
     await first;
     const again = cmp.countPopoverNotes('w1');
     expect(cmp.popoverNoteCount()).toBe(1);
-    fetches[1].resolve([['n1'], ['n2']]);
+    fetches[1].resolve(2);
     await again;
     expect(cmp.popoverNoteCount()).toBe(2);
+  });
+
+  it('keeps the latest recount when an older one answers last', async () => {
+    const { cmp, target, fetches } = bareComponent();
+    target.set('w1');
+    const older = cmp.countPopoverNotes('w1');
+    const newer = cmp.countPopoverNotes('w1');
+    fetches[1].resolve(1);
+    await newer;
+    fetches[0].resolve(2);
+    await older;
+    expect(cmp.popoverNoteCount()).toBe(1);
+  });
+
+  it('keeps the badge when a recount fails', async () => {
+    const { cmp, target, fetches } = bareComponent();
+    target.set('w1');
+    const first = cmp.countPopoverNotes('w1');
+    fetches[0].resolve(3);
+    await first;
+    const again = cmp.countPopoverNotes('w1');
+    fetches[1].reject(new Error('offline'));
+    await again;
+    expect(cmp.popoverNoteCount()).toBe(3);
   });
 
   it('clears the count when the popover closes', async () => {

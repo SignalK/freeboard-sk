@@ -4012,7 +4012,7 @@ export class SKResourceService {
           id,
           waypoint: wpt,
           canMove: this.canMoveWaypoint(id),
-          noteCount: this.getRelatedNotes('waypoints', id).then((n) => n.length)
+          noteCount: this.countRelatedNotes('waypoints', id).catch(() => 0)
         }
       })
       .afterClosed()
@@ -4623,6 +4623,21 @@ export class SKResourceService {
     } catch {
       return [];
     }
+  }
+
+  /**
+   * How many notes link to the resource. Rejects when the server can't be
+   * asked, so a failure isn't mistaken for "no notes".
+   */
+  public async countRelatedNotes(
+    collection: SKResourceType,
+    id: string
+  ): Promise<number> {
+    const notes = await this.listFromServer<FBNote>(
+      'notes',
+      `href=/resources/${collection}/${id}`
+    );
+    return notes.length;
   }
 
   /**
