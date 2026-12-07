@@ -4070,11 +4070,11 @@ export class FBMapComponent implements OnInit, OnDestroy {
 
   // ** list the notes linked to the popover's resource
   protected relatedNotesFromPopover() {
-    const { id, type, readOnly } = this.overlay();
+    const { id, type } = this.overlay();
     if (id === null || type === null) {
       return;
     }
-    this.skres.showRelatedNotes(id, type, readOnly);
+    this.skres.showRelatedNotes(id, type);
   }
 
   /**

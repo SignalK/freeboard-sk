@@ -24,7 +24,6 @@ import { FBNotes } from 'src/app/types';
 interface DialogData {
   notes: FBNotes;
   relatedBy: string;
-  readOnly: boolean;
 }
 
 @Component({

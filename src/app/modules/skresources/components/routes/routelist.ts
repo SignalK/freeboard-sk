@@ -65,7 +65,7 @@ export class RouteListComponent extends ResourceListBase {
   deactivate = output<FBResourceSelect>();
   refresh = output<void>();
   points = output<FBResourceSelect>();
-  notes = output<{ id: string; readOnly: boolean }>();
+  notes = output<{ id: string }>();
   closed = output<void>();
 
   protected override fullList: FBRoutes = [];
@@ -234,10 +234,7 @@ export class RouteListComponent extends ResourceListBase {
    * @param rte route object
    */
   protected itemViewNotes(rte: FBRoute) {
-    this.notes.emit({
-      id: rte[0],
-      readOnly: rte[1].feature?.properties?.readOnly ?? false
-    });
+    this.notes.emit({ id: rte[0] });
   }
 
   /**

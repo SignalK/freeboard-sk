@@ -278,7 +278,6 @@ export class SKResourceService {
   private reOpen?: {
     key: string | null;
     value: string | null;
-    readOnly?: boolean;
   };
 
   private app = inject(AppFacade);
@@ -4019,11 +4018,7 @@ export class SKResourceService {
         } else if (r === 'delete') {
           this.deleteWaypoint(id);
         } else if (r === 'notes') {
-          this.showRelatedNotes(
-            id,
-            'waypoint',
-            !!wpt.feature.properties?.readOnly
-          );
+          this.showRelatedNotes(id, 'waypoint');
         }
       });
   }
@@ -4592,15 +4587,11 @@ export class SKResourceService {
    */
   private reopenRelatedDialog(noReset = false) {
     if (this.reOpen?.key && this.reOpen.value !== null) {
-      this.showRelatedNotes(
-        this.reOpen.value,
-        this.reOpen.key,
-        this.reOpen.readOnly
-      );
+      this.showRelatedNotes(this.reOpen.value, this.reOpen.key);
       if (noReset) {
         return;
       } else {
-        this.reOpen = { key: null, value: null, readOnly: undefined };
+        this.reOpen = { key: null, value: null };
       }
     }
   }
@@ -4629,13 +4620,12 @@ export class SKResourceService {
    * @param id Parent resource identifier
    * @param relatedBy How the notes to fetch are related to the parent
    * 'group' | destination | 'region' | 'waypoint' | 'route' | 'note'
-   * @readonly true disables edit controls.
+   *
+   * A note is its own resource, linked to the parent only by its href, so a
+   * read-only parent (e.g. a provider plugin's waypoint) still takes new notes.
+   * Each listed note's own readOnly decides whether it can be edited.
    */
-  public async showRelatedNotes(
-    id: string,
-    relatedBy: string = 'region',
-    readOnly: boolean = false
-  ) {
+  public async showRelatedNotes(id: string, relatedBy: string = 'region') {
     let paramName: string;
     if (!['group', 'destination'].includes(relatedBy)) {
       id = id.indexOf(relatedBy) === -1 ? `/resources/${relatedBy}s/${id}` : id;
@@ -4653,19 +4643,15 @@ export class SKResourceService {
       this.dialog
         .open(RelatedNotesDialog, {
           disableClose: true,
-          data: { notes: notes, relatedBy: relatedBy, readOnly: readOnly }
+          data: { notes: notes, relatedBy: relatedBy }
         })
         .afterClosed()
         .subscribe((r) => {
           if (r.result) {
             if (relatedBy) {
-              this.reOpen = {
-                key: relatedBy,
-                value: id,
-                readOnly: readOnly
-              };
+              this.reOpen = { key: relatedBy, value: id };
             } else {
-              this.reOpen = { key: null, value: null, readOnly: undefined };
+              this.reOpen = { key: null, value: null };
             }
             switch (r.data) {
               case 'edit':

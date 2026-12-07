@@ -98,8 +98,7 @@ describe('Waypoint Details dialog', () => {
     await notes.s.showWaypointInfo('w1');
     expect(notes.s.showRelatedNotes).toHaveBeenCalledExactlyOnceWith(
       'w1',
-      'waypoint',
-      true
+      'waypoint'
     );
   });
 });
