@@ -942,9 +942,7 @@
                 fbScrollPager
                 #pager="fbScrollPager"
               >
-                @if (
-                  navDataPanel().nextPointCtrl && navDataMode() !== 'hidden'
-                ) {
+                @if (navDataPanel().nextPointCtrl && navDataMode() === 'full') {
                   <route-nextpoint
                     [index]="course.courseData().pointIndex"
                     [total]="course.courseData().pointTotal"
@@ -959,48 +957,50 @@
                   navDataMode() !== 'hidden'
                 ) {
                   <div style="display: flex; flex-wrap: nowrap">
-                    <div class="mat-app-background" style="display: flex">
-                      <div style="width: 40px">
-                        <button
-                          mat-icon-button
-                          matTooltip="Course Settings"
-                          (click)="openCourseSettings()"
-                        >
-                          <mat-icon
-                            class="ob"
-                            svgIcon="navigation-route"
-                          ></mat-icon>
-                        </button>
-                        <br />
-                        <!-- Engages and disengages the pilot directly; the
-                           Autopilot Console has the rest of its controls. -->
-                        <button
-                          mat-icon-button
-                          class="course-autopilot"
-                          aria-label="Autopilot"
-                          [class.button-primary]="navDataPanel().apEngaged"
-                          [attr.aria-pressed]="navDataPanel().apEngaged"
-                          [matTooltip]="
-                            navDataPanel().apEngaged
-                              ? 'Disengage Autopilot'
-                              : 'Engage Autopilot'
-                          "
-                          matTooltipPosition="above"
-                          [disabled]="
-                            !app.featureFlags().autopilotApi ||
-                            !app.data.vessels.self.autopilot.default
-                          "
-                          (click)="
-                            autopilot.toggleEngaged(navDataPanel().apEngaged)
-                          "
-                        >
-                          <mat-icon
-                            class="ob"
-                            svgIcon="command-autopilot"
-                          ></mat-icon>
-                        </button>
-                      </div>
-                      @if (navDataMode() === 'full') {
+                    <!-- Simple keeps only the values steered by (BRG, XTE and the
+                         distance to the point); the buttons are in full. -->
+                    @if (navDataMode() === 'full') {
+                      <div class="mat-app-background" style="display: flex">
+                        <div style="width: 40px">
+                          <button
+                            mat-icon-button
+                            matTooltip="Course Settings"
+                            (click)="openCourseSettings()"
+                          >
+                            <mat-icon
+                              class="ob"
+                              svgIcon="navigation-route"
+                            ></mat-icon>
+                          </button>
+                          <br />
+                          <!-- Engages and disengages the pilot directly; the
+                             Autopilot Console has the rest of its controls. -->
+                          <button
+                            mat-icon-button
+                            class="course-autopilot"
+                            aria-label="Autopilot"
+                            [class.button-primary]="navDataPanel().apEngaged"
+                            [attr.aria-pressed]="navDataPanel().apEngaged"
+                            [matTooltip]="
+                              navDataPanel().apEngaged
+                                ? 'Disengage Autopilot'
+                                : 'Engage Autopilot'
+                            "
+                            matTooltipPosition="above"
+                            [disabled]="
+                              !app.featureFlags().autopilotApi ||
+                              !app.data.vessels.self.autopilot.default
+                            "
+                            (click)="
+                              autopilot.toggleEngaged(navDataPanel().apEngaged)
+                            "
+                          >
+                            <mat-icon
+                              class="ob"
+                              svgIcon="command-autopilot"
+                            ></mat-icon>
+                          </button>
+                        </div>
                         <div>
                           <button
                             mat-icon-button
@@ -1039,8 +1039,8 @@
                             <mat-icon>stop</mat-icon>
                           </button>
                         </div>
-                      }
-                    </div>
+                      </div>
+                    }
                     <!-- Shown at a VMG of 0 too, so the bar keeps its width as
                        VMG crosses zero. -->
                     @if (
@@ -1054,11 +1054,7 @@
                       >
                       </ap-dial-text>
                     }
-                    @if (
-                      navDataMode() === 'full' &&
-                        course.courseData().bearing.value;
-                      as brg
-                    ) {
+                    @if (course.courseData().bearing.value; as brg) {
                       <ap-dial-text
                         [title]="'BRG'"
                         [value]="brg.toFixed(1)"
@@ -1070,10 +1066,7 @@
                       >
                       </ap-dial-text>
                     }
-                    @if (
-                      navDataMode() === 'full' && course.courseData().xte;
-                      as xte
-                    ) {
+                    @if (course.courseData().xte; as xte) {
                       <ap-dial-text
                         [title]="'XTE'"
                         [value]="xte > 10 ? xte.toFixed(1) : xte.toFixed(3)"
@@ -1106,10 +1099,7 @@
                       >
                       </ap-dial-eta>
                     }
-                    @if (
-                      navDataMode() === 'full' && course.courseData().dtg;
-                      as dtg
-                    ) {
+                    @if (course.courseData().dtg; as dtg) {
                       <ap-dial-text
                         [title]="'DTG'"
                         [value]="dtg.toFixed(1)"

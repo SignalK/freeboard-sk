@@ -2,8 +2,8 @@
  * How much of the route navigation panel is shown.
  *
  * - `full`: every control and value.
- * - `simple`: point navigation, course and autopilot buttons, bearing and
- *   distance to the next point.
+ * - `simple`: the values steered by: bearing (BRG), cross-track error (XTE)
+ *   and distance (DTG) to the next point. The buttons are in full.
  * - `hidden`: only the button that brings the panel back.
  */
 export type NavPanelMode = 'full' | 'simple' | 'hidden';

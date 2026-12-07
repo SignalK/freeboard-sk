@@ -884,14 +884,14 @@ describe('AppComponent', () => {
       expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(true);
     });
 
-    it('opens simple on a narrow screen: just the point, course and autopilot controls', () => {
+    it('opens simple on a narrow screen: the values steered by, no buttons', () => {
       narrowScreen(true);
       const fixture = setup();
-      expect(titles(fixture)).toEqual([]);
-      expect(has(fixture, '[svgicon="command-autopilot"]')).toBe(true);
-      expect(has(fixture, 'route-nextpoint')).toBe(true);
-      expect(has(fixture, '[mattooltip="Course Settings"]')).toBe(true);
-      expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(false);
+      expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
+      expect(has(fixture, '[svgicon="command-autopilot"]')).toBe(false);
+      expect(has(fixture, 'route-nextpoint')).toBe(false);
+      expect(has(fixture, '[mattooltip="Course Settings"]')).toBe(false);
+      expect(has(fixture, '[mattooltip="Stop Navigating"]')).toBe(false);
     });
 
     it('steps full, simple, hidden and back with its button', () => {
@@ -900,8 +900,8 @@ describe('AppComponent', () => {
       const full = titles(fixture);
 
       press(fixture);
-      expect(titles(fixture)).toEqual([]);
-      expect(has(fixture, 'route-nextpoint')).toBe(true);
+      expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
+      expect(has(fixture, 'route-nextpoint')).toBe(false);
 
       press(fixture);
       expect(el(fixture).querySelector('.navdataPanel')).toBeNull();
@@ -966,8 +966,8 @@ describe('AppComponent', () => {
 
       narrowScreen(false);
       const reopened = setup();
-      expect(titles(reopened)).toEqual([]);
-      expect(has(reopened, 'route-nextpoint')).toBe(true);
+      expect(titles(reopened)).toEqual(['BRG', 'XTE', 'DTG']);
+      expect(has(reopened, 'route-nextpoint')).toBe(false);
     });
   });
 
