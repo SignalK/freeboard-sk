@@ -492,10 +492,11 @@
 
             <li class="nobullet">
               <img src="./img/command-autopilot.svg" />
-              <b>Display Autopilot console:</b>
-              Available when the Autopilot API is detected on the server.
-              Displays the autopilot console enabling operations permitted by
-              the Autopilot API.
+              <b>Autopilot:</b>
+              Opens and closes the autopilot console. Shown when the server
+              reports an autopilot and <b>Enable autopilot console</b> is
+              checked in <a href="#settings">Settings</a>. See the Feature
+              Browser → <i>Autopilot Console</i>.
             </li>
 
             <li class="nobullet">
@@ -694,23 +695,23 @@
         <div class="panel" id="autopilot">
           <h4><img src="./img/command-autopilot.svg" /> Autopilot</h4>
 
-          Freeboard-SK supports the Signal K Autopilot API which enables common
-          operations to be performed including:
-          <ul>
-            <li>Engage / Disengage the autopilot</li>
-            <li>Setting the operation mode e.g. compass, route, gps, etc.</li>
-            <li>Setting and adjusting the target heading</li>
-            <li>Dodging obstacles</li>
-          </ul>
-
-          The autopilot console can be opened via the
+          Freeboard-SK supports the Signal K Autopilot API. When the server
+          reports an autopilot, the
           <img src="./img/command-autopilot.svg" /> button at the right of
-          screen.
-          <br />
-          The autopilot can be <b>engaged</b> via the
+          screen opens the <b>autopilot console</b>, and the
           <img src="./img/command-autopilot.svg" /> button in the course data
-          panel.
-          <br />
+          panel engages and disengages the autopilot directly.
+          <br />&nbsp;<br />
+
+          When a plugin provides its own autopilot control, un-check
+          <b>Enable autopilot console</b> in <a href="#settings">SETTINGS</a> to
+          remove the built-in console's button. <br />&nbsp;<br />
+
+          <i
+            >For how to use the console, see the <b>Autopilot Console</b> entry
+            in the Feature Browser (<b>Main menu</b> or
+            <b>More actions</b> &rarr; <b>What's New</b>).</i
+          >
 
           <div>
             <img src="./img/autopilot.png" style="max-width: 250px" alt="" />
@@ -2243,7 +2244,8 @@
                 </li>
                 <li>
                   <b>Autopilot Console</b> - Opens and closes the autopilot
-                  console.
+                  console. Offered while <b>Enable autopilot console</b> is
+                  checked.
                 </li>
                 <li>
                   <b>Radar Overlay</b> - Shows the radar on the chart and opens
@@ -2289,6 +2291,13 @@
               <i class="material-icons">av_timer</i> <b>Widgets</b> button,
               which opens a side panel of widget pages. See the Feature Browser
               → <i>Widget Panel</i>.
+            </li>
+            <li>
+              <b>Enable autopilot console</b>: Uncheck this box to hide the
+              <img src="./img/command-autopilot.svg" /> <b>Autopilot</b> button
+              and remove <b>Autopilot Console</b> from the Action Button
+              choices, so a plugin's autopilot control can take its place. See
+              the Feature Browser → <i>Autopilot Console</i>.
             </li>
             <li>
               <b>Show position bar</b>: Uncheck this box to hide the bar at the
