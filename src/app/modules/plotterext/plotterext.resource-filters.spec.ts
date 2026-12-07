@@ -353,8 +353,14 @@ describe('PlotterExtensionService resource display filters', () => {
     // the filter itself is untouched
     expect(service.resourceFilters()['waypoints']?.['ext-a']).toBeDefined();
 
-    // re-sending the same filter keeps the chip small
+    // re-sending the same filter keeps the chip small, whatever its key order
     await setDiesel();
+    expect(service.filterChips()[0].compact).toBe(true);
+    const { mode, match } = MARINAS_WITH_DIESEL;
+    await call('ext-a', 'resources.setFilter', {
+      type: 'waypoints',
+      filter: { label: 'Diesel marinas', match, mode }
+    });
     expect(service.filterChips()[0].compact).toBe(true);
 
     await call('ext-a', 'resources.setFilter', {

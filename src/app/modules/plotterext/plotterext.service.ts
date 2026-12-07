@@ -215,6 +215,16 @@ const isHostFilter = (
 ): entry is HostResourceFilter =>
   typeof (entry as HostResourceFilter).test === 'function';
 
+/** JSON with object keys sorted, so equal values compare equal. */
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        )
+      : v
+  );
+
 /** `setVisibility` choices: extension id → item id → shown. */
 type VisibilityChoices = Record<string, Record<string, boolean>>;
 type DecorationChoices = Record<string, Record<string, DecorationOverride>>;
@@ -1535,7 +1545,7 @@ export class PlotterExtensionService {
     const unchanged =
       current &&
       !isHostFilter(current) &&
-      JSON.stringify(current) === JSON.stringify(filter);
+      canonicalJson(current) === canonicalJson(filter);
     if (!unchanged) {
       this.resourceFilters.update((all) => ({
         ...all,
