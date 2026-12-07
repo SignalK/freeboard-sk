@@ -46,13 +46,24 @@ interface CellStyle {
     @if (service.filterChips().length) {
       <div class="pe-chips" [class.pe-chips-low]="byAnchor()['ct'].length > 0">
         @for (chip of service.filterChips(); track chip.type + chip.extension) {
-          <div class="pe-chip">
+          <div class="pe-chip" [class.pe-chip-large]="!chip.compact">
             <mat-icon class="pe-chip-icon">filter_alt</mat-icon>
             <span class="pe-chip-label">{{ chip.label }}</span>
+            @if (!chip.compact) {
+              <button
+                class="pe-chip-clear pe-chip-shrink"
+                (click)="compactChip(chip)"
+                aria-label="Make filter indicator smaller"
+                title="Make smaller"
+              >
+                <mat-icon>close_fullscreen</mat-icon>
+              </button>
+            }
             <button
               class="pe-chip-clear"
               (click)="clearChip(chip)"
               aria-label="Clear filter"
+              title="Clear filter"
             >
               <mat-icon>close</mat-icon>
             </button>
@@ -270,6 +281,30 @@ interface CellStyle {
         width: 14px;
         height: 14px;
       }
+      /* a new filter's chip: large, so the filter is not forgotten */
+      .pe-chip.pe-chip-large {
+        gap: 10px;
+        border-radius: 32px;
+        padding: 8px 10px 8px 18px;
+        font-size: 20px;
+        max-width: min(640px, calc(100vw - 24px));
+        border: 2px solid #29b6f6;
+      }
+      .pe-chip-large .pe-chip-icon {
+        font-size: 30px;
+        width: 30px;
+        height: 30px;
+      }
+      .pe-chip-large .pe-chip-clear {
+        width: 40px;
+        height: 40px;
+        flex: none;
+      }
+      .pe-chip-large .pe-chip-clear mat-icon {
+        font-size: 24px;
+        width: 24px;
+        height: 24px;
+      }
     `
   ]
 })
@@ -379,6 +414,10 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
 
   clearChip(chip: { type: string; extension: string }) {
     this.service.clearResourceFilter(chip.extension, chip.type);
+  }
+
+  compactChip(chip: { type: string; extension: string }) {
+    this.service.compactFilterChip(chip.extension, chip.type);
   }
 
   // ---------- dragging a widget being moved ----------

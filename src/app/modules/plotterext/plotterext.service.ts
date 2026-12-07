@@ -1471,27 +1471,58 @@ export class PlotterExtensionService {
     );
   }
 
+  /**
+   * The chips the user has shrunk: filter entry -> its label when shrunk. A
+   * chip is shown large until shrunk, so an active filter is hard to miss;
+   * setting a filter makes a new entry and changing it changes its label, and
+   * either brings the chip back large.
+   */
+  private readonly compactedChips = new WeakMap<ResourceFilterEntry, string>();
+  private readonly compactedChipsVersion = signal(0);
+
   /** Active-filter chips for the host UI. */
   readonly filterChips = computed(() => {
+    this.compactedChipsVersion();
     const chips: Array<{
       type: string;
       extension: string;
       label: string;
+      compact: boolean;
     }> = [];
     for (const [type, byExt] of Object.entries(this.resourceFilters())) {
       for (const [extension, entry] of Object.entries(byExt)) {
+        const label = this.filterLabel(type, extension, entry);
         chips.push({
           type,
           extension,
-          label: isHostFilter(entry)
-            ? entry.label()
-            : (entry.label ??
-              `${this.manifests()[extension]?.name ?? extension} ${type} filter`)
+          label,
+          compact: this.compactedChips.get(entry) === label
         });
       }
     }
     return chips;
   });
+
+  /** Shrink a filter's chip; the filter stays active. */
+  compactFilterChip(extension: string, type: string) {
+    const entry = this.resourceFilters()[type]?.[extension];
+    if (!entry) {
+      return;
+    }
+    this.compactedChips.set(entry, this.filterLabel(type, extension, entry));
+    this.compactedChipsVersion.update((v) => v + 1);
+  }
+
+  private filterLabel(
+    type: string,
+    extension: string,
+    entry: ResourceFilterEntry
+  ): string {
+    return isHostFilter(entry)
+      ? entry.label()
+      : (entry.label ??
+          `${this.manifests()[extension]?.name ?? extension} ${type} filter`);
+  }
 
   setResourceFilter(
     extension: string,
