@@ -112,9 +112,13 @@ export class S101ChartLayerComponent implements OnDestroy {
       resolution: number;
       center: Coordinate | undefined;
       size: number[] | undefined;
+      rotation: number;
       names: Set<string>;
     }
   >();
+  // The cells each pane drew at the last update; a pane whose cells change
+  // must draw again even when the shared source stays the same.
+  private drawnAtUpdate = new WeakMap<Map, Set<string>>();
 
   constructor() {
     this.changeDetectorRef.detach();
@@ -285,14 +289,17 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   /** What each pane showing the layer sees: the main map and its twins' maps. */
   private paneViews(): PaneView[] {
-    const maps = [
-      this.mapComponent.getMap(),
-      ...[...this.twins].map((t) => t.getMapInternal())
-    ];
-    return maps.flatMap((map) => {
-      const pane = map && this.paneView(map);
+    return this.paneMaps().flatMap((map) => {
+      const pane = this.paneView(map);
       return pane ? [pane] : [];
     });
+  }
+
+  private paneMaps(): Map[] {
+    return [
+      this.mapComponent.getMap(),
+      ...[...this.twins].map((t) => t.getMapInternal())
+    ].filter((map): map is Map => !!map);
   }
 
   private paneView(map: Map): PaneView | undefined {
@@ -314,12 +321,14 @@ export class S101ChartLayerComponent implements OnDestroy {
   private cellsDrawnIn(map: Map, resolution: number): Set<string> {
     const center = map.getView().getCenter();
     const size = map.getSize();
+    const rotation = map.getView().getRotation();
     const cached = this.paneCells.get(map);
     if (
       cached?.cells === this.cells &&
       cached.resolution === resolution &&
       cached.center === center &&
-      cached.size === size
+      cached.size === size &&
+      cached.rotation === rotation
     ) {
       return cached.names;
     }
@@ -334,9 +343,34 @@ export class S101ChartLayerComponent implements OnDestroy {
       resolution,
       center,
       size,
+      rotation,
       names
     });
     return names;
+  }
+
+  /** Draws again where a pane's cells changed since the last update. */
+  private redrawChangedPanes() {
+    let changed = false;
+    for (const map of this.paneMaps()) {
+      const resolution = map.getView().getResolution();
+      if (!resolution) {
+        continue;
+      }
+      const names = this.cellsDrawnIn(map, resolution);
+      const before = this.drawnAtUpdate.get(map);
+      if (
+        !before ||
+        before.size !== names.size ||
+        [...names].some((n) => !before.has(n))
+      ) {
+        this.drawnAtUpdate.set(map, names);
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.redraw();
+    }
   }
 
   /** Shows the cells any pane needs, loading those not loaded yet. */
@@ -355,6 +389,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         this.show(entry, wanted.has(cell.name));
       }
     }
+    this.redrawChangedPanes();
   }
 
   private async loadCell(cell: S101CellEntry, wanted: Set<string>) {
