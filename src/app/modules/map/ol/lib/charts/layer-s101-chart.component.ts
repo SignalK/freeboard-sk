@@ -356,9 +356,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (shown) {
       this.source.addFeatures(entry.features);
     } else {
-      for (const f of entry.features) {
-        this.source.removeFeature(f);
-      }
+      this.source.removeFeatures(entry.features);
     }
   }
 
