@@ -27,7 +27,7 @@ describe('cellsInPanes', () => {
     const germany: [number, number, number, number] = [10.2, 50.2, 10.4, 50.4];
     const names = (panes: { extent: typeof quebec; scale: number }[]) =>
       cellsInPanes(cells, panes).map((c) => c.name);
-    const overQuebec = { extent: quebec, scale: 5_000_000 };
+    const overQuebec = { extent: quebec, scale: 300000 };
     const overGermany = { extent: germany, scale: 20000 };
     expect(names([overQuebec])).toEqual(['approach']);
     expect(names([overGermany])).toEqual(['away']);
@@ -52,11 +52,16 @@ describe('cellsInView', () => {
     ]);
   });
 
-  it('falls back to the smallest scale cells when the view is zoomed far out', () => {
+  it('falls back to the smallest scale cells when the view is zoomed out', () => {
     const view: [number, number, number, number] = [-80, 40, -60, 50];
-    expect(cellsInView(cells, view, 5_000_000).map((c) => c.name)).toEqual([
+    expect(cellsInView(cells, view, 300000).map((c) => c.name)).toEqual([
       'approach'
     ]);
+  });
+
+  it('draws no cell once the view is far beyond the scale of every cell', () => {
+    const view: [number, number, number, number] = [-80, 40, -60, 50];
+    expect(cellsInView(cells, view, 5_000_000)).toEqual([]);
   });
 
   it('finds a cell in the world copy a view across the antimeridian shows', () => {

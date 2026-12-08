@@ -106,10 +106,15 @@ export function viewingGroupShown(
   );
 }
 
+// How far past its smallest display scale a cell is still drawn where no
+// cell suits the view; beyond it, its full content only clutters the view.
+const FALLBACK_SCALE_FACTOR = 4;
+
 /**
  * The cells to draw at `scale` in `view` (lon/lat): those reaching into the
  * view that are not too small in scale for it. Where none is, the cells of
- * the smallest scale, so a chart zoomed far out still shows.
+ * the smallest scale, so a chart zoomed out still shows, up to
+ * `FALLBACK_SCALE_FACTOR` times their scale.
  */
 export function cellsInView(
   cells: S101CellEntry[],
@@ -124,6 +129,9 @@ export function cellsInView(
     return fitting;
   }
   const smallest = Math.max(...inView.map((c) => c.minimumDisplayScale ?? 0));
+  if (scale > smallest * FALLBACK_SCALE_FACTOR) {
+    return [];
+  }
   return inView.filter((c) => (c.minimumDisplayScale ?? 0) === smallest);
 }
 
