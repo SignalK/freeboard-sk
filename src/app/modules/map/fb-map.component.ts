@@ -2714,7 +2714,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
   private processMapClick(e: FBClickEvent) {
     this.s57Features = {};
     this.s57FeatureLikes = {};
-    this.s101Features = {};
+    // Kept for the list shown last until this click shows another: a tap on
+    // empty water leaves that list open.
+    const s101Features: Record<string, S101Details> = {};
     const s101Ids = new Map<string, string>();
     this.trackHistoryFeatures = {};
     this.overlayFeatures = {};
@@ -3034,7 +3036,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
           icon = { name: 'beenhere', svgIcon: undefined };
           const name = featureName(s101);
           text = name ? `${typeName(s101)}: ${name}` : typeName(s101);
-          this.s101Features[id] = s101;
+          s101Features[id] = s101;
         }
         // S57 features
         else if (props['RCID'] && S57_CLICKABLE_LAYERS.has(props['layer'])) {
@@ -3089,6 +3091,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
       return;
     }
     this.mapInteract.draw.features = new Collection(fa);
+    if (featureList.size > 0) {
+      this.s101Features = s101Features;
+    }
     if (featureList.size === 1) {
       // only 1 feature
       const v = featureList.values().next().value;
