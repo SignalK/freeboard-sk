@@ -651,6 +651,14 @@
           ></fb-ext-actions>
         </ap-popover>
       }
+      @if (this.overlay().type === 's101') {
+        <s101-popover
+          [canClose]="app.config.map.popoverMulti"
+          [details]="this.overlay().s101Feature"
+          (closed)="popoverClosed()"
+        >
+        </s101-popover>
+      }
       @if (this.overlay().type === 's57') {
         <s57-popover
           [canClose]="app.config.map.popoverMulti"
