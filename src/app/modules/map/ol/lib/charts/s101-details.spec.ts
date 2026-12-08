@@ -6,6 +6,7 @@ import {
   detailSections,
   featureName,
   s101Details,
+  sameFeatureKey,
   typeName,
   type S101Names
 } from './s101-details';
@@ -126,5 +127,30 @@ describe('S-101 feature details', () => {
     expect(detailRows([attr('colour', '3')], undefined)).toEqual([
       { label: 'colour', value: '3' }
     ]);
+  });
+
+  it('lists a feature drawn in two cells once, and features showing different details apart', () => {
+    const details = s101Details(ds, 7, names);
+    if (!details) {
+      throw new Error('feature 7 missing');
+    }
+    const otherCell = {
+      ...details,
+      attrs: details.attrs.map((a) =>
+        a.code === 'scaleMinimum' ? attr('scaleMinimum', '89999') : a
+      ),
+      names: undefined
+    };
+    expect(sameFeatureKey(otherCell)).toBe(sameFeatureKey(details));
+    const otherInformation = {
+      ...details,
+      information: [
+        {
+          code: 'NauticalInformation',
+          attrs: [attr('information', '', [attr('text', 'Fog signal')])]
+        }
+      ]
+    };
+    expect(sameFeatureKey(otherInformation)).not.toBe(sameFeatureKey(details));
   });
 });

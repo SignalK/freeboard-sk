@@ -79,9 +79,15 @@ export const S101_BACKGROUND_TYPES = new Set([
 /**
  * The same feature in two cells of different scales, as both may be drawn:
  * a click lists it once. The cells may give it different scale minimums.
+ * Two features that would show the same details also share one entry; the
+ * information they link to is part of what they show.
  */
 export function sameFeatureKey(details: S101Details): string {
-  return `${details.code}${JSON.stringify(detailRows(details.attrs, undefined))}`;
+  return JSON.stringify([
+    details.code,
+    detailRows(details.attrs, undefined),
+    details.information.map((i) => [i.code, detailRows(i.attrs, undefined)])
+  ]);
 }
 
 /** Attributes that say nothing about the object itself to a mariner. */
