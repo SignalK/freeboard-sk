@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  buildInSlices,
   cellsInPanes,
   cellsInView,
   portrayCurrent,
@@ -102,6 +103,38 @@ describe('s101Context', () => {
       NationalLanguage: 'eng'
     });
     expect(defaults[0].value).toBe('30.0');
+  });
+});
+
+describe('buildInSlices', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const instructions = new Map([
+    ['1', 'a'],
+    ['2', 'b'],
+    ['3', 'c']
+  ]);
+  const build = (one: Map<string, string>) =>
+    [...one].map(([id, src]) => id + src);
+
+  it('builds every feature, one at a time, in order', async () => {
+    const calls: number[] = [];
+    const features = await buildInSlices(instructions, (one) => {
+      calls.push(one.size);
+      return build(one);
+    });
+    expect(features).toEqual(['1a', '2b', '3c']);
+    expect(calls).toEqual([1, 1, 1]);
+  });
+
+  it('lets the page go on once a slice has taken its time', async () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 5));
+    const timeout = vi.spyOn(globalThis, 'setTimeout');
+    vi.stubGlobal('scheduler', undefined);
+    await buildInSlices(instructions, build);
+    vi.unstubAllGlobals();
+    expect(timeout).toHaveBeenCalled();
   });
 });
 

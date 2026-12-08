@@ -38,6 +38,7 @@ import { S57Service } from './s57.service';
 import {
   cellsInPanes,
   contextKey,
+  buildInSlices,
   portrayCurrent,
   S101Service,
   s101Context,
@@ -343,7 +344,10 @@ export class S101ChartLayerComponent implements OnDestroy {
         )
     );
     return {
-      features: buildFeatures(result.ds, result.instructions).features,
+      features: await buildInSlices(
+        result.instructions,
+        (one) => buildFeatures(result.ds, one).features
+      ),
       context: key
     };
   }

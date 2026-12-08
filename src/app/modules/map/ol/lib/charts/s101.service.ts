@@ -131,6 +131,42 @@ export async function portrayCurrent<T>(
   }
 }
 
+// A slice of feature building stays well inside a frame.
+const SLICE_MS = 8;
+
+interface Yielding {
+  scheduler?: { yield?: () => Promise<void> };
+}
+
+/** Lets the page draw and handle input before the work goes on. */
+function yieldToPage(): Promise<void> {
+  const scheduler = (globalThis as Yielding).scheduler;
+  return scheduler?.yield
+    ? scheduler.yield()
+    : new Promise((resolve) => setTimeout(resolve));
+}
+
+/**
+ * Builds a portrayed cell's features a few at a time, `build` taking one
+ * feature's instructions, so a large cell never blocks the page for more
+ * than a slice.
+ */
+export async function buildInSlices<F>(
+  instructions: Map<string, string>,
+  build: (one: Map<string, string>) => F[]
+): Promise<F[]> {
+  const features: F[] = [];
+  let sliceStart = performance.now();
+  for (const entry of instructions) {
+    features.push(...build(new Map([entry])));
+    if (performance.now() - sliceStart > SLICE_MS) {
+      await yieldToPage();
+      sliceStart = performance.now();
+    }
+  }
+  return features;
+}
+
 export function contextKey(params: ContextParameter[]): string {
   return JSON.stringify(params);
 }
