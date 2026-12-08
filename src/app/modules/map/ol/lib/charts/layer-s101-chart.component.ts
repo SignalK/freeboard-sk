@@ -39,6 +39,7 @@ import {
   cellsInPanes,
   contextKey,
   buildInSlices,
+  hiddenCellsToDrop,
   portrayCurrent,
   S101Service,
   s101Context,
@@ -52,11 +53,16 @@ const INFORMATION_GROUPS = 90000;
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
 
+// Cells out of every pane's view kept for panning back.
+const KEEP_HIDDEN_CELLS = 4;
+
 interface LoadedCell {
   /** Kept to portray the cell again when the settings change. */
   files: Uint8Array[];
   features: Feature[];
   shown: boolean;
+  /** Orders the hidden cells: the larger, the more recently hidden. */
+  hiddenOrder: number;
   /** The context parameters the features were portrayed with. */
   context: string;
 }
@@ -84,6 +90,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private cells: S101CellEntry[] = [];
   private listUrl = '';
   private loaded = new globalThis.Map<string, LoadedCell | Promise<void>>();
+  private hidings = 0;
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private destroyed = false;
@@ -289,6 +296,16 @@ export class S101ChartLayerComponent implements OnDestroy {
         this.show(entry, wanted.has(cell.name));
       }
     }
+    this.dropHiddenCells();
+  }
+
+  private dropHiddenCells() {
+    const cells = [...this.loaded].flatMap(([name, entry]) =>
+      entry instanceof Promise ? [] : [{ name, ...entry }]
+    );
+    for (const name of hiddenCellsToDrop(cells, KEEP_HIDDEN_CELLS)) {
+      this.loaded.delete(name);
+    }
   }
 
   private async loadCell(cell: S101CellEntry, wanted: Set<string>) {
@@ -308,7 +325,13 @@ export class S101ChartLayerComponent implements OnDestroy {
       if (!this.current(generation)) {
         return;
       }
-      const entry: LoadedCell = { files, features, shown: false, context };
+      const entry: LoadedCell = {
+        files,
+        features,
+        shown: false,
+        hiddenOrder: 0,
+        context
+      };
       this.loaded.set(cell.name, entry);
       this.show(entry, wanted.has(cell.name));
       this.update();
@@ -360,6 +383,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (shown) {
       this.source.addFeatures(entry.features);
     } else {
+      entry.hiddenOrder = ++this.hidings;
       this.source.removeFeatures(entry.features);
     }
   }
@@ -371,7 +395,7 @@ export class S101ChartLayerComponent implements OnDestroy {
    */
   private async portrayAgain() {
     const generation = this.generation;
-    for (const entry of [...this.loaded.values()]) {
+    for (const [name, entry] of [...this.loaded]) {
       if (
         entry instanceof Promise ||
         entry.context === contextKey(this.contextParams())
@@ -383,11 +407,15 @@ export class S101ChartLayerComponent implements OnDestroy {
         if (!this.current(generation)) {
           return;
         }
-        const shown = entry.shown;
-        this.show(entry, false);
+        if (this.loaded.get(name) !== entry) {
+          continue;
+        }
+        if (entry.shown) {
+          this.source.removeFeatures(entry.features);
+          this.source.addFeatures(features);
+        }
         entry.features = features;
         entry.context = context;
-        this.show(entry, shown);
       } catch (err) {
         console.warn('S-101 cell portrayal:', err);
       }

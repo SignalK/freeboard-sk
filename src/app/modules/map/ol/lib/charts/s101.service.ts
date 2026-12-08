@@ -167,6 +167,21 @@ export async function buildInSlices<F>(
   return features;
 }
 
+/**
+ * The loaded cells to drop to free their memory: the hidden ones beyond
+ * the `keep` most recently hidden (larger `hiddenOrder`).
+ */
+export function hiddenCellsToDrop(
+  cells: { name: string; shown: boolean; hiddenOrder: number }[],
+  keep: number
+): string[] {
+  return cells
+    .filter((c) => !c.shown)
+    .sort((a, b) => b.hiddenOrder - a.hiddenOrder)
+    .slice(keep)
+    .map((c) => c.name);
+}
+
 export function contextKey(params: ContextParameter[]): string {
   return JSON.stringify(params);
 }

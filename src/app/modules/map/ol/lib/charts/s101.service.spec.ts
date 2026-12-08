@@ -4,6 +4,7 @@ import {
   buildInSlices,
   cellsInPanes,
   cellsInView,
+  hiddenCellsToDrop,
   portrayCurrent,
   s101Context,
   type S101CellEntry
@@ -135,6 +136,20 @@ describe('buildInSlices', () => {
     await buildInSlices(instructions, build);
     vi.unstubAllGlobals();
     expect(timeout).toHaveBeenCalled();
+  });
+});
+
+describe('hiddenCellsToDrop', () => {
+  it('keeps the shown cells and the most recently hidden ones', () => {
+    const cells = [
+      { name: 'shown', shown: true, hiddenOrder: 1 },
+      { name: 'old', shown: false, hiddenOrder: 2 },
+      { name: 'recent', shown: false, hiddenOrder: 5 },
+      { name: 'middle', shown: false, hiddenOrder: 3 }
+    ];
+    expect(hiddenCellsToDrop(cells, 2)).toEqual(['old']);
+    expect(hiddenCellsToDrop(cells, 0)).toEqual(['recent', 'middle', 'old']);
+    expect(hiddenCellsToDrop(cells, 4)).toEqual([]);
   });
 });
 
