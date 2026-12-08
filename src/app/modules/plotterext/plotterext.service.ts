@@ -222,8 +222,12 @@ type DecorationChoices = Record<string, Record<string, DecorationOverride>>;
 const SK_PATH_PERIOD = 1000; // default delta period (ms) for relayed paths
 // The first Signal K server release that ends a single subscription by its
 // subscriptionId (SignalK/signalk-server#3288); older servers close the
-// connection on any unsubscribe but unsubscribe-all
+// connection on any unsubscribe but unsubscribe-all. Betas of it compare
+// below it (semver), so they keep the connection instead: that is the safe
+// side, since a beta may predate the change. The hello's version is the
+// implementation's own, so only signalk-server's counts.
 const UNSUBSCRIBE_BY_ID_SINCE = '2.39.0';
+const UNSUBSCRIBE_BY_ID_SERVER = 'signalk-server';
 
 type ExtensionStateStore = NonNullable<
   IAppConfig['plotterExtensions']['state']
@@ -4189,6 +4193,7 @@ export class PlotterExtensionService {
 
   private handleDelta(raw: unknown) {
     let delta: {
+      name?: unknown;
       version?: unknown;
       updates?: Array<{
         timestamp?: string;
@@ -4205,7 +4210,9 @@ export class PlotterExtensionService {
     if (typeof delta.version === 'string') {
       const version = semver.valid(delta.version);
       this.canUnsubscribeById =
-        version !== null && semver.gte(version, UNSUBSCRIBE_BY_ID_SINCE);
+        delta.name === UNSUBSCRIBE_BY_ID_SERVER &&
+        version !== null &&
+        semver.gte(version, UNSUBSCRIBE_BY_ID_SINCE);
     }
     if (!Array.isArray(delta.updates)) return;
     for (const update of delta.updates) {

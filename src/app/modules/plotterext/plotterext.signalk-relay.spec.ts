@@ -43,11 +43,11 @@ class FakeWebSocket {
     this.readyState = 3;
   }
 
-  open(version: string) {
+  open(version: string, name = 'signalk-server') {
     this.readyState = FakeWebSocket.OPEN;
     this.onopen?.();
     this.onmessage?.({
-      data: JSON.stringify({ name: 'signalk-server', version })
+      data: JSON.stringify({ name, version })
     });
   }
 }
@@ -207,6 +207,23 @@ describe('PlotterExtensionService Signal K relay', () => {
     expect(socket.sent.some((msg) => msg['unsubscribe'])).toBe(false);
     expect(subscribedPaths(socket)).toEqual([SOG, DEPTH]);
   });
+
+  for (const [server, name, version] of [
+    ['a beta of the release', 'signalk-server', `${UNSUBSCRIBE_BY_ID}-beta.1`],
+    ['another server implementation', 'other-server', UNSUBSCRIBE_BY_ID]
+  ]) {
+    it(`sends no unsubscribe to ${server}`, async () => {
+      const client = await connect();
+      const sog = await subscribe(client, [SOG]);
+      await subscribe(client, [DEPTH]);
+      const socket = FakeWebSocket.sockets[0];
+      socket.open(version, name);
+
+      await unsubscribe(client, sog);
+
+      expect(socket.sent.some((msg) => msg['unsubscribe'])).toBe(false);
+    });
+  }
 
   const deliver = (
     socket: FakeWebSocket,
