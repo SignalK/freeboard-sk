@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   effect,
   inject,
   input,
-  OnDestroy
+  OnDestroy,
+  untracked
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
@@ -30,6 +32,8 @@ import {
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
+import { AppFacade } from 'src/app/app.facade';
+import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { FBChart } from 'src/app/types';
 import { setChartExtent } from './chart-utils';
@@ -41,6 +45,7 @@ import {
   portrayCurrent,
   S101Service,
   s101Context,
+  s101Palette,
   type PaneView,
   type S101CellEntry,
   type S101CellList
@@ -75,11 +80,17 @@ export class S101ChartLayerComponent implements OnDestroy {
   private s57 = inject(S57Service);
   private s101 = inject(S101Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
+  private app = inject(AppFacade);
+  private stream = inject(SKStreamFacade);
+  private readonly nightMode = computed(
+    () => this.stream.selfNightMode() || this.app.uiCtrl().forceNightMode
+  );
 
   private layer?: VectorImageLayer<VectorSource<Feature>>;
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
   private stylist?: Stylist;
+  private palette?: string;
   private cells: S101CellEntry[] = [];
   private listUrl = '';
   private loaded = new globalThis.Map<string, LoadedCell | Promise<void>>();
@@ -115,6 +126,10 @@ export class S101ChartLayerComponent implements OnDestroy {
       if (this.layer) {
         setChartExtent(this.layer, chart[1].bounds, map);
       }
+    });
+    effect(() => {
+      this.nightMode();
+      untracked(() => this.applyPalette());
     });
   }
 
@@ -229,14 +244,41 @@ export class S101ChartLayerComponent implements OnDestroy {
     }
     this.cells = list.cells;
     this.catalogue = catalogue;
-    this.stylist = new Stylist(this.catalogue, 'Day');
-    this.stylist.onPatternReady = () => this.layer?.changed();
+    this.palette = undefined;
+    this.applyPalette();
     this.moveKey = map.on('moveend', () => this.update());
     // The S-57 settings (depths, shades, boundaries) apply to S-101 too.
     this.refreshSub = this.s57.refresh.subscribe(() => {
+      this.applyPalette();
       void this.portrayAgain();
     });
     this.update();
+  }
+
+  /** A palette changes only the styles: the cells are not portrayed again. */
+  private applyPalette() {
+    if (!this.catalogue) {
+      return;
+    }
+    const palette = s101Palette(
+      this.s57.options.s101Palette,
+      this.nightMode(),
+      this.catalogue.palettes
+    );
+    if (this.palette === palette) {
+      return;
+    }
+    this.palette = palette;
+    this.stylist = new Stylist(this.catalogue, palette);
+    this.stylist.onPatternReady = () => this.redraw();
+    this.redraw();
+  }
+
+  private redraw() {
+    this.layer?.changed();
+    for (const twin of this.twins) {
+      twin.changed();
+    }
   }
 
   private viewScale(map: Map, resolution: number): number {

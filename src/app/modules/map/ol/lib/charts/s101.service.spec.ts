@@ -5,6 +5,7 @@ import {
   cellsInView,
   portrayCurrent,
   s101Context,
+  s101Palette,
   type S101CellEntry
 } from './s101.service';
 
@@ -131,5 +132,25 @@ describe('portrayCurrent', () => {
     expect(seen).toEqual(['3', '6']);
     expect(result).toBe('drawn at 6');
     expect(key).toContain('"6"');
+  });
+});
+
+describe('s101Palette', () => {
+  const palettes = { Day: {}, Dusk: {}, Night: {} };
+
+  it('follows night mode when set to automatic', () => {
+    expect(s101Palette('auto', false, palettes)).toBe('Day');
+    expect(s101Palette('auto', true, palettes)).toBe('Dusk');
+    expect(s101Palette(undefined, true, palettes)).toBe('Dusk');
+  });
+
+  it('keeps a chosen palette whatever the night mode', () => {
+    expect(s101Palette('Dusk', false, palettes)).toBe('Dusk');
+    expect(s101Palette('Day', true, palettes)).toBe('Day');
+  });
+
+  it('draws in Day where the catalogue lacks the palette', () => {
+    expect(s101Palette('Dusk', false, { Day: {} })).toBe('Day');
+    expect(s101Palette('auto', true, { Day: {} })).toBe('Day');
   });
 });
