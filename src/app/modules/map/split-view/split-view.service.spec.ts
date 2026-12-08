@@ -180,6 +180,71 @@ describe('SplitViewService: syncing the charts', () => {
   });
 });
 
+describe("SplitViewService: the second chart's charts", () => {
+  beforeEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+  afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+  it("shows the main chart's charts until it is given its own", () => {
+    const split = new SplitViewService();
+    split.toggle();
+    expect(split.secondaryCharts()).toBeUndefined();
+
+    split.setCharts(['openseamap']);
+    expect(split.secondaryCharts()).toEqual(['openseamap']);
+    expect(split.ownCharts()).toBe(true);
+
+    split.setCharts(null);
+    expect(split.secondaryCharts()).toBeNull();
+
+    split.sameChartsAsMain();
+    expect(split.secondaryCharts()).toBeUndefined();
+    expect(split.ownCharts()).toBe(false);
+  });
+
+  it('remembers its own charts', () => {
+    const split = new SplitViewService();
+    split.toggle();
+    split.setCharts(['openseamap']);
+    split.flush();
+    expect(new SplitViewService().secondaryCharts()).toEqual(['openseamap']);
+  });
+
+  it('has none while closed or showing an extension panel, and keeps them for later', () => {
+    const split = new SplitViewService();
+    split.toggle();
+    split.setCharts(['openseamap']);
+
+    split.show({ extension: 'radar-plugin', panel: 'ppi' });
+    expect(split.secondaryCharts()).toBeUndefined();
+    split.show(null);
+    expect(split.secondaryCharts()).toEqual(['openseamap']);
+
+    split.close();
+    expect(split.secondaryCharts()).toBeUndefined();
+    split.toggle();
+    expect(split.secondaryCharts()).toEqual(['openseamap']);
+  });
+
+  it('lets the chart list act on the second chart pressed last, synced or not', () => {
+    const split = new SplitViewService();
+    split.toggle();
+    expect(split.chartListOnSecondary()).toBe(false);
+    split.setSecondaryMap(new OlMap());
+    expect(split.chartListOnSecondary()).toBe(true);
+
+    split.toggleSync();
+    expect(split.chartListOnSecondary()).toBe(true);
+    split.activate('main');
+    expect(split.chartListOnSecondary()).toBe(false);
+    split.activate('secondary');
+    expect(split.chartListOnSecondary()).toBe(true);
+
+    split.close();
+    split.setSecondaryMap(null);
+    expect(split.chartListOnSecondary()).toBe(false);
+  });
+});
+
 describe('SplitViewService: layout and saving', () => {
   const stored = () =>
     JSON.parse(localStorage.getItem(SPLIT_VIEW_STORAGE_KEY) ?? 'null');

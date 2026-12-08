@@ -36,6 +36,7 @@ import { JsonMapSourceDialog } from './jsonmapsource-dialog';
 import { SKWorkerService } from 'src/app/modules/skstream/skstream.service';
 import { ResourceListBase } from '../resource-list-baseclass';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
+import { SplitViewService } from 'src/app/modules/map/split-view/split-view.service';
 import {
   chartTimeLabel,
   displayMinZoomLabel,
@@ -92,6 +93,18 @@ export class ChartListComponent extends ResourceListBase {
   private mapInteract = inject(FBMapInteractService);
   private destroyRef = inject(DestroyRef);
   private overlays = inject(OverlayRegistry);
+  private splitView = inject(SplitViewService);
+
+  /**
+   * True while the list shows and sets the split view's second chart's
+   * charts: the last chart pressed. Their order and look stay shared.
+   */
+  protected onSecondary = this.splitView.chartListOnSecondary;
+  protected ownSecondaryCharts = this.splitView.ownCharts;
+
+  protected sameChartsAsMain() {
+    this.splitView.sameChartsAsMain();
+  }
 
   /**
    * Map overlays (image and data) contributed by extensions, top layer first like the
@@ -113,9 +126,10 @@ export class ChartListComponent extends ResourceListBase {
     // Their triggers are the signals read outside untracked(); the rest is
     // side effect.
     effect(() => {
-      if (this.selectedCharts()) {
-        untracked(() => this.externalSelection());
-      }
+      this.selectedCharts();
+      this.onSecondary();
+      this.splitView.secondaryCharts();
+      untracked(() => this.externalSelection());
     });
     // resources delta handler
     effect(() => {
@@ -205,7 +219,7 @@ export class ChartListComponent extends ResourceListBase {
       this.fullList = await this.skres.listChartsFromServer();
       this.fullList = this.skres.appendOSM(this.fullList);
       this.app.sIsFetching.set(false);
-      this.doFilter();
+      this.externalSelection();
       this.skres.selectionClean(
         this.collection,
         this.fullList.map((i) => i[0])
@@ -250,11 +264,33 @@ export class ChartListComponent extends ResourceListBase {
 
   /** Handle selection change triggered externally */
   protected externalSelection() {
+    const selected = this.onSecondary()
+      ? this.skres.secondaryChartSelection()
+      : this.selectedCharts();
+    // null: nothing filtered out, every chart shown
     this.fullList.forEach(
-      (cht: FBChart) =>
-        (cht[2] = this.selectedCharts()?.includes(cht[0]) ?? false)
+      (cht: FBChart) => (cht[2] = selected?.includes(cht[0]) ?? true)
     );
     this.doFilter();
+  }
+
+  /** Gives the second chart the charts now checked. */
+  private keepSecondarySelection() {
+    const ids = this.fullList
+      .filter((item: FBChart) => item[2])
+      .map((item: FBChart) => item[0]);
+    this.splitView.setCharts(ids.length === this.fullList.length ? null : ids);
+  }
+
+  protected override toggleAll(checked: boolean) {
+    if (!this.onSecondary()) {
+      super.toggleAll(checked);
+      return;
+    }
+    // the listed rows are the fullList entries themselves
+    untracked(this.filteredList).forEach((item) => (item[2] = checked));
+    this.alignSelections();
+    this.keepSecondarySelection();
   }
 
   protected override showAll(checked: boolean) {
@@ -279,6 +315,11 @@ export class ChartListComponent extends ResourceListBase {
    * @param id Chart identifier
    */
   protected itemSelect(checked: boolean, id: string) {
+    if (this.onSecondary()) {
+      this.markItem(checked, id);
+      this.keepSecondarySelection();
+      return;
+    }
     const idx = this.toggleItem(checked, id);
     // update cache
     if (idx !== -1) {

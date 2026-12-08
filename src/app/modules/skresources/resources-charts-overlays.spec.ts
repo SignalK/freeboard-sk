@@ -72,6 +72,11 @@ function harness(opts: {
   dialogResult?: { save: boolean; chart?: SKChart };
 }) {
   const svc = Object.create(SKResourceService.prototype) as SKResourceService;
+  // The split view's second chart shows the main chart's charts.
+  Object.assign(svc as unknown as Record<string, unknown>, {
+    splitView: { secondaryCharts: () => undefined },
+    secondaryChartList: signal([])
+  });
   const overlays = opts.overlays ?? {};
   const app = {
     hostDef: { url: 'http://sk.local:3000' },

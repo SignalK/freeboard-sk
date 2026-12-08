@@ -9,6 +9,19 @@
     display: flex;
 }
 
+.resourcelist .title-block .pane-caption {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 8px;
+    font-size: 12px;
+    font-weight: normal;
+}
+
+.resourcelist .title-block .pane-caption span {
+    opacity: 0.8;
+}
+
 .resourcelist .title-block .title-text {
     font-family: roboto;
     font-size: 14pt;

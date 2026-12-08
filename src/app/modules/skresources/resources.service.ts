@@ -22,6 +22,8 @@ import { SignalKClient } from 'signalk-client-angular';
 import { AppFacade } from 'src/app/app.facade';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { FBMapInteractService } from '../map/fbmap-interact.service';
+import { SplitViewService } from '../map/split-view/split-view.service';
+import { withSecondaryCharts } from '../map/split-view/pane-charts';
 
 import {
   NoteDialog,
@@ -292,6 +294,7 @@ export class SKResourceService {
   private signalk = inject(SignalKClient);
   private worker = inject(SKWorkerService);
   private mapInteract = inject(FBMapInteractService);
+  private splitView = inject(SplitViewService);
 
   constructor() {
     this.worker
@@ -302,6 +305,10 @@ export class SKResourceService {
     effect(() => {
       const charts = this.chartCacheSignal();
       untracked(() => this.syncChartTimeRefreshers(charts));
+    });
+    effect(() => {
+      this.splitView.secondaryCharts();
+      untracked(() => this.refreshSecondaryCharts());
     });
   }
 
@@ -786,6 +793,65 @@ export class SKResourceService {
   private chartCacheSignal = signal<FBCharts>([]);
   readonly charts = this.chartCacheSignal.asReadonly();
 
+  // The charts the split view's second chart shows while it has its own.
+  private secondaryChartList = signal<FBCharts>([]);
+  private secondaryChartsFetch = 0;
+
+  /**
+   * The ids of the charts the second chart shows, or null while it shows the
+   * main chart's.
+   */
+  readonly secondaryChartIds = computed<Set<string> | null>(() =>
+    this.splitView.secondaryCharts() === undefined
+      ? null
+      : new Set(this.secondaryChartList().map((c: FBChart) => c[0]))
+  );
+
+  /**
+   * Every chart drawn on the map: the main chart's, then any only the second
+   * chart shows, each in its place in the chart order. The main chart hides
+   * the latter, and the second chart the charts it does not show.
+   */
+  readonly mapCharts = computed<FBCharts>(() =>
+    this.splitView.secondaryCharts() === undefined
+      ? this.charts()
+      : withSecondaryCharts(
+          this.charts(),
+          this.secondaryChartList(),
+          untracked(() => this.app.config.selections.chartOrder) ?? []
+        )
+  );
+
+  /**
+   * @description Fetch the charts the second chart shows while it has charts
+   * of its own; with it showing the main chart's, there are none to fetch.
+   */
+  private async refreshSecondaryCharts() {
+    const fetch = ++this.secondaryChartsFetch;
+    const ids = this.splitView.secondaryCharts();
+    if (ids === undefined) {
+      this.secondaryChartList.set([]);
+      return;
+    }
+    let available: FBCharts;
+    try {
+      available = this.appendOSM(await this.listChartsFromServer());
+    } catch (err) {
+      this.app.debug('** refreshSecondaryCharts:', err);
+      available = this.appendOSM([]);
+    }
+    if (fetch !== this.secondaryChartsFetch) {
+      return;
+    }
+    const list =
+      ids === null
+        ? available
+        : available.filter((c: FBChart) => ids.includes(c[0]));
+    this.secondaryChartList.set(
+      this.arrangeChartLayers(this.sortByScaleDesc(list))
+    );
+  }
+
   // One re-read of the time dimension per displayed time-varying chart with
   // a refresh interval (see chartRefreshTimeDimension).
   private chartTimeRefreshers = new Map<
@@ -890,6 +956,9 @@ export class SKResourceService {
       this.setMapZoomRange();
     }
     this.migrateAdoptedOverlays();
+    // Its own list too: one fetched before the server connection is made
+    // never returns, and this is where the charts are first listed after it.
+    this.refreshSecondaryCharts();
   }
 
   // **** CHARTS: Overlays adopted as charts (#784) ****
@@ -2138,6 +2207,45 @@ export class SKResourceService {
         window.innerWidth - DIALOG_WIDTH - GAP * 2
       )
     );
+  }
+
+  /**
+   * @description The second chart's chart selection to start from: its own,
+   * or the main chart's while it shows those.
+   * @returns Chart ids, or null for every chart
+   */
+  public secondaryChartSelection(): string[] | null {
+    const own = this.splitView.secondaryCharts();
+    if (own !== undefined) {
+      return own;
+    }
+    const main = this.app.config.selections.charts;
+    return Array.isArray(main) ? [...main] : null;
+  }
+
+  /**
+   * @description Show or hide charts on the split view's second chart, as
+   * chartSelected does on the main chart.
+   * @param ids Chart identifiers
+   */
+  public async secondaryChartSelected(ids: string | string[]) {
+    ids = !Array.isArray(ids) ? [ids] : ids;
+    let selected = this.secondaryChartSelection();
+    if (selected === null) {
+      try {
+        const all = this.appendOSM(await this.listChartsFromServer());
+        selected = all.map((c: FBChart) => c[0]);
+      } catch (err) {
+        this.app.debug('** secondaryChartSelected:', err);
+        return;
+      }
+    }
+    for (const id of ids) {
+      selected = selected.includes(id)
+        ? selected.filter((s: string) => s !== id)
+        : selected.concat(id);
+    }
+    this.splitView.setCharts(selected);
   }
 
   /**

@@ -25,7 +25,7 @@ import {
   IMAGE_FILTER,
   setChartExtent
 } from '../ol/lib/charts/chart-utils';
-import { ON_TWIN } from '../ol/lib/util';
+import { ON_TWIN, TWIN_VISIBLE } from '../ol/lib/util';
 import { mirrorLayers } from './layer-mirror';
 
 /** OL's typings demand a render target, but a layer can draw without one. */
@@ -47,6 +47,44 @@ const twinsOn = (map: OlMap): BaseLayer[] =>
   (map.getLayers().item(0) as LayerGroup).getLayers().getArray();
 
 describe('mirrorLayers', () => {
+  it('shows a twin as its layer says, else as the layer is shown', () => {
+    const main = new OlMap();
+    const chart = new TileLayer();
+    main.addLayer(chart);
+    const second = new OlMap();
+    mirrorLayers(main, second);
+    const twin = twinsOn(second)[0];
+
+    chart.setVisible(false);
+    expect(twin.getVisible()).toBe(false);
+
+    // A chart only the second pane shows
+    chart.set(TWIN_VISIBLE, true);
+    expect(twin.getVisible()).toBe(true);
+    expect(twin.get(TWIN_VISIBLE)).toBeUndefined();
+    chart.setVisible(true);
+    chart.setVisible(false);
+    expect(twin.getVisible()).toBe(true);
+
+    // A chart only the main chart shows
+    chart.setVisible(true);
+    chart.set(TWIN_VISIBLE, false);
+    expect(twin.getVisible()).toBe(false);
+
+    chart.set(TWIN_VISIBLE, undefined);
+    expect(twin.getVisible()).toBe(true);
+  });
+
+  it('gives a twin made later the visibility its layer says', () => {
+    const main = new OlMap();
+    const chart = new TileLayer({ visible: false });
+    chart.set(TWIN_VISIBLE, true);
+    main.addLayer(chart);
+    const second = new OlMap();
+    mirrorLayers(main, second);
+    expect(twinsOn(second)[0].getVisible()).toBe(true);
+  });
+
   it('places a chart in the world copy each pane shows', () => {
     const x = (lon: number) => fromLonLat([lon, 0])[0];
     const viewAt = (lon: number) =>

@@ -20,6 +20,21 @@
           </button>
         </div>
         <div style="flex: 1 1 auto; padding-top: 7px">Charts</div>
+        @if (onSecondary()) {
+        <div class="pane-caption">
+          <span>Second chart</span>
+          @if (ownSecondaryCharts()) {
+          <button
+            mat-button
+            (click)="sameChartsAsMain()"
+            matTooltip="Show the main chart's charts on the second chart"
+            matTooltipPosition="below"
+          >
+            Same as main
+          </button>
+          }
+        </div>
+        }
       </div>
     </mat-card-title>
     <mat-card-content>

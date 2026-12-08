@@ -8,6 +8,7 @@ import type { OverlayHit } from 'src/app/modules/map/ol/lib/data-overlay/overlay
 import { Position } from 'src/app/types';
 import {
   clampRatio,
+  sameCharts,
   samePane,
   fitRatio,
   PaneRef,
@@ -113,6 +114,29 @@ export class SplitViewService {
   readonly zoom = computed(() => this.state().zoom);
   /** Whether the second chart shows the main chart's view. */
   readonly synced = computed(() => this.state().synced);
+  readonly ownCharts = computed(() => this.state().ownCharts);
+
+  /**
+   * The charts the second chart shows when they are its own: their ids, or
+   * null for every chart. Undefined while it shows the main chart's, or no
+   * second chart is open.
+   */
+  readonly secondaryCharts = computed(
+    () => {
+      const s = this.state();
+      return s.enabled && s.pane === null && s.ownCharts ? s.charts : undefined;
+    },
+    { equal: sameCharts }
+  );
+
+  /**
+   * True while the chart list acts on the second chart: the last chart
+   * pressed. Synced or not, as comparing charts means showing another chart
+   * of the same place.
+   */
+  readonly chartListOnSecondary = computed(
+    () => this.active() === 'secondary' && this.secondary() !== null
+  );
 
   /**
    * Whether the panes are stacked: when the map panel is taller than it is
@@ -197,6 +221,16 @@ export class SplitViewService {
   /** Lets the second chart show the main chart's view, or its own again. */
   toggleSync() {
     this.update({ synced: !this.state().synced });
+  }
+
+  /** Gives the second chart charts of its own: their ids, or null for all. */
+  setCharts(ids: string[] | null) {
+    this.update({ ownCharts: true, charts: ids ? [...ids] : null });
+  }
+
+  /** Lets the second chart show the main chart's charts again. */
+  sameChartsAsMain() {
+    this.update({ ownCharts: false, charts: null });
   }
 
   /** Called by the second chart when the user pans it while synced. */

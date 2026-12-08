@@ -15,7 +15,8 @@ import {
   resolvePane,
   SPLIT_RATIO_MAX,
   SPLIT_RATIO_MIN,
-  viewFootprint
+  viewFootprint,
+  sameCharts
 } from './split-view';
 
 describe('clampRatio', () => {
@@ -111,7 +112,9 @@ describe('parseSplitViewState', () => {
       center: [22.1, 60.2],
       pane: { extension: 'radar-plugin', panel: 'ppi' },
       swapped: true,
-      synced: true
+      synced: true,
+      ownCharts: true,
+      charts: ['openseamap', 'chart-1']
     };
     expect(parseSplitViewState(JSON.stringify(stored))).toEqual(stored);
   });
@@ -124,7 +127,9 @@ describe('parseSplitViewState', () => {
         northUp: false,
         zoom: 'far',
         center: [22.1],
-        synced: 'on'
+        synced: 'on',
+        ownCharts: 1,
+        charts: 'openseamap'
       })
     );
     expect(state).toEqual({
@@ -132,6 +137,13 @@ describe('parseSplitViewState', () => {
       ratio: SPLIT_RATIO_MAX,
       northUp: false
     });
+  });
+
+  it('keeps only the ids of a stored chart choice', () => {
+    expect(
+      parseSplitViewState(JSON.stringify({ charts: ['a', 3, null, 'b'] }))
+        .charts
+    ).toEqual(['a', 'b']);
   });
 
   it('shows a second chart for a malformed stored pane', () => {
@@ -315,5 +327,20 @@ describe('chartOffset', () => {
       left: 0,
       top: 409
     });
+  });
+});
+
+describe('sameCharts', () => {
+  it('compares chart choices by their ids, in order', () => {
+    expect(sameCharts(['a', 'b'], ['a', 'b'])).toBe(true);
+    expect(sameCharts(['a', 'b'], ['b', 'a'])).toBe(false);
+    expect(sameCharts(['a'], ['a', 'b'])).toBe(false);
+  });
+
+  it("tells every chart and the main chart's charts apart", () => {
+    expect(sameCharts(null, null)).toBe(true);
+    expect(sameCharts(undefined, undefined)).toBe(true);
+    expect(sameCharts(null, undefined)).toBe(false);
+    expect(sameCharts(null, [])).toBe(false);
   });
 });

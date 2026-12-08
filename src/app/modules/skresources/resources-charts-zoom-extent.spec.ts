@@ -26,6 +26,11 @@ function chartEntry(id: string, minZoom: number, maxZoom: number) {
 
 function svcWithCharts(mapConstrainZoom: boolean, cache: FBCharts = []) {
   const svc = Object.create(SKResourceService.prototype) as SKResourceService;
+  // The split view's second chart shows the main chart's charts.
+  Object.assign(svc as unknown as Record<string, unknown>, {
+    splitView: { secondaryCharts: () => undefined },
+    secondaryChartList: signal([])
+  });
   (svc as unknown as { app: unknown }).app = {
     uiConfig: () => ({ mapConstrainZoom }),
     MAP_ZOOM_EXTENT: { ...DEFAULT_EXTENT },
