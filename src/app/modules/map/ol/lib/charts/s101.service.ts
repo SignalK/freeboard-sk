@@ -5,7 +5,7 @@ import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
 import type { S101Dataset } from '@dirkwa/s-100/s101';
 
-import type { Options as S57Options } from './s57.service';
+import type { Options as S57Options, S101PaletteSetting } from './s57.service';
 
 /** An S-101 chart's cell list, as the chart provider serves it. */
 export interface S101CellList {
@@ -33,6 +33,30 @@ export interface PortrayedCell {
 // The chart provider answers 503 while it downloads the catalogue.
 const CATALOGUE_RETRY_MS = 30_000;
 const CATALOGUE_ATTEMPTS = 20;
+
+const DAY_PALETTE = 'Day';
+// Night mode already dims the whole screen; the Night palette under that
+// dimming is too dark to read, Dusk is not.
+const NIGHT_MODE_PALETTE = 'Dusk';
+
+/**
+ * The catalogue palette S-101 charts are drawn in: the one chosen, or with
+ * 'auto' Dusk while Freeboard's night mode is on and Day otherwise. A palette
+ * the catalogue lacks falls back to Day.
+ */
+export function s101Palette(
+  setting: S101PaletteSetting | undefined,
+  night: boolean,
+  palettes: Catalogue['palettes']
+): string {
+  const wanted =
+    !setting || setting === 'auto'
+      ? night
+        ? NIGHT_MODE_PALETTE
+        : DAY_PALETTE
+      : setting;
+  return palettes[wanted] ? wanted : DAY_PALETTE;
+}
 
 /**
  * The context parameters of the S-101 portrayal from Freeboard's S-57
