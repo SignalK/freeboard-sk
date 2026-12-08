@@ -52,6 +52,7 @@ import {
   type S101CellEntry,
   type S101CellList
 } from './s101.service';
+import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 
 /** Viewing groups from this one up hold information, not chart objects. */
 const INFORMATION_GROUPS = 90000;
@@ -398,6 +399,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (!catalogue) {
       return { features: [], context: '' };
     }
+    const names = (catalogue as Catalogue & { names?: S101Names }).names;
     // Building yields to the page too, so a settings change while it runs
     // starts the portrayal again, as one while the worker runs does.
     const { result, key } = await portrayCurrent(
@@ -409,10 +411,15 @@ export class S101ChartLayerComponent implements OnDestroy {
           files.map((f) => f.slice()),
           params
         );
-        return buildInSlices(
-          portrayed.instructions,
-          (one) => buildFeatures(portrayed.ds, one).features
-        );
+        return buildInSlices(portrayed.instructions, (one) => {
+          const [id] = one.keys();
+          const details = s101Details(portrayed.ds, Number(id), names);
+          const { features } = buildFeatures(portrayed.ds, one);
+          for (const f of features) {
+            f.set(S101_DETAILS, details, true);
+          }
+          return features;
+        });
       }
     );
     return { features: result, context: key };
