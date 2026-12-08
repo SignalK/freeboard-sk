@@ -37,6 +37,7 @@ import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
 import {
   cellsInPanes,
+  cellsInView,
   contextKey,
   portrayCurrent,
   otherGroupsShown,
@@ -52,6 +53,9 @@ import {
 const INFORMATION_GROUPS = 90000;
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
+
+// The property naming the cell a feature was portrayed from.
+const CELL = 'cell';
 
 interface LoadedCell {
   /** Kept to portray the cell again when the settings change. */
@@ -98,6 +102,18 @@ export class S101ChartLayerComponent implements OnDestroy {
   private scales = new WeakMap<
     Map,
     { resolution: number; center: Coordinate | undefined; scale: number }
+  >();
+  // The cells each pane draws, worked out once per view the same way. All
+  // panes share one source holding the cells any of them draws.
+  private paneCells = new WeakMap<
+    Map,
+    {
+      cells: S101CellEntry[];
+      resolution: number;
+      center: Coordinate | undefined;
+      size: number[] | undefined;
+      names: Set<string>;
+    }
   >();
 
   constructor() {
@@ -274,19 +290,53 @@ export class S101ChartLayerComponent implements OnDestroy {
       ...[...this.twins].map((t) => t.getMapInternal())
     ];
     return maps.flatMap((map) => {
-      const view = map?.getView();
-      const res = view?.getResolution();
-      const size = map?.getSize();
-      if (!map || !view || !res || !size) {
-        return [];
-      }
-      const extent = transformExtent(
-        view.calculateExtent(size),
-        'EPSG:3857',
-        'EPSG:4326'
-      );
-      return [{ extent, scale: this.viewScale(map, res) }];
+      const pane = map && this.paneView(map);
+      return pane ? [pane] : [];
     });
+  }
+
+  private paneView(map: Map): PaneView | undefined {
+    const view = map.getView();
+    const res = view.getResolution();
+    const size = map.getSize();
+    if (!res || !size) {
+      return undefined;
+    }
+    const extent = transformExtent(
+      view.calculateExtent(size),
+      'EPSG:3857',
+      'EPSG:4326'
+    );
+    return { extent, scale: this.viewScale(map, res) };
+  }
+
+  /** The cells `map` draws (see `cellsInView`). */
+  private cellsDrawnIn(map: Map, resolution: number): Set<string> {
+    const center = map.getView().getCenter();
+    const size = map.getSize();
+    const cached = this.paneCells.get(map);
+    if (
+      cached?.cells === this.cells &&
+      cached.resolution === resolution &&
+      cached.center === center &&
+      cached.size === size
+    ) {
+      return cached.names;
+    }
+    const pane = this.paneView(map);
+    const names = new Set(
+      pane
+        ? cellsInView(this.cells, pane.extent, pane.scale).map((c) => c.name)
+        : []
+    );
+    this.paneCells.set(map, {
+      cells: this.cells,
+      resolution,
+      center,
+      size,
+      names
+    });
+    return names;
   }
 
   /** Shows the cells any pane needs, loading those not loaded yet. */
@@ -320,7 +370,7 @@ export class S101ChartLayerComponent implements OnDestroy {
           return new Uint8Array(await res.arrayBuffer());
         })
       );
-      const { features, context } = await this.portrayCell(files);
+      const { features, context } = await this.portrayCell(files, cell.name);
       if (!this.current(generation)) {
         return;
       }
@@ -343,7 +393,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   }
 
   private async portrayCell(
-    files: Uint8Array[]
+    files: Uint8Array[],
+    cellName: string
   ): Promise<{ features: Feature[]; context: string }> {
     const catalogue = this.catalogue;
     if (!catalogue) {
@@ -359,10 +410,11 @@ export class S101ChartLayerComponent implements OnDestroy {
           params
         )
     );
-    return {
-      features: buildFeatures(result.ds, result.instructions).features,
-      context: key
-    };
+    const { features } = buildFeatures(result.ds, result.instructions);
+    for (const f of features) {
+      f.set(CELL, cellName, true);
+    }
+    return { features, context: key };
   }
 
   private show(entry: LoadedCell, shown: boolean) {
@@ -386,7 +438,7 @@ export class S101ChartLayerComponent implements OnDestroy {
    */
   private async portrayAgain() {
     const generation = this.generation;
-    for (const entry of [...this.loaded.values()]) {
+    for (const [name, entry] of [...this.loaded.entries()]) {
       if (
         entry instanceof Promise ||
         entry.context === contextKey(this.contextParams())
@@ -394,7 +446,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         continue;
       }
       try {
-        const { features, context } = await this.portrayCell(entry.files);
+        const { features, context } = await this.portrayCell(entry.files, name);
         if (!this.current(generation)) {
           return;
         }
@@ -416,6 +468,9 @@ export class S101ChartLayerComponent implements OnDestroy {
       item.viewingGroups.some((g) => g >= INFORMATION_GROUPS) ||
       !viewingGroupShown(item.viewingGroups, this.otherShown)
     ) {
+      return undefined;
+    }
+    if (!this.cellsDrawnIn(map, resolution).has(f.get(CELL) as string)) {
       return undefined;
     }
     if (
