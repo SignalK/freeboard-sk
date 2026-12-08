@@ -39,6 +39,8 @@ export interface Lookup {
   displayCategory: DisplayCategory;
 }
 
+export type S101PaletteSetting = 'auto' | 'Day' | 'Dusk' | 'Night';
+
 export interface Options {
   shallowDepth: number;
   safetyDepth: number;
@@ -49,6 +51,8 @@ export interface Options {
   colorTable: number;
   otherLayers: string[];
   depthUnit: DEPTH_UNIT;
+  /** The IHO palette S-101 charts are drawn in; 'auto' follows night mode. */
+  s101Palette: S101PaletteSetting;
 }
 
 export const DefaultOptions: Options = {
@@ -59,6 +63,7 @@ export const DefaultOptions: Options = {
   boundaries: 'Plain',
   colors: 4,
   colorTable: 0, //color scheme
+  s101Palette: 'auto',
   otherLayers: [
     'SOUNDG',
     'OBSTRN',

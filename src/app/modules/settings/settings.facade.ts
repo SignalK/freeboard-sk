@@ -108,6 +108,12 @@ export class SettingsOptions {
         /*[3, 'Dusk'],
         [4, 'Night']*/
       ]),
+      s101Palettes: new Map([
+        ['auto', 'Automatic (Dusk in night mode)'],
+        ['Day', 'Day'],
+        ['Dusk', 'Dusk'],
+        ['Night', 'Night']
+      ]),
       otherLayers: new Map([
         ['SOUNDG', 'Depth Soundings'],
         ['DEPCNT', 'Depth Contours'],

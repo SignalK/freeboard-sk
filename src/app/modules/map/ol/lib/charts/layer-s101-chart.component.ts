@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  computed,
   effect,
   inject,
   input,
-  OnDestroy
+  OnDestroy,
+  untracked
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
@@ -30,6 +32,8 @@ import {
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
+import { AppFacade } from 'src/app/app.facade';
+import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { FBChart } from 'src/app/types';
 import { setChartExtent } from './chart-utils';
@@ -38,9 +42,12 @@ import { S57Service } from './s57.service';
 import {
   cellsInPanes,
   contextKey,
+  buildInSlices,
+  hiddenCellsToDrop,
   portrayCurrent,
   S101Service,
   s101Context,
+  s101Palette,
   type PaneView,
   type S101CellEntry,
   type S101CellList
@@ -52,11 +59,16 @@ const INFORMATION_GROUPS = 90000;
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
 
+// Cells out of every pane's view kept for panning back.
+const KEEP_HIDDEN_CELLS = 4;
+
 interface LoadedCell {
   /** Kept to portray the cell again when the settings change. */
   files: Uint8Array[];
   features: Feature[];
   shown: boolean;
+  /** Orders the hidden cells: the larger, the more recently hidden. */
+  hiddenOrder: number;
   /** The context parameters the features were portrayed with. */
   context: string;
 }
@@ -76,14 +88,21 @@ export class S101ChartLayerComponent implements OnDestroy {
   private s57 = inject(S57Service);
   private s101 = inject(S101Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
+  private app = inject(AppFacade);
+  private stream = inject(SKStreamFacade);
+  private readonly nightMode = computed(
+    () => this.stream.selfNightMode() || this.app.uiCtrl().forceNightMode
+  );
 
   private layer?: VectorImageLayer<VectorSource<Feature>>;
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
   private stylist?: Stylist;
+  private palette?: string;
   private cells: S101CellEntry[] = [];
   private listUrl = '';
   private loaded = new globalThis.Map<string, LoadedCell | Promise<void>>();
+  private hidings = 0;
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private destroyed = false;
@@ -116,6 +135,10 @@ export class S101ChartLayerComponent implements OnDestroy {
       if (this.layer) {
         setChartExtent(this.layer, chart[1].bounds, map);
       }
+    });
+    effect(() => {
+      this.nightMode();
+      untracked(() => this.applyPalette());
     });
   }
 
@@ -230,14 +253,41 @@ export class S101ChartLayerComponent implements OnDestroy {
     }
     this.cells = list.cells;
     this.catalogue = catalogue;
-    this.stylist = new Stylist(this.catalogue, 'Day');
-    this.stylist.onPatternReady = () => this.layer?.changed();
+    this.palette = undefined;
+    this.applyPalette();
     this.moveKey = map.on('moveend', () => this.update());
     // The S-57 settings (depths, shades, boundaries) apply to S-101 too.
     this.refreshSub = this.s57.refresh.subscribe(() => {
+      this.applyPalette();
       void this.portrayAgain();
     });
     this.update();
+  }
+
+  /** A palette changes only the styles: the cells are not portrayed again. */
+  private applyPalette() {
+    if (!this.catalogue) {
+      return;
+    }
+    const palette = s101Palette(
+      this.s57.options.s101Palette,
+      this.nightMode(),
+      this.catalogue.palettes
+    );
+    if (this.palette === palette) {
+      return;
+    }
+    this.palette = palette;
+    this.stylist = new Stylist(this.catalogue, palette);
+    this.stylist.onPatternReady = () => this.redraw();
+    this.redraw();
+  }
+
+  private redraw() {
+    this.layer?.changed();
+    for (const twin of this.twins) {
+      twin.changed();
+    }
   }
 
   private viewScale(map: Map, resolution: number): number {
@@ -289,6 +339,16 @@ export class S101ChartLayerComponent implements OnDestroy {
         this.show(entry, wanted.has(cell.name));
       }
     }
+    this.dropHiddenCells();
+  }
+
+  private dropHiddenCells() {
+    const cells = [...this.loaded].flatMap(([name, entry]) =>
+      entry instanceof Promise ? [] : [{ name, ...entry }]
+    );
+    for (const name of hiddenCellsToDrop(cells, KEEP_HIDDEN_CELLS)) {
+      this.loaded.delete(name);
+    }
   }
 
   private async loadCell(cell: S101CellEntry, wanted: Set<string>) {
@@ -308,7 +368,13 @@ export class S101ChartLayerComponent implements OnDestroy {
       if (!this.current(generation)) {
         return;
       }
-      const entry: LoadedCell = { files, features, shown: false, context };
+      const entry: LoadedCell = {
+        files,
+        features,
+        shown: false,
+        hiddenOrder: 0,
+        context
+      };
       this.loaded.set(cell.name, entry);
       this.show(entry, wanted.has(cell.name));
       this.update();
@@ -333,31 +399,30 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (!catalogue) {
       return { features: [], context: '' };
     }
+    const names = (catalogue as Catalogue & { names?: S101Names }).names;
+    // Building yields to the page too, so a settings change while it runs
+    // starts the portrayal again, as one while the worker runs does.
     const { result, key } = await portrayCurrent(
       () => this.contextParams(),
-      // The worker takes the bytes it is sent, so it gets copies.
-      (params) =>
-        this.s101.portray(
+      async (params) => {
+        // The worker takes the bytes it is sent, so it gets copies.
+        const portrayed = await this.s101.portray(
           catalogue,
           files.map((f) => f.slice()),
           params
-        )
-    );
-    const names = (catalogue as Catalogue & { names?: S101Names }).names;
-    return {
-      features: [...result.instructions].flatMap(([id, src]) => {
-        const details = s101Details(result.ds, Number(id), names);
-        const { features } = buildFeatures(
-          result.ds,
-          new globalThis.Map([[id, src]])
         );
-        for (const f of features) {
-          f.set(S101_DETAILS, details, true);
-        }
-        return features;
-      }),
-      context: key
-    };
+        return buildInSlices(portrayed.instructions, (one) => {
+          const [id] = one.keys();
+          const details = s101Details(portrayed.ds, Number(id), names);
+          const { features } = buildFeatures(portrayed.ds, one);
+          for (const f of features) {
+            f.set(S101_DETAILS, details, true);
+          }
+          return features;
+        });
+      }
+    );
+    return { features: result, context: key };
   }
 
   private show(entry: LoadedCell, shown: boolean) {
@@ -368,9 +433,8 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (shown) {
       this.source.addFeatures(entry.features);
     } else {
-      for (const f of entry.features) {
-        this.source.removeFeature(f);
-      }
+      entry.hiddenOrder = ++this.hidings;
+      this.source.removeFeatures(entry.features);
     }
   }
 
@@ -381,7 +445,7 @@ export class S101ChartLayerComponent implements OnDestroy {
    */
   private async portrayAgain() {
     const generation = this.generation;
-    for (const entry of [...this.loaded.values()]) {
+    for (const [name, entry] of [...this.loaded]) {
       if (
         entry instanceof Promise ||
         entry.context === contextKey(this.contextParams())
@@ -393,11 +457,15 @@ export class S101ChartLayerComponent implements OnDestroy {
         if (!this.current(generation)) {
           return;
         }
-        const shown = entry.shown;
-        this.show(entry, false);
+        if (this.loaded.get(name) !== entry) {
+          continue;
+        }
+        if (entry.shown) {
+          this.source.removeFeatures(entry.features);
+          this.source.addFeatures(features);
+        }
         entry.features = features;
         entry.context = context;
-        this.show(entry, shown);
       } catch (err) {
         console.warn('S-101 cell portrayal:', err);
       }

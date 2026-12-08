@@ -189,6 +189,7 @@ export const AppConfigSchema = Type.Object({
       safetyDepth: num(3),
       deepDepth: num(6),
       colorTable: num(0),
+      s101Palette: choice<S57Options['s101Palette']>('auto'),
       otherLayers: strings(DefaultOptions.otherLayers),
       depthUnit: choice<S57Options['depthUnit']>('m')
     }),

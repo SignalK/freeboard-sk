@@ -632,6 +632,21 @@
                   </div>
                   <div class="setting-card-row-item">
                     <mat-form-field style="width: 100%">
+                      <mat-label>S-101 Colors</mat-label>
+                      <mat-select
+                        [(ngModel)]="facade.settings.map.s57Options.s101Palette"
+                        (selectionChange)="doS57()"
+                        placeholder="S-101 Colors"
+                        matTooltip="The IHO palette S-101 charts are drawn in."
+                      >
+                        @for(i of options.map.s57.s101Palettes; track i[0]) {
+                        <mat-option [value]="i[0]">{{i[1]}}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+                  <div class="setting-card-row-item">
+                    <mat-form-field style="width: 100%">
                       <mat-label>Colors</mat-label>
                       <mat-select
                         [(ngModel)]="facade.settings.map.s57Options.colors"
