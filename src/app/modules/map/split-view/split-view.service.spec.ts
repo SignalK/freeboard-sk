@@ -165,14 +165,18 @@ describe('SplitViewService: syncing the charts', () => {
     expect(split.secondaryActive()).toBe(true);
   });
 
-  it('passes a pan of the synced second chart on to the main chart', () => {
+  it('passes a pan or zoom of the synced second chart on to the main chart', () => {
     const split = new SplitViewService();
     const pans = vi.fn();
+    const zooms = vi.fn();
     split.syncedPans$.subscribe(pans);
+    split.syncedZooms$.subscribe(zooms);
 
     split.panSynced();
+    split.zoomSynced(-1);
 
     expect(pans).toHaveBeenCalledTimes(1);
+    expect(zooms).toHaveBeenCalledWith(-1);
   });
 });
 

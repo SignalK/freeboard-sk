@@ -546,11 +546,8 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const { min, max } = this.app.MAP_ZOOM_EXTENT;
     const clampZoom = (z: number) => Math.min(max, Math.max(min, z));
     if (c.kind === 'zoom') {
-      const view = this.map?.getView();
-      if (this.ownView && view) {
-        // The main chart's view: its chart takes the new zoom when the move
-        // ends, as after a wheel zoom.
-        view.setZoom(clampZoom((view.getZoom() ?? this.zoom()) + c.step));
+      if (this.ownView) {
+        this.split.zoomSynced(c.step);
       } else {
         this.zoom.set(clampZoom(this.zoom() + c.step));
       }

@@ -791,6 +791,7 @@ describe('SplitMapComponent: synced with the main chart', () => {
     const cmp = bareComponent(follow);
     cmp.footprint = signal(null);
     cmp.split.panSynced = vi.fn();
+    cmp.split.zoomSynced = vi.fn();
     cmp.split.rememberView = vi.fn();
     cmp.mainMap = new OlMap({ view: new View({ center: [0, 0], zoom: 12 }) });
     cmp.map = new OlMap({ view: new View({ center: [5, 5], zoom: 6 }) });
@@ -820,22 +821,17 @@ describe('SplitMapComponent: synced with the main chart', () => {
     expect(cmp.split.setFollow).not.toHaveBeenCalled();
   });
 
-  it("zooms the main chart's view with + and -, within the zoom range", () => {
+  it('hands + and - to the main chart, its own zoom untouched', () => {
     const cmp = synced();
+    const key = (k: string) =>
+      ({ key: k, preventDefault: vi.fn() }) as unknown as KeyboardEvent;
 
-    cmp.onKeydown({
-      key: '+',
-      preventDefault: vi.fn()
-    } as unknown as KeyboardEvent);
-    expect(cmp.mainMap.getView().getZoom()).toBe(13);
+    cmp.onKeydown(key('+'));
+    cmp.onKeydown(key('-'));
+
+    expect(cmp.split.zoomSynced.mock.calls).toEqual([[1], [-1]]);
+    expect(cmp.mainMap.getView().getZoom()).toBe(12);
     expect(cmp.zoom()).toBe(10);
-
-    cmp.mainMap.getView().setZoom(24);
-    cmp.onKeydown({
-      key: '+',
-      preventDefault: vi.fn()
-    } as unknown as KeyboardEvent);
-    expect(cmp.mainMap.getView().getZoom()).toBe(24);
   });
 
   it('drops the outline of the main chart, and draws it again after', () => {

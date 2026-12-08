@@ -915,7 +915,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
         this.onSecondaryPointer(lonlat, pointerType)
       ),
       // Synced, the second pane moves this chart's view: a pan there is ours.
-      this.splitView.syncedPans$.subscribe(() => this.onUserPan())
+      this.splitView.syncedPans$.subscribe(() => this.onUserPan()),
+      this.splitView.syncedZooms$.subscribe((step) => this.zoomMap(step > 0))
     );
     // SETTINGS settings.change$ event
     this.obsList.push(

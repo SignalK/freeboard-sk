@@ -73,6 +73,7 @@ export class SplitViewService {
   private active = signal<SplitPane>('main');
   private commands = new Subject<PaneCommand>();
   private syncedPans = new Subject<void>();
+  private syncedZooms = new Subject<number>();
   private panel = signal<{ width: number; height: number } | null>(null);
   private dividerHeld = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -94,6 +95,11 @@ export class SplitViewService {
    * the main chart takes it as a pan of its own (it stops following).
    */
   readonly syncedPans$ = this.syncedPans.asObservable();
+  /**
+   * A zoom step asked of the second chart while synced, for the main chart's
+   * own zoom: it keeps the vessel where follow mode places it.
+   */
+  readonly syncedZooms$ = this.syncedZooms.asObservable();
 
   readonly enabled = computed(() => this.state().enabled);
   readonly ratio = computed(() => this.state().ratio);
@@ -196,6 +202,11 @@ export class SplitViewService {
   /** Called by the second chart when the user pans it while synced. */
   panSynced() {
     this.syncedPans.next();
+  }
+
+  /** Called by the second chart for a zoom key while synced. */
+  zoomSynced(step: number) {
+    this.syncedZooms.next(step);
   }
 
   /** Set by the second pane while its divider is being dragged. */
