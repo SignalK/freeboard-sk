@@ -493,7 +493,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
   protected paneZoomMax = computed(() =>
     gateZoom(
       this.mapZoomLevel(),
-      this.splitView.secondaryMap() ? this.splitView.zoom() : null
+      this.splitView.secondaryMap() && !this.splitView.synced()
+        ? this.splitView.zoom()
+        : null
     )
   );
   /** Zoom the chart menu was opened at, on whichever pane. */
@@ -911,7 +913,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
       this.splitView.taps$.subscribe((tap) => this.onSecondaryTap(tap)),
       this.splitView.pointer$.subscribe(({ lonlat, pointerType }) =>
         this.onSecondaryPointer(lonlat, pointerType)
-      )
+      ),
+      // Synced, the second pane moves this chart's view: a pan there is ours.
+      this.splitView.syncedPans$.subscribe(() => this.onUserPan())
     );
     // SETTINGS settings.change$ event
     this.obsList.push(

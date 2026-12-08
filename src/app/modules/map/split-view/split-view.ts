@@ -19,6 +19,11 @@ export interface SplitViewState {
   pane: PaneRef | null;
   /** The second pane goes left of the main chart (above it when stacked). */
   swapped: boolean;
+  /**
+   * The second chart shows the main chart's view: panning, zooming or turning
+   * either one moves both. Its own view is kept for when this is turned off.
+   */
+  synced: boolean;
 }
 
 /** An extension's panel, by the extension's id and the panel's. */
@@ -124,7 +129,8 @@ export const DEFAULT_SPLIT_VIEW: SplitViewState = {
   zoom: null,
   center: null,
   pane: null,
-  swapped: false
+  swapped: false,
+  synced: false
 };
 
 export function clampRatio(ratio: number): number {
@@ -222,7 +228,8 @@ export function parseSplitViewState(raw: string | null): SplitViewState {
     pane: isPaneRef(v.pane)
       ? { extension: v.pane.extension, panel: v.pane.panel }
       : null,
-    swapped: flag(v.swapped, DEFAULT_SPLIT_VIEW.swapped)
+    swapped: flag(v.swapped, DEFAULT_SPLIT_VIEW.swapped),
+    synced: flag(v.synced, DEFAULT_SPLIT_VIEW.synced)
   };
 }
 

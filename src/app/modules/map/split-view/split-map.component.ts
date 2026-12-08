@@ -17,7 +17,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { MatIconModule } from '@angular/material/icon';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { Map as OlMap } from 'ol';
+import { Map as OlMap, View } from 'ol';
 import { Coordinate } from 'ol/coordinate';
 import { getWidth } from 'ol/extent';
 import MapEvent from 'ol/MapEvent';
@@ -156,6 +156,8 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
 
   private map: OlMap | undefined;
   private mainMap: OlMap | undefined;
+  /** The pane's own view, put aside while it shows the main chart's. */
+  private ownView: View | undefined;
   private stopMirror: (() => void) | undefined;
   private stopUseWatch: (() => void)[] = [];
   private panelSize: ResizeObserver | undefined;
@@ -196,6 +198,12 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     effect(() => {
       const units = this.scaleUnits();
       untracked(() => this.setScaleUnits(units));
+    });
+    effect(() => {
+      const synced = this.split.synced();
+      if (this.split.secondaryMap()) {
+        untracked(() => this.showMainView(synced));
+      }
     });
     // Drawing, measuring and editing take taps on the main chart only: its
     // outline shows where to tap.
@@ -309,6 +317,8 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     this.endDrag?.();
     this.split.holdDivider(false);
     this.stopMirror?.();
+    // The main chart's view would keep this map as a listener.
+    this.showMainView(false);
     this.stopUseWatch.forEach((stop) => stop());
     this.mainMap?.un('moveend', this.onMainMoved);
     this.split.setSecondaryMap(null);
@@ -460,6 +470,11 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected onMoveEnd(e: FBMapEvent) {
+    // The main chart's moves, while its view is shown: the pane's own view
+    // stays as it was, for when the charts are no longer synced.
+    if (this.ownView) {
+      return;
+    }
     this.zoom.set(e.zoom);
     // A view the pane only passes through while the divider is dragged is not
     // kept. A centre that moves with every fix while it follows the vessel is
@@ -481,6 +496,10 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   protected onDrag() {
+    if (this.ownView) {
+      this.split.panSynced();
+      return;
+    }
     if (this.split.follow()) {
       this.split.setFollow(false);
     }
@@ -527,7 +546,14 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     const { min, max } = this.app.MAP_ZOOM_EXTENT;
     const clampZoom = (z: number) => Math.min(max, Math.max(min, z));
     if (c.kind === 'zoom') {
-      this.zoom.set(clampZoom(this.zoom() + c.step));
+      const view = this.map?.getView();
+      if (this.ownView && view) {
+        // The main chart's view: its chart takes the new zoom when the move
+        // ends, as after a wheel zoom.
+        view.setZoom(clampZoom((view.getZoom() ?? this.zoom()) + c.step));
+      } else {
+        this.zoom.set(clampZoom(this.zoom() + c.step));
+      }
       return;
     }
     // Following would pull the view straight back to the vessel.
@@ -820,9 +846,27 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     }
   };
 
+  /**
+   * Shows the main chart's view in this pane, both maps then moving as one,
+   * or gives the pane its own view back as it was left.
+   */
+  private showMainView(synced: boolean) {
+    const map = this.map;
+    const main = this.mainMap;
+    if (synced && map && main && !this.ownView) {
+      this.ownView = map.getView();
+      map.setView(main.getView());
+    } else if (!synced && map && this.ownView) {
+      map.setView(this.ownView);
+      this.ownView = undefined;
+    }
+    this.updateFootprint();
+  }
+
   private updateFootprint() {
     const main = this.mainMap;
-    const ring = main ? viewFootprint(main) : null;
+    // Synced, the outline would only frame the whole pane.
+    const ring = main && !this.ownView ? viewFootprint(main) : null;
     if (!main || !ring) {
       this.footprint.set(null);
       return;

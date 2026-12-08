@@ -72,6 +72,7 @@ export class SplitViewService {
   private pointer = new Subject<SecondaryPointer>();
   private active = signal<SplitPane>('main');
   private commands = new Subject<PaneCommand>();
+  private syncedPans = new Subject<void>();
   private panel = signal<{ width: number; height: number } | null>(null);
   private dividerHeld = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +89,11 @@ export class SplitViewService {
   /** Where the pointer is over the second pane, for the position readout. */
   readonly pointer$ = this.pointer.asObservable();
   readonly commands$ = this.commands.asObservable();
+  /**
+   * The user panned the second chart while it shows the main chart's view:
+   * the main chart takes it as a pan of its own (it stops following).
+   */
+  readonly syncedPans$ = this.syncedPans.asObservable();
 
   readonly enabled = computed(() => this.state().enabled);
   readonly ratio = computed(() => this.state().ratio);
@@ -99,6 +105,8 @@ export class SplitViewService {
   readonly swapped = computed(() => this.state().swapped);
   /** The second pane's zoom as last reported by its map. */
   readonly zoom = computed(() => this.state().zoom);
+  /** Whether the second chart shows the main chart's view. */
+  readonly synced = computed(() => this.state().synced);
 
   /**
    * Whether the panes are stacked: when the map panel is taller than it is
@@ -134,9 +142,16 @@ export class SplitViewService {
     };
   });
 
-  /** True while the shared map buttons act on the second pane. */
+  /**
+   * True while the shared map buttons act on the second pane. Never while the
+   * charts are synced: then they share the main chart's view, and the buttons
+   * act on that.
+   */
   readonly secondaryActive = computed(
-    () => this.active() === 'secondary' && this.secondary() !== null
+    () =>
+      this.active() === 'secondary' &&
+      this.secondary() !== null &&
+      !this.state().synced
   );
 
   /** The second pane's last view, for reopening it where it was left. */
@@ -171,6 +186,16 @@ export class SplitViewService {
     if (!this.dividerHeld) {
       this.update({ swapped: !this.state().swapped });
     }
+  }
+
+  /** Lets the second chart show the main chart's view, or its own again. */
+  toggleSync() {
+    this.update({ synced: !this.state().synced });
+  }
+
+  /** Called by the second chart when the user pans it while synced. */
+  panSynced() {
+    this.syncedPans.next();
   }
 
   /** Set by the second pane while its divider is being dragged. */

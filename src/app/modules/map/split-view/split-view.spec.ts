@@ -110,7 +110,8 @@ describe('parseSplitViewState', () => {
       zoom: 9.5,
       center: [22.1, 60.2],
       pane: { extension: 'radar-plugin', panel: 'ppi' },
-      swapped: true
+      swapped: true,
+      synced: true
     };
     expect(parseSplitViewState(JSON.stringify(stored))).toEqual(stored);
   });
@@ -122,7 +123,8 @@ describe('parseSplitViewState', () => {
         ratio: 2,
         northUp: false,
         zoom: 'far',
-        center: [22.1]
+        center: [22.1],
+        synced: 'on'
       })
     );
     expect(state).toEqual({

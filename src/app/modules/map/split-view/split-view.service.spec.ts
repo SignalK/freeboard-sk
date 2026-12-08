@@ -136,6 +136,46 @@ describe('SplitViewService: swapping sides', () => {
   });
 });
 
+describe('SplitViewService: syncing the charts', () => {
+  beforeEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+  afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+  it('syncs the charts and back, and remembers it', () => {
+    const split = new SplitViewService();
+    expect(split.synced()).toBe(false);
+    split.toggleSync();
+    expect(split.synced()).toBe(true);
+    expect(new SplitViewService().synced()).toBe(true);
+    split.toggleSync();
+    expect(split.synced()).toBe(false);
+  });
+
+  it('gives the shared buttons to the main chart while synced', () => {
+    const split = new SplitViewService();
+    split.toggle();
+    split.setSecondaryMap(new OlMap());
+    expect(split.secondaryActive()).toBe(true);
+
+    split.toggleSync();
+    expect(split.secondaryActive()).toBe(false);
+    split.activate('secondary');
+    expect(split.secondaryActive()).toBe(false);
+
+    split.toggleSync();
+    expect(split.secondaryActive()).toBe(true);
+  });
+
+  it('passes a pan of the synced second chart on to the main chart', () => {
+    const split = new SplitViewService();
+    const pans = vi.fn();
+    split.syncedPans$.subscribe(pans);
+
+    split.panSynced();
+
+    expect(pans).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('SplitViewService: layout and saving', () => {
   const stored = () =>
     JSON.parse(localStorage.getItem(SPLIT_VIEW_STORAGE_KEY) ?? 'null');
