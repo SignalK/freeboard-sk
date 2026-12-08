@@ -356,23 +356,24 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (!catalogue) {
       return { features: [], context: '' };
     }
+    // Building yields to the page too, so a settings change while it runs
+    // starts the portrayal again, as one while the worker runs does.
     const { result, key } = await portrayCurrent(
       () => this.contextParams(),
-      // The worker takes the bytes it is sent, so it gets copies.
-      (params) =>
-        this.s101.portray(
+      async (params) => {
+        // The worker takes the bytes it is sent, so it gets copies.
+        const portrayed = await this.s101.portray(
           catalogue,
           files.map((f) => f.slice()),
           params
-        )
+        );
+        return buildInSlices(
+          portrayed.instructions,
+          (one) => buildFeatures(portrayed.ds, one).features
+        );
+      }
     );
-    return {
-      features: await buildInSlices(
-        result.instructions,
-        (one) => buildFeatures(result.ds, one).features
-      ),
-      context: key
-    };
+    return { features: result, context: key };
   }
 
   private show(entry: LoadedCell, shown: boolean) {
