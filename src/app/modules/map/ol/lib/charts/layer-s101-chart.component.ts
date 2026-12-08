@@ -140,6 +140,9 @@ export class S101ChartLayerComponent implements OnDestroy {
       source: this.source,
       style: (f, res) => this.style(f, res, map),
       imageRatio: 2,
+      // Text gives way where it would overlap; symbols never do (s-100 marks
+      // them so), as on S-57 charts.
+      declutter: true,
       renderBuffer: AUGMENTED_RENDER_BUFFER,
       properties: { [ON_TWIN]: ((twin) => this.addTwin(twin)) as OnTwin }
     });

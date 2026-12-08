@@ -109,7 +109,7 @@
     "@angular/material": "^21.0.3",
     "@angular/platform-browser": "^21.2.25",
     "@angular/platform-browser-dynamic": "^21.2.25",
-    "@dirkwa/s-100": "^0.1.0",
+    "@dirkwa/s-100": "^0.3.1",
     "@eslint/js": "^10.0.1",
     "@kolkov/angular-editor": "^3.0.5",
     "@maplibre/maplibre-gl-style-spec": "^23.3.0",
