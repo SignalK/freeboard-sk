@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
-import type Feature from 'ol/Feature';
+import Feature from 'ol/Feature';
 import type { FeatureLike } from 'ol/Feature';
 import type { EventsKey } from 'ol/events';
 import type { Coordinate } from 'ol/coordinate';
@@ -20,6 +20,8 @@ import BaseVectorLayer from 'ol/layer/BaseVector';
 import { unByKey } from 'ol/Observable';
 import VectorImageLayer from 'ol/layer/VectorImage';
 import VectorSource from 'ol/source/Vector';
+import { fromExtent } from 'ol/geom/Polygon';
+import { Stroke, Style } from 'ol/style';
 import { toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
@@ -42,12 +44,16 @@ import { S57Service } from './s57.service';
 import {
   cellsInPanes,
   contextKey,
+  PaneCells,
+  type PaneSelection,
   buildInSlices,
   hiddenCellsToDrop,
   portrayCurrent,
+  otherGroupsShown,
   S101Service,
   s101Context,
   s101Palette,
+  viewingGroupShown,
   type PaneView,
   type S101CellEntry,
   type S101CellList
@@ -58,6 +64,22 @@ import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 const INFORMATION_GROUPS = 90000;
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
+
+// The property naming the cell a feature was portrayed from, or outlines.
+const CELL = 'cell';
+const OUTLINE = 'outline';
+const OUTLINE_STYLE = new Style({
+  stroke: new Stroke({ color: '#7f7f7f', width: 1, lineDash: [6, 4] })
+});
+
+/** A cell's extent, drawn where the view is too far out to draw the cell. */
+function outlineFeature(cell: S101CellEntry): Feature {
+  const outline = new Feature(
+    fromExtent(transformExtent(cell.bounds, 'EPSG:4326', 'EPSG:3857'))
+  );
+  outline.setProperties({ [CELL]: cell.name, [OUTLINE]: true }, true);
+  return outline;
+}
 
 // Cells out of every pane's view kept for panning back.
 const KEEP_HIDDEN_CELLS = 4;
@@ -98,6 +120,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
   private stylist?: Stylist;
+  /** The viewing groups of the Other display category drawn. */
+  private otherShown = new Set<number>();
   private palette?: string;
   private cells: S101CellEntry[] = [];
   private listUrl = '';
@@ -115,6 +139,8 @@ export class S101ChartLayerComponent implements OnDestroy {
     Map,
     { resolution: number; center: Coordinate | undefined; scale: number }
   >();
+  // Each pane's cells; all panes share one source holding the cells any of them draws.
+  private paneCells = new WeakMap<Map, PaneCells>();
 
   constructor() {
     this.changeDetectorRef.detach();
@@ -160,6 +186,9 @@ export class S101ChartLayerComponent implements OnDestroy {
       source: this.source,
       style: (f, res) => this.style(f, res, map),
       imageRatio: 2,
+      // Text gives way where it would overlap; symbols never do (s-100 marks
+      // them so), as on S-57 charts.
+      declutter: true,
       renderBuffer: AUGMENTED_RENDER_BUFFER,
       properties: { [ON_TWIN]: ((twin) => this.addTwin(twin)) as OnTwin }
     });
@@ -252,13 +281,17 @@ export class S101ChartLayerComponent implements OnDestroy {
       return;
     }
     this.cells = list.cells;
+    this.source.addFeatures(list.cells.map(outlineFeature));
     this.catalogue = catalogue;
     this.palette = undefined;
     this.applyPalette();
     this.moveKey = map.on('moveend', () => this.update());
-    // The S-57 settings (depths, shades, boundaries) apply to S-101 too.
+    this.otherShown = otherGroupsShown(this.s57.options.otherLayers);
+    // The S-57 settings (depths, shades, boundaries, layers) apply to S-101 too.
     this.refreshSub = this.s57.refresh.subscribe(() => {
+      this.otherShown = otherGroupsShown(this.s57.options.otherLayers);
       this.applyPalette();
+      this.redraw();
       void this.portrayAgain();
     });
     this.update();
@@ -303,24 +336,75 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   /** What each pane showing the layer sees: the main map and its twins' maps. */
   private paneViews(): PaneView[] {
-    const maps = [
+    return this.paneMaps().flatMap((map) => {
+      const pane = this.paneView(map);
+      return pane ? [pane] : [];
+    });
+  }
+
+  private paneMaps(): Map[] {
+    return [
       this.mapComponent.getMap(),
       ...[...this.twins].map((t) => t.getMapInternal())
-    ];
-    return maps.flatMap((map) => {
-      const view = map?.getView();
-      const res = view?.getResolution();
-      const size = map?.getSize();
-      if (!map || !view || !res || !size) {
-        return [];
+    ].filter((map): map is Map => !!map);
+  }
+
+  private paneView(map: Map): PaneView | undefined {
+    const view = map.getView();
+    const res = view.getResolution();
+    const size = map.getSize();
+    if (!res || !size) {
+      return undefined;
+    }
+    const extent = transformExtent(
+      view.calculateExtent(size),
+      'EPSG:3857',
+      'EPSG:4326'
+    );
+    return { extent, scale: this.viewScale(map, res) };
+  }
+
+  /** The cells `map` draws, and those it outlines (see `cellsInView`). */
+  private selectionIn(map: Map, resolution: number): PaneSelection {
+    const view = map.getView();
+    return this.cellsOf(map).get(
+      this.cells,
+      {
+        resolution,
+        center: view.getCenter(),
+        size: map.getSize(),
+        rotation: view.getRotation()
+      },
+      () => this.paneView(map)
+    );
+  }
+
+  private cellsOf(map: Map): PaneCells {
+    let cells = this.paneCells.get(map);
+    if (!cells) {
+      cells = new PaneCells();
+      this.paneCells.set(map, cells);
+    }
+    return cells;
+  }
+
+  /** Draws again where a pane's cells changed since the last update. */
+  private redrawChangedPanes() {
+    let changed = false;
+    for (const map of this.paneMaps()) {
+      const resolution = map.getView().getResolution();
+      if (
+        resolution &&
+        this.cellsOf(map).changedSinceLastCheck(
+          this.selectionIn(map, resolution)
+        )
+      ) {
+        changed = true;
       }
-      const extent = transformExtent(
-        view.calculateExtent(size),
-        'EPSG:3857',
-        'EPSG:4326'
-      );
-      return [{ extent, scale: this.viewScale(map, res) }];
-    });
+    }
+    if (changed) {
+      this.redraw();
+    }
   }
 
   /** Shows the cells any pane needs, loading those not loaded yet. */
@@ -339,6 +423,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         this.show(entry, wanted.has(cell.name));
       }
     }
+    this.redrawChangedPanes();
     this.dropHiddenCells();
   }
 
@@ -364,7 +449,7 @@ export class S101ChartLayerComponent implements OnDestroy {
           return new Uint8Array(await res.arrayBuffer());
         })
       );
-      const { features, context } = await this.portrayCell(files);
+      const { features, context } = await this.portrayCell(files, cell.name);
       if (!this.current(generation)) {
         return;
       }
@@ -393,7 +478,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   }
 
   private async portrayCell(
-    files: Uint8Array[]
+    files: Uint8Array[],
+    cellName: string
   ): Promise<{ features: Feature[]; context: string }> {
     const catalogue = this.catalogue;
     if (!catalogue) {
@@ -417,6 +503,7 @@ export class S101ChartLayerComponent implements OnDestroy {
           const { features } = buildFeatures(portrayed.ds, one);
           for (const f of features) {
             f.set(S101_DETAILS, details, true);
+            f.set(CELL, cellName, true);
           }
           return features;
         });
@@ -453,7 +540,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         continue;
       }
       try {
-        const { features, context } = await this.portrayCell(entry.files);
+        const { features, context } = await this.portrayCell(entry.files, name);
         if (!this.current(generation)) {
           return;
         }
@@ -473,10 +560,19 @@ export class S101ChartLayerComponent implements OnDestroy {
   }
 
   private style(f: FeatureLike, resolution: number, map: Map) {
+    const selection = this.selectionIn(map, resolution);
+    const cell = f.get(CELL) as string;
+    if (f.get(OUTLINE)) {
+      return selection.outlined.has(cell) ? OUTLINE_STYLE : undefined;
+    }
+    if (!selection.drawn.has(cell)) {
+      return undefined;
+    }
     const item = f.get('item') as DrawItem;
     if (
       !this.stylist ||
-      item.viewingGroups.some((g) => g >= INFORMATION_GROUPS)
+      item.viewingGroups.some((g) => g >= INFORMATION_GROUPS) ||
+      !viewingGroupShown(item.viewingGroups, this.otherShown)
     ) {
       return undefined;
     }
