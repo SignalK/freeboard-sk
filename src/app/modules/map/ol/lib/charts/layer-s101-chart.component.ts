@@ -45,6 +45,7 @@ import {
   type S101CellEntry,
   type S101CellList
 } from './s101.service';
+import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 
 /** Viewing groups from this one up hold information, not chart objects. */
 const INFORMATION_GROUPS = 90000;
@@ -342,8 +343,19 @@ export class S101ChartLayerComponent implements OnDestroy {
           params
         )
     );
+    const names = (catalogue as Catalogue & { names?: S101Names }).names;
     return {
-      features: buildFeatures(result.ds, result.instructions).features,
+      features: [...result.instructions].flatMap(([id, src]) => {
+        const details = s101Details(result.ds, Number(id), names);
+        const { features } = buildFeatures(
+          result.ds,
+          new globalThis.Map([[id, src]])
+        );
+        for (const f of features) {
+          f.set(S101_DETAILS, details, true);
+        }
+        return features;
+      }),
       context: key
     };
   }

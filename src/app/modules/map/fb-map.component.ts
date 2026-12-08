@@ -40,9 +40,18 @@ import {
   RoutePointPopoverComponent,
   VesselPopoverComponent,
   S57PopoverComponent,
+  S101PopoverComponent,
   S57_CLICKABLE_LAYERS,
   S57_NAMES
 } from './popovers';
+import {
+  S101_BACKGROUND_TYPES,
+  S101_DETAILS,
+  featureName,
+  sameFeatureKey,
+  typeName,
+  type S101Details
+} from './ol/lib/charts/s101-details';
 import { FreeboardOpenlayersModule } from 'src/app/modules/map/ol';
 import { CpaTarget } from 'src/app/modules/map/ol/lib/alarms/layer-cpa-alarm.component';
 import { CoordsPipe } from 'src/app/lib/pipes';
@@ -371,6 +380,7 @@ const OVERLAY_FEATURE_ENTRY = 'overlay-feature.';
     RoutePointPopoverComponent,
     VesselPopoverComponent,
     S57PopoverComponent,
+    S101PopoverComponent,
     LayerWindWeatherComponent,
     LayerCurrentsWeatherComponent,
     TidalCurrentsLayerComponent,
@@ -2704,6 +2714,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
   private processMapClick(e: FBClickEvent) {
     this.s57Features = {};
     this.s57FeatureLikes = {};
+    this.s101Features = {};
+    const s101Ids = new Map<string, string>();
     this.trackHistoryFeatures = {};
     this.overlayFeatures = {};
     const featureList: Map<string, FeatureListEntry> = new Map(); // features under pointer
@@ -3012,8 +3024,20 @@ export class FBMapComponent implements OnInit, OnDestroy {
         }
       } else if (!id && feature.getProperties) {
         const props = feature.getProperties();
+        const s101 = props[S101_DETAILS] as S101Details | undefined;
+        if (s101 && !S101_BACKGROUND_TYPES.has(s101.code)) {
+          // every drawing item of a feature, in every cell, is one entry
+          const key = sameFeatureKey(s101);
+          id = s101Ids.get(key) ?? `s101.${s101Ids.size}`;
+          s101Ids.set(key, id);
+          addToFeatureList = true;
+          icon = { name: 'beenhere', svgIcon: undefined };
+          const name = featureName(s101);
+          text = name ? `${typeName(s101)}: ${name}` : typeName(s101);
+          this.s101Features[id] = s101;
+        }
         // S57 features
-        if (props['RCID'] && S57_CLICKABLE_LAYERS.has(props['layer'])) {
+        else if (props['RCID'] && S57_CLICKABLE_LAYERS.has(props['layer'])) {
           id = `s57.${props['LNAM']}`;
           addToFeatureList = true;
           icon = {
@@ -3076,6 +3100,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
   }
 
   private s57Features: Record<string, Record<string, string | number>> = {};
+  private s101Features: Record<string, S101Details> = {};
   /** The data-overlay features listed after the last click, by entry id. */
   private overlayFeatures: Record<string, ChartTarget> = {};
   /** The S-57 features themselves, for a point feature's position. */
@@ -3152,6 +3177,15 @@ export class FBMapComponent implements OnInit, OnDestroy {
         poData.show = true;
         break;
       }
+      case 's101':
+        poData.id = id;
+        poData.title = 'S-101 Feature';
+        poData.type = 's101';
+        poData.s101Feature = this.s101Features[id];
+        poData.position = coord;
+        poData.show = true;
+        poData.readOnly = true;
+        break;
       case 's57':
         poData.id = id;
         poData.title = 'S57 Feature';
