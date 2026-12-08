@@ -306,6 +306,16 @@ describe('InteractionHelpComponent — compact route card', () => {
     expect(isCompact(fixture)).toBe(false);
   });
 
+  it('keeps the running distance when compact', () => {
+    const fixture = render();
+    toggle(fixture);
+    expect(isCompact(fixture)).toBe(true);
+    const card = el(fixture).querySelector('fb-measurements');
+    expect(card).not.toBeNull();
+    expect(card!.textContent).toContain('Distance:');
+    expect(card!.textContent).not.toContain('Leg:');
+  });
+
   it('can be moved, from a handle in its title bar', () => {
     const fixture = render();
     expect(el(fixture).querySelector('[fbMovablePanel]')).not.toBeNull();

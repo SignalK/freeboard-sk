@@ -110,14 +110,16 @@ export const ROUTE_EDIT_MODE_KEY = 'fb-route-edit-panel-mode';
               </button>
             </div>
           </div>
+          <!-- Compact keeps the running distance: the one live number
+               while planning a leg. -->
+          <fb-measurements
+            [coords]="mapInteract.measurement().coords"
+            [index]="mapInteract.measurement().index"
+            [totalOnly]="mapInteract.isDrawing() || compact()"
+            [card]="true"
+          >
+          </fb-measurements>
           @if (!compact()) {
-            <fb-measurements
-              [coords]="mapInteract.measurement().coords"
-              [index]="mapInteract.measurement().index"
-              [totalOnly]="mapInteract.isDrawing()"
-              [card]="true"
-            >
-            </fb-measurements>
             @if (mode.steps.length !== 0) {
               <ol class="_ap_steps">
                 @for (step of mode.steps; track step) {
