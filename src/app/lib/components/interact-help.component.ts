@@ -166,21 +166,22 @@ export const ROUTE_EDIT_MODE_KEY = 'fb-route-edit-panel-mode';
                 }
               </button>
             </div>
-            <div class="_ap_action_button">
-              <button
-                mat-button
-                class="icon-warn"
-                aria-label="Cancel"
-                (click)="close()"
-                matTooltip="Cancel — discard changes"
-                matTooltipPosition="after"
-              >
-                <mat-icon class="icon-warn">close</mat-icon>
-                @if (!compact()) {
+            <!-- Compact has one close: the title bar's, which cancels too. -->
+            @if (!compact()) {
+              <div class="_ap_action_button">
+                <button
+                  mat-button
+                  class="icon-warn"
+                  aria-label="Cancel"
+                  (click)="close()"
+                  matTooltip="Cancel — discard changes"
+                  matTooltipPosition="after"
+                >
+                  <mat-icon class="icon-warn">close</mat-icon>
                   CANCEL
-                }
-              </button>
-            </div>
+                </button>
+              </div>
+            }
           </div>
         </ap-popover>
       </div>

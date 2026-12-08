@@ -292,7 +292,7 @@ describe('InteractionHelpComponent — compact route card', () => {
       el(fixture).querySelectorAll('._ap_action_row button'),
       (b) => b.getAttribute('aria-label')
     );
-    expect(names).toEqual(['Undo', 'Finish', 'Cancel']);
+    expect(names).toEqual(['Undo', 'Finish']);
   });
 
   it('switches with its title bar button and remembers it on this device', () => {
@@ -304,6 +304,20 @@ describe('InteractionHelpComponent — compact route card', () => {
     expect(isCompact(render())).toBe(true);
     toggle(fixture);
     expect(isCompact(fixture)).toBe(false);
+  });
+
+  it('has one close when compact: the title bar one, which cancels', () => {
+    const closes = (fixture: ComponentFixture<InteractionHelpComponent>) =>
+      Array.from(el(fixture).querySelectorAll('ap-popover mat-icon')).filter(
+        (i) => i.textContent!.trim() === 'close'
+      ).length;
+    const fixture = render();
+    expect(closes(fixture)).toBe(2);
+    toggle(fixture);
+    expect(closes(fixture)).toBe(1);
+    expect(
+      el(fixture).querySelector('._ap_action_row [aria-label="Cancel"]')
+    ).toBeNull();
   });
 
   it('keeps the running distance when compact', () => {
