@@ -39,8 +39,10 @@ import {
   cellsInPanes,
   contextKey,
   portrayCurrent,
+  otherGroupsShown,
   S101Service,
   s101Context,
+  viewingGroupShown,
   type PaneView,
   type S101CellEntry,
   type S101CellList
@@ -80,6 +82,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
   private stylist?: Stylist;
+  /** The viewing groups of the Other display category drawn. */
+  private otherShown = new Set<number>();
   private cells: S101CellEntry[] = [];
   private listUrl = '';
   private loaded = new globalThis.Map<string, LoadedCell | Promise<void>>();
@@ -232,11 +236,21 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.stylist = new Stylist(this.catalogue, 'Day');
     this.stylist.onPatternReady = () => this.layer?.changed();
     this.moveKey = map.on('moveend', () => this.update());
-    // The S-57 settings (depths, shades, boundaries) apply to S-101 too.
+    this.otherShown = otherGroupsShown(this.s57.options.otherLayers);
+    // The S-57 settings (depths, shades, boundaries, layers) apply to S-101 too.
     this.refreshSub = this.s57.refresh.subscribe(() => {
+      this.otherShown = otherGroupsShown(this.s57.options.otherLayers);
+      this.redraw();
       void this.portrayAgain();
     });
     this.update();
+  }
+
+  private redraw() {
+    this.layer?.changed();
+    for (const twin of this.twins) {
+      twin.changed();
+    }
   }
 
   private viewScale(map: Map, resolution: number): number {
@@ -396,7 +410,8 @@ export class S101ChartLayerComponent implements OnDestroy {
     const item = f.get('item') as DrawItem;
     if (
       !this.stylist ||
-      item.viewingGroups.some((g) => g >= INFORMATION_GROUPS)
+      item.viewingGroups.some((g) => g >= INFORMATION_GROUPS) ||
+      !viewingGroupShown(item.viewingGroups, this.otherShown)
     ) {
       return undefined;
     }

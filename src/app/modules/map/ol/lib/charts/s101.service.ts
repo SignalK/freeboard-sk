@@ -64,6 +64,48 @@ export function s101Context(
   );
 }
 
+// Freeboard's S-57 "other" layers and the S-101 viewing groups of the
+// Other display category that draw the same objects.
+const OTHER_LAYER_GROUPS: Record<string, number[]> = {
+  SOUNDG: [33010],
+  DEPCNT: [33020],
+  OBSTRN: [34050, 34051],
+  UWTROC: [34050, 34051],
+  WRECKS: [34050, 34051],
+  CBLSUB: [34030, 34070],
+  PIPSOL: [34030, 34070],
+  BERTHS: [32440],
+  MORFAC: [32440],
+  LNDMRK: [32220],
+  BUISGL: [32220],
+  CURENT: [33060],
+  MAGVAR: [31080],
+  LNDELV: [32010],
+  WEDKLP: [34020]
+};
+
+const OTHER_CATEGORY = { from: 30000, to: 90000 };
+
+/**
+ * The viewing groups of the Other display category to draw, from the S-57
+ * Layers setting, so S-101 charts show what S-57 charts show. Base and
+ * Standard always show, as on S-57 charts.
+ */
+export function otherGroupsShown(otherLayers: string[]): Set<number> {
+  return new Set(otherLayers.flatMap((l) => OTHER_LAYER_GROUPS[l] ?? []));
+}
+
+/** Whether an item of these viewing groups shows (see `otherGroupsShown`). */
+export function viewingGroupShown(
+  groups: number[],
+  otherShown: Set<number>
+): boolean {
+  return groups.every(
+    (g) =>
+      g < OTHER_CATEGORY.from || g >= OTHER_CATEGORY.to || otherShown.has(g)
+  );
+}
+
 /**
  * The cells to draw at `scale` in `view` (lon/lat): those reaching into the
  * view that are not too small in scale for it. Where none is, the cells of

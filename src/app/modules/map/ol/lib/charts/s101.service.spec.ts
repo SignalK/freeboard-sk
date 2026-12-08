@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   cellsInPanes,
   cellsInView,
+  otherGroupsShown,
   portrayCurrent,
   s101Context,
+  viewingGroupShown,
   type S101CellEntry
 } from './s101.service';
 
@@ -67,6 +69,30 @@ describe('cellsInView', () => {
 
   it('draws nothing where no cell reaches', () => {
     expect(cellsInView(cells, [100, 0, 101, 1], 20000)).toEqual([]);
+  });
+});
+
+describe('viewingGroupShown', () => {
+  const defaults = otherGroupsShown(['SOUNDG', 'DEPCNT', 'WRECKS']);
+
+  it('draws Display Base and Standard whatever the layers', () => {
+    expect(viewingGroupShown([13030], otherGroupsShown([]))).toBe(true);
+    expect(viewingGroupShown([27010], otherGroupsShown([]))).toBe(true);
+  });
+
+  it('draws an Other group only while a layer drawing it is on', () => {
+    expect(viewingGroupShown([33010], defaults)).toBe(true);
+    expect(viewingGroupShown([34050], defaults)).toBe(true);
+    expect(viewingGroupShown([33060], defaults)).toBe(false);
+    expect(viewingGroupShown([32250], defaults)).toBe(false);
+  });
+
+  it('hides a text with the object it names', () => {
+    expect(viewingGroupShown([21, 27010], otherGroupsShown([]))).toBe(true);
+    expect(viewingGroupShown([32, 32220], otherGroupsShown([]))).toBe(false);
+    expect(viewingGroupShown([32, 32220], otherGroupsShown(['BUISGL']))).toBe(
+      true
+    );
   });
 });
 
