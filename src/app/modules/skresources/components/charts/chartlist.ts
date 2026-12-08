@@ -521,7 +521,7 @@ export class ChartListComponent extends ResourceListBase {
    */
   protected timeLabelFor(chart: FBChart): string {
     const shown = this.skres
-      .charts()
+      .mapCharts()
       .find((c) => c[0] === chart[0])?.[1]?.timeValue;
     return typeof shown === 'string' ? `at ${chartTimeLabel(shown)}` : '';
   }

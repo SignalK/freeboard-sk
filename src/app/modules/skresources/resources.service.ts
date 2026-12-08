@@ -303,7 +303,7 @@ export class SKResourceService {
     // The displayed-chart set is the trigger; the refresh timers are the side
     // effect (see the lessons log on effects that write and read one signal).
     effect(() => {
-      const charts = this.chartCacheSignal();
+      const charts = this.mapCharts();
       untracked(() => this.syncChartTimeRefreshers(charts));
     });
     effect(() => {
@@ -740,7 +740,7 @@ export class SKResourceService {
    * @returns true when the delta was absorbed
    */
   private absorbChartDelta(id: string, value: unknown): boolean {
-    const entry = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const entry = this.shownChart(id);
     if (!entry || !value || typeof value !== 'object') {
       return false;
     }
@@ -847,9 +847,48 @@ export class SKResourceService {
       ids === null
         ? available
         : available.filter((c: FBChart) => ids.includes(c[0]));
-    this.secondaryChartList.set(
-      this.arrangeChartLayers(this.sortByScaleDesc(list))
+    // The instant each of its charts was showing, as the main chart's keep
+    // theirs across a listing (see withShownInstants).
+    const shown = new Map(
+      this.secondaryChartList().map((c: FBChart) => [c[0], c[1].timeValue])
     );
+    this.secondaryChartList.set(
+      this.arrangeChartLayers(this.sortByScaleDesc(list)).map((c: FBChart) => {
+        const instant = shown.get(c[0]);
+        return typeof instant === 'string' && c[1].time
+          ? this.chartAtInstant(c, instant)
+          : c;
+      })
+    );
+  }
+
+  /**
+   * @description A chart on the map: the main chart's entry, else the one
+   * the second chart shows on its own.
+   * @param id Chart identifier
+   */
+  private shownChart(id: string): FBChart | undefined {
+    return (
+      this.chartCacheSignal().find((c: FBChart) => c[0] === id) ??
+      this.secondaryChartList().find((c: FBChart) => c[0] === id)
+    );
+  }
+
+  /**
+   * @description Replace a chart on the map with what `change` makes of it,
+   * in each chart list that holds it, so its layer follows on whichever
+   * pane shows it.
+   * @param id Chart identifier
+   * @param change Makes the new entry from the old
+   */
+  private updateShownChart(id: string, change: (chart: FBChart) => FBChart) {
+    [this.chartCacheSignal, this.secondaryChartList].forEach((list) => {
+      if (list().some((c: FBChart) => c[0] === id)) {
+        list.update((current: FBCharts) =>
+          current.map((c: FBChart) => (c[0] === id ? change(c) : c))
+        );
+      }
+    });
   }
 
   // One re-read of the time dimension per displayed time-varying chart with
@@ -1570,19 +1609,11 @@ export class SKResourceService {
     if (!id || !Number.isFinite(value)) {
       return;
     }
-    const idx = this.chartCacheSignal().findIndex((c: FBChart) => c[0] === id);
-    if (idx !== -1) {
-      this.chartCacheSignal.update((current: FBCharts) => {
-        return current.map((c: FBChart) => {
-          if (c[0] !== id) {
-            return c;
-          }
-          const updated = new SKChart(c[1]);
-          updated.defaultOpacity = value;
-          return [c[0], updated, c[2]];
-        });
-      });
-    }
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.defaultOpacity = value;
+      return [c[0], updated, c[2]];
+    });
   }
 
   /**
@@ -1595,19 +1626,11 @@ export class SKResourceService {
     if (!id || !value) {
       return;
     }
-    const idx = this.chartCacheSignal().findIndex((c: FBChart) => c[0] === id);
-    if (idx !== -1) {
-      this.chartCacheSignal.update((current: FBCharts) => {
-        return current.map((c: FBChart) => {
-          if (c[0] !== id) {
-            return c;
-          }
-          const updated = new SKChart(c[1]);
-          updated.imageAdjustment = value;
-          return [c[0], updated, c[2]];
-        });
-      });
-    }
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.imageAdjustment = value;
+      return [c[0], updated, c[2]];
+    });
   }
 
   /**
@@ -1620,19 +1643,11 @@ export class SKResourceService {
     if (!id) {
       return;
     }
-    const idx = this.chartCacheSignal().findIndex((c: FBChart) => c[0] === id);
-    if (idx !== -1) {
-      this.chartCacheSignal.update((current: FBCharts) => {
-        return current.map((c: FBChart) => {
-          if (c[0] !== id) {
-            return c;
-          }
-          const updated = new SKChart(c[1]);
-          updated.displayMinZoom = value;
-          return [c[0], updated, c[2]];
-        });
-      });
-    }
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.displayMinZoom = value;
+      return [c[0], updated, c[2]];
+    });
   }
 
   /**
@@ -1656,7 +1671,7 @@ export class SKResourceService {
     if (!id || (time !== null && !isChartTimeInstant(time))) {
       return;
     }
-    const entry = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const entry = this.shownChart(id);
     if (!entry) {
       if (time === null) {
         this.hiddenChartInstants.delete(id);
@@ -1668,11 +1683,7 @@ export class SKResourceService {
     if (!this.chartIsTemporal(entry) || entry[1].timeValue === time) {
       return;
     }
-    this.chartCacheSignal.update((current: FBCharts) => {
-      return current.map((c: FBChart) =>
-        c[0] === id ? this.chartAtInstant(c, time) : c
-      );
-    });
+    this.updateShownChart(id, (c: FBChart) => this.chartAtInstant(c, time));
   }
 
   /**
@@ -1741,7 +1752,7 @@ export class SKResourceService {
    */
   public async chartRefreshTimeDimension(id: string) {
     const refresher = this.chartTimeRefreshers.get(id);
-    const chart = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const chart = this.shownChart(id);
     if (!refresher || !chart) {
       return;
     }
@@ -1777,9 +1788,7 @@ export class SKResourceService {
         // absorbed in place by every client (absorbChartDelta). An adopted
         // Overlay has no chart resource to keep current -- writing one would
         // be half a migration -- so it is only ever refreshed in memory.
-        const updated = this.chartCacheSignal().find(
-          (c: FBChart) => c[0] === id
-        );
+        const updated = this.shownChart(id);
         if (updated) {
           this.putToServer(
             'charts',
@@ -1854,19 +1863,14 @@ export class SKResourceService {
     id: string,
     time?: ChartTimeDimension
   ): boolean {
-    const entry = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const entry = this.shownChart(id);
     if (!entry || JSON.stringify(entry[1].time) === JSON.stringify(time)) {
       return false;
     }
-    this.chartCacheSignal.update((current: FBCharts) => {
-      return current.map((c: FBChart) => {
-        if (c[0] !== id) {
-          return c;
-        }
-        const updated = new SKChart(c[1]);
-        updated.time = time;
-        return [c[0], updated, c[2]];
-      });
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.time = time;
+      return [c[0], updated, c[2]];
     });
     return true;
   }
@@ -1939,16 +1943,8 @@ export class SKResourceService {
           // refresh tick (the frames a provider offers move on), and the
           // value can move under the palette (an extension retargeting the
           // chart) -- the bar must follow both.
-          dimension: computed(
-            () =>
-              this.chartCacheSignal().find((c: FBChart) => c[0] === id)?.[1]
-                ?.time
-          ),
-          value: computed(
-            () =>
-              this.chartCacheSignal().find((c: FBChart) => c[0] === id)?.[1]
-                ?.timeValue ?? null
-          ),
+          dimension: computed(() => this.shownChart(id)?.[1]?.time),
+          value: computed(() => this.shownChart(id)?.[1]?.timeValue ?? null),
           onChange: (value: string | null) => {
             this.chartSetTime(id, value);
           },

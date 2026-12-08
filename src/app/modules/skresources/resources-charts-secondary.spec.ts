@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { signal } from '@angular/core';
 import { SKResourceService } from './resources.service';
 import { FBChart, FBCharts } from 'src/app/types';
+import { SKChart } from './resource-classes';
 
 /**
  * The split view's second chart with charts of its own. Exercised on a bare
@@ -82,5 +83,59 @@ describe("the split view's second chart's own charts", () => {
     const { svc, setCharts } = service(['a', 'b'], ['a']);
     await svc.secondaryChartSelected(['b']);
     expect(setCharts).toHaveBeenCalledWith(['a']);
+  });
+});
+
+describe('a chart only the second chart shows', () => {
+  const T0 = '2026-09-18T12:00:00.000Z';
+  const T1 = '2026-09-18T12:05:00.000Z';
+  const radar = (): FBChart => [
+    'radar',
+    new SKChart({
+      name: 'Radar',
+      url: 'http://r/{z}/{x}/{y}.png',
+      time: {
+        url: 'http://r/{z}/{x}/{y}.png?t={time}',
+        current: true,
+        from: T0,
+        to: T1,
+        step: 300000
+      }
+    }),
+    false
+  ];
+
+  const withRadarOnTheRight = () => {
+    const s = service(['radar'], ['a']);
+    const internals = s.svc as unknown as {
+      chartCacheSignal: { set: (c: FBCharts) => void };
+      secondaryChartList: { set: (c: FBCharts) => void };
+      listChartsFromServer: () => Promise<FBCharts>;
+    };
+    internals.chartCacheSignal.set([chart('a')]);
+    internals.secondaryChartList.set([radar()]);
+    internals.listChartsFromServer = async () => [chart('a'), radar()];
+    const shown = () => s.secondaryList().find((c) => c[0] === 'radar')?.[1];
+    return { ...s, shown };
+  };
+
+  it('takes opacity, image adjustment and minimum zoom on the second chart', () => {
+    const { svc, shown } = withRadarOnTheRight();
+    svc.chartSetOpacity('radar', 0.4);
+    svc.chartSetImageAdjustment('radar', { brightness: 1.2, contrast: 1 });
+    svc.chartSetDisplayMinZoom('radar', 9);
+    expect(shown()?.defaultOpacity).toBe(0.4);
+    expect(shown()?.imageAdjustment).toEqual({ brightness: 1.2, contrast: 1 });
+    expect(shown()?.displayMinZoom).toBe(9);
+  });
+
+  it('is shown at the instant set, and keeps it when listed again', async () => {
+    const { svc, shown } = withRadarOnTheRight();
+    svc.chartSetTime('radar', T0);
+    expect(shown()?.timeValue).toBe(T0);
+
+    await svc.refreshCharts();
+    await settle();
+    expect(shown()?.timeValue).toBe(T0);
   });
 });

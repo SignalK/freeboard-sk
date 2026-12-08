@@ -258,9 +258,9 @@ describe('ChartListComponent — drag wiring in the rendered list', () => {
           useValue: {
             arrangeChartLayers: (list: FBCharts) => [...list],
             setChartsOrder: vi.fn(),
-            // The rendered row reads the chart cache for its not-live marker
+            // The rendered row reads the charts drawn for its not-live marker
             // and asks whether each chart has a time dimension.
-            charts: signal([]),
+            mapCharts: signal([]),
             chartIsTemporal: () => false
           }
         },
@@ -446,7 +446,7 @@ describe('ChartListComponent — Time control on temporal rows', () => {
           useValue: {
             arrangeChartLayers: (list: FBCharts) => [...list],
             setChartsOrder: vi.fn(),
-            charts: cached,
+            mapCharts: cached,
             chartIsTemporal: (c: FBChart) =>
               !!(c[1] as unknown as { time?: unknown })?.time,
             openChartTime
@@ -699,7 +699,7 @@ describe('ChartListComponent — plugin layer settings button', () => {
           provide: SKResourceService,
           useValue: {
             arrangeChartLayers: (list: FBCharts) => [...list],
-            charts: signal([]),
+            mapCharts: signal([]),
             chartIsTemporal: () => false
           }
         },
