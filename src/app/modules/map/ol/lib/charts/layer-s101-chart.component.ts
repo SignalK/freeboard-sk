@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
-import type Feature from 'ol/Feature';
+import Feature from 'ol/Feature';
 import type { FeatureLike } from 'ol/Feature';
 import type { EventsKey } from 'ol/events';
 import type { Coordinate } from 'ol/coordinate';
@@ -18,6 +18,8 @@ import BaseVectorLayer from 'ol/layer/BaseVector';
 import { unByKey } from 'ol/Observable';
 import VectorImageLayer from 'ol/layer/VectorImage';
 import VectorSource from 'ol/source/Vector';
+import { fromExtent } from 'ol/geom/Polygon';
+import { Stroke, Style } from 'ol/style';
 import { toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
@@ -37,8 +39,9 @@ import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
 import {
   cellsInPanes,
-  cellsInView,
   contextKey,
+  PaneCells,
+  type PaneSelection,
   portrayCurrent,
   otherGroupsShown,
   S101Service,
@@ -54,8 +57,21 @@ const INFORMATION_GROUPS = 90000;
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
 
-// The property naming the cell a feature was portrayed from.
+// The property naming the cell a feature was portrayed from, or outlines.
 const CELL = 'cell';
+const OUTLINE = 'outline';
+const OUTLINE_STYLE = new Style({
+  stroke: new Stroke({ color: '#7f7f7f', width: 1, lineDash: [6, 4] })
+});
+
+/** A cell's extent, drawn where the view is too far out to draw the cell. */
+function outlineFeature(cell: S101CellEntry): Feature {
+  const outline = new Feature(
+    fromExtent(transformExtent(cell.bounds, 'EPSG:4326', 'EPSG:3857'))
+  );
+  outline.setProperties({ [CELL]: cell.name, [OUTLINE]: true }, true);
+  return outline;
+}
 
 interface LoadedCell {
   /** Kept to portray the cell again when the settings change. */
@@ -103,22 +119,8 @@ export class S101ChartLayerComponent implements OnDestroy {
     Map,
     { resolution: number; center: Coordinate | undefined; scale: number }
   >();
-  // The cells each pane draws, worked out once per view the same way. All
-  // panes share one source holding the cells any of them draws.
-  private paneCells = new WeakMap<
-    Map,
-    {
-      cells: S101CellEntry[];
-      resolution: number;
-      center: Coordinate | undefined;
-      size: number[] | undefined;
-      rotation: number;
-      names: Set<string>;
-    }
-  >();
-  // The cells each pane drew at the last update; a pane whose cells change
-  // must draw again even when the shared source stays the same.
-  private drawnAtUpdate = new WeakMap<Map, Set<string>>();
+  // Each pane's cells; all panes share one source holding the cells any of them draws.
+  private paneCells = new WeakMap<Map, PaneCells>();
 
   constructor() {
     this.changeDetectorRef.detach();
@@ -255,6 +257,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       return;
     }
     this.cells = list.cells;
+    this.source.addFeatures(list.cells.map(outlineFeature));
     this.catalogue = catalogue;
     this.stylist = new Stylist(this.catalogue, 'Day');
     this.stylist.onPatternReady = () => this.layer?.changed();
@@ -317,36 +320,28 @@ export class S101ChartLayerComponent implements OnDestroy {
     return { extent, scale: this.viewScale(map, res) };
   }
 
-  /** The cells `map` draws (see `cellsInView`). */
-  private cellsDrawnIn(map: Map, resolution: number): Set<string> {
-    const center = map.getView().getCenter();
-    const size = map.getSize();
-    const rotation = map.getView().getRotation();
-    const cached = this.paneCells.get(map);
-    if (
-      cached?.cells === this.cells &&
-      cached.resolution === resolution &&
-      cached.center === center &&
-      cached.size === size &&
-      cached.rotation === rotation
-    ) {
-      return cached.names;
-    }
-    const pane = this.paneView(map);
-    const names = new Set(
-      pane
-        ? cellsInView(this.cells, pane.extent, pane.scale).map((c) => c.name)
-        : []
+  /** The cells `map` draws, and those it outlines (see `cellsInView`). */
+  private selectionIn(map: Map, resolution: number): PaneSelection {
+    const view = map.getView();
+    return this.cellsOf(map).get(
+      this.cells,
+      {
+        resolution,
+        center: view.getCenter(),
+        size: map.getSize(),
+        rotation: view.getRotation()
+      },
+      () => this.paneView(map)
     );
-    this.paneCells.set(map, {
-      cells: this.cells,
-      resolution,
-      center,
-      size,
-      rotation,
-      names
-    });
-    return names;
+  }
+
+  private cellsOf(map: Map): PaneCells {
+    let cells = this.paneCells.get(map);
+    if (!cells) {
+      cells = new PaneCells();
+      this.paneCells.set(map, cells);
+    }
+    return cells;
   }
 
   /** Draws again where a pane's cells changed since the last update. */
@@ -354,17 +349,12 @@ export class S101ChartLayerComponent implements OnDestroy {
     let changed = false;
     for (const map of this.paneMaps()) {
       const resolution = map.getView().getResolution();
-      if (!resolution) {
-        continue;
-      }
-      const names = this.cellsDrawnIn(map, resolution);
-      const before = this.drawnAtUpdate.get(map);
       if (
-        !before ||
-        before.size !== names.size ||
-        [...names].some((n) => !before.has(n))
+        resolution &&
+        this.cellsOf(map).changedSinceLastCheck(
+          this.selectionIn(map, resolution)
+        )
       ) {
-        this.drawnAtUpdate.set(map, names);
         changed = true;
       }
     }
@@ -497,15 +487,20 @@ export class S101ChartLayerComponent implements OnDestroy {
   }
 
   private style(f: FeatureLike, resolution: number, map: Map) {
+    const selection = this.selectionIn(map, resolution);
+    const cell = f.get(CELL) as string;
+    if (f.get(OUTLINE)) {
+      return selection.outlined.has(cell) ? OUTLINE_STYLE : undefined;
+    }
+    if (!selection.drawn.has(cell)) {
+      return undefined;
+    }
     const item = f.get('item') as DrawItem;
     if (
       !this.stylist ||
       item.viewingGroups.some((g) => g >= INFORMATION_GROUPS) ||
       !viewingGroupShown(item.viewingGroups, this.otherShown)
     ) {
-      return undefined;
-    }
-    if (!this.cellsDrawnIn(map, resolution).has(f.get(CELL) as string)) {
       return undefined;
     }
     if (

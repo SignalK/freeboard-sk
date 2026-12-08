@@ -4,6 +4,9 @@ import {
   cellsInPanes,
   cellsInView,
   otherGroupsShown,
+  outlinesInView,
+  PaneCells,
+  type PaneState,
   portrayCurrent,
   s101Context,
   viewingGroupShown,
@@ -62,6 +65,15 @@ describe('cellsInView', () => {
   it('draws no cell once the view is far beyond the scale of every cell', () => {
     const view: [number, number, number, number] = [-80, 40, -60, 50];
     expect(cellsInView(cells, view, 5_000_000)).toEqual([]);
+  });
+
+  it('outlines the fallback cells beyond the limit, and only there', () => {
+    const view: [number, number, number, number] = [-80, 40, -60, 50];
+    expect(outlinesInView(cells, view, 5_000_000).map((c) => c.name)).toEqual([
+      'approach'
+    ]);
+    expect(outlinesInView(cells, view, 300000)).toEqual([]);
+    expect(outlinesInView(cells, [0, 0, 1, 1], 5_000_000)).toEqual([]);
   });
 
   it('finds a cell in the world copy a view across the antimeridian shows', () => {
@@ -162,5 +174,60 @@ describe('portrayCurrent', () => {
     expect(seen).toEqual(['3', '6']);
     expect(result).toBe('drawn at 6');
     expect(key).toContain('"6"');
+  });
+});
+
+describe('PaneCells', () => {
+  const quebec: [number, number, number, number] = [-80, 40, -60, 50];
+  const state = (over: Partial<PaneState> = {}): PaneState => ({
+    resolution: 100,
+    center: [0, 0],
+    size: [800, 600],
+    rotation: 0,
+    ...over
+  });
+
+  it('works the selection out again only when the view changes', () => {
+    const pane = new PaneCells();
+    let asked = 0;
+    const view = (scale: number) => () => {
+      asked++;
+      return { extent: quebec, scale };
+    };
+    const first = state();
+    expect([...pane.get(cells, first, view(300000)).drawn]).toEqual([
+      'approach'
+    ]);
+    pane.get(cells, first, view(300000));
+    expect(asked).toBe(1);
+    // A rotated view covers another extent at the same centre, resolution and size.
+    const rotated = { ...first, rotation: Math.PI / 4 };
+    expect([...pane.get(cells, rotated, view(5_000_000)).outlined]).toEqual([
+      'approach'
+    ]);
+    expect(asked).toBe(2);
+    pane.get([...cells], rotated, view(5_000_000));
+    expect(asked).toBe(3);
+  });
+
+  it('asks for a redraw only when the selection changed since the last check', () => {
+    const pane = new PaneCells();
+    const near = pane.get(cells, state(), () => ({
+      extent: quebec,
+      scale: 300000
+    }));
+    expect(pane.changedSinceLastCheck(near)).toBe(true);
+    const moved = pane.get(cells, state({ center: [1, 1] }), () => ({
+      extent: quebec,
+      scale: 300000
+    }));
+    expect(pane.changedSinceLastCheck(moved)).toBe(false);
+    // Another pane may keep the shared source as it was; this one changed.
+    const far = pane.get(cells, state({ resolution: 2000 }), () => ({
+      extent: quebec,
+      scale: 5_000_000
+    }));
+    expect(pane.changedSinceLastCheck(far)).toBe(true);
+    expect(pane.changedSinceLastCheck(far)).toBe(false);
   });
 });

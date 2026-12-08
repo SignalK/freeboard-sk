@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { intersects, type Extent } from 'ol/extent';
+import type { Coordinate } from 'ol/coordinate';
 import { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
@@ -121,18 +122,40 @@ export function cellsInView(
   view: Extent,
   scale: number
 ): S101CellEntry[] {
+  return viewCells(cells, view, scale).drawn;
+}
+
+/**
+ * The cells whose coverage outline alone shows at `scale` in `view`: those
+ * the fallback would draw, once the view is beyond its limit.
+ */
+export function outlinesInView(
+  cells: S101CellEntry[],
+  view: Extent,
+  scale: number
+): S101CellEntry[] {
+  return viewCells(cells, view, scale).outlined;
+}
+
+function viewCells(
+  cells: S101CellEntry[],
+  view: Extent,
+  scale: number
+): { drawn: S101CellEntry[]; outlined: S101CellEntry[] } {
   const inView = cells.filter((c) => reaches(c.bounds, view));
   const fitting = inView.filter(
     (c) => c.minimumDisplayScale === undefined || scale <= c.minimumDisplayScale
   );
   if (fitting.length > 0 || inView.length === 0) {
-    return fitting;
+    return { drawn: fitting, outlined: [] };
   }
   const smallest = Math.max(...inView.map((c) => c.minimumDisplayScale ?? 0));
-  if (scale > smallest * FALLBACK_SCALE_FACTOR) {
-    return [];
-  }
-  return inView.filter((c) => (c.minimumDisplayScale ?? 0) === smallest);
+  const fallback = inView.filter(
+    (c) => (c.minimumDisplayScale ?? 0) === smallest
+  );
+  return scale > smallest * FALLBACK_SCALE_FACTOR
+    ? { drawn: [], outlined: fallback }
+    : { drawn: fallback, outlined: [] };
 }
 
 /** A map pane's view: its extent in lon/lat and the scale it shows. */
@@ -150,6 +173,79 @@ export function cellsInPanes(
     panes.flatMap((p) => cellsInView(cells, p.extent, p.scale))
   );
   return cells.filter((c) => wanted.has(c));
+}
+
+/** What a pane's cells depend on, besides the cell list. */
+export interface PaneState {
+  resolution: number;
+  center: Coordinate | undefined;
+  size: number[] | undefined;
+  rotation: number;
+}
+
+/** The cells a pane draws whole, and those it shows only the outline of. */
+export interface PaneSelection {
+  drawn: Set<string>;
+  outlined: Set<string>;
+}
+
+/**
+ * One pane's cells, worked out again only when its view or the cell list
+ * changes, since a pane's style asks for them for every feature.
+ */
+export class PaneCells {
+  private cached?: {
+    cells: S101CellEntry[];
+    state: PaneState;
+    selection: PaneSelection;
+  };
+  private atUpdate?: PaneSelection;
+
+  get(
+    cells: S101CellEntry[],
+    state: PaneState,
+    view: () => PaneView | undefined
+  ): PaneSelection {
+    const cached = this.cached;
+    if (
+      cached?.cells === cells &&
+      cached.state.resolution === state.resolution &&
+      cached.state.center === state.center &&
+      cached.state.size === state.size &&
+      cached.state.rotation === state.rotation
+    ) {
+      return cached.selection;
+    }
+    const pane = view();
+    const names = (list: S101CellEntry[]) => new Set(list.map((c) => c.name));
+    const selection = pane
+      ? {
+          drawn: names(cellsInView(cells, pane.extent, pane.scale)),
+          outlined: names(outlinesInView(cells, pane.extent, pane.scale))
+        }
+      : { drawn: new Set<string>(), outlined: new Set<string>() };
+    this.cached = { cells, state, selection };
+    return selection;
+  }
+
+  /**
+   * Whether the pane's selection differs from the one this last answered
+   * for: the pane must then draw again, even where the source it shares
+   * with other panes stays the same.
+   */
+  changedSinceLastCheck(selection: PaneSelection): boolean {
+    const before = this.atUpdate;
+    this.atUpdate = selection;
+    return (
+      !before ||
+      !sameNames(before.drawn, selection.drawn) ||
+      !sameNames(before.outlined, selection.outlined)
+    );
+  }
+}
+
+function sameNames(a: Set<string>, b: Set<string>): boolean {
+  return a.size === b.size && [...a].every((n) => b.has(n));
 }
 
 /**
