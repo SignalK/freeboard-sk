@@ -262,7 +262,7 @@ describe('ViewDirective: layers drawn at the vessel', () => {
   afterEach(() => vi.useRealTimers());
 
   // A frame with the view at `center`, one Mercator metre a pixel.
-  const render = (layer: VectorLayer, center: number[]) => {
+  const render = (layer: VectorLayer, center: number[], on = map) => {
     const context = {
       save: vi.fn(),
       restore: vi.fn(),
@@ -277,7 +277,7 @@ describe('ViewDirective: layers drawn at the vessel', () => {
       coordinateToPixelTransform: transform,
       viewState: { center }
     } as unknown as FrameState;
-    map.dispatchEvent(new RenderEvent('precompose', undefined, frameState));
+    on.dispatchEvent(new RenderEvent('precompose', undefined, frameState));
     // Device pixels at twice the CSS pixels.
     const toCanvas = createTransform();
     toCanvas[0] = 2;
@@ -330,6 +330,34 @@ describe('ViewDirective: layers drawn at the vessel', () => {
     expect(context.restore).toHaveBeenCalledTimes(
       context.save.mock.calls.length
     );
+  });
+
+  it('keeps the vessel in place on a second map showing the same view', () => {
+    const { directive, change } = mounted(true);
+    // The split view's synced second chart: a map with a view directive of
+    // its own, showing the main chart's view instead.
+    const second = new OlMap({});
+    const own = new ViewDirective(
+      { detach: (): void => undefined } as never,
+      { getMap: () => second } as unknown as MapComponent
+    );
+    own.ngOnInit();
+    own.ngAfterViewInit();
+    second.setView(directive.getView()!);
+    const twin = new VectorLayer({ properties: { [FOLLOWS_VESSEL]: true } });
+    second.addLayer(twin);
+    change([10, 20]);
+    vi.advanceTimersByTime(1000);
+    change([10.001, 20]);
+    const target = fromLonLat([10.001, 20]);
+    const now = directive.getView()!.getCenter()!;
+
+    const context = render(twin, now, second);
+
+    const [dx] = context.translate.mock.calls[0];
+    expect(dx).toBeCloseTo((now[0] - target[0]) * 2);
+    expect(dx).not.toBe(0);
+    own.ngOnDestroy();
   });
 
   it('leaves the vessel where it is drawn once the glide ends', () => {
