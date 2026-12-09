@@ -9,17 +9,10 @@
     display: flex;
 }
 
-.resourcelist .title-block .pane-caption {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding-right: 8px;
-    font-size: 12px;
+/* Below the title: the chart list's button to show the other pane's charts. */
+.resourcelist .pane-match {
+    padding: 4px 8px 4px 55px;
     font-weight: normal;
-}
-
-.resourcelist .title-block .pane-caption span {
-    opacity: 0.8;
 }
 
 .resourcelist .title-block .title-text {

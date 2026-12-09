@@ -880,3 +880,118 @@ describe("ChartListComponent — the second chart's own view", () => {
     expect(boundedOut(comp, far)).toBe(true);
   });
 });
+
+/**
+ * In the split view the list's title names the pane it acts on by where it
+ * is on screen, and a second chart with charts of its own can match the
+ * main chart's again.
+ */
+describe('ChartListComponent — which pane the list acts on', () => {
+  const display = { splitView: true };
+
+  const open = () => {
+    const fixture = TestBed.createComponent(ChartListComponent);
+    fixture.detectChanges();
+    return fixture;
+  };
+  const text = (fixture: { nativeElement: HTMLElement }, css: string) =>
+    fixture.nativeElement.querySelector(css)?.textContent?.trim();
+  const title = (fixture: { nativeElement: HTMLElement }) =>
+    text(fixture, '.title-block div:nth-child(2)');
+  const match = (fixture: { nativeElement: HTMLElement }) =>
+    text(fixture, '.pane-match button');
+  const secondPressed = () => {
+    const split = TestBed.inject(SplitViewService);
+    split.toggle();
+    split.setSecondaryMap(new OlMap());
+    split.activate('secondary');
+    return split;
+  };
+
+  beforeEach(() => {
+    localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY);
+    display.splitView = true;
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SKResourceService,
+          useValue: {
+            arrangeChartLayers: (list: FBCharts) => [...list],
+            secondaryChartSelection: (): null => null,
+            mapCharts: signal([]),
+            chartIsTemporal: () => false
+          }
+        },
+        {
+          provide: SKWorkerService,
+          useValue: { resourceUpdate: signal({ path: '' }) }
+        },
+        {
+          provide: AppFacade,
+          useValue: {
+            mapExtent: signal(null),
+            mapZoom: signal(10),
+            sIsFetching: signal(true),
+            featureFlags: signal({ resourceGroups: false }),
+            debug: vi.fn(),
+            hostDef: { name: 'localhost' },
+            data: { chartBounds: { show: false, charts: [] } },
+            config: { display, selections: { chartsInViewOnly: false } },
+            saveConfig: vi.fn()
+          }
+        },
+        { provide: MatDialog, useValue: {} },
+        { provide: SKResourceGroupService, useValue: {} },
+        { provide: FBMapInteractService, useValue: {} }
+      ]
+    });
+  });
+
+  afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+  it('is plain Charts without the split view', () => {
+    expect(title(open())).toBe('Charts');
+  });
+
+  it('names the main chart by its side', () => {
+    TestBed.inject(SplitViewService).toggle();
+    expect(title(open())).toBe('Charts - left side');
+  });
+
+  it('names the second chart by its side, and offers to match the other', () => {
+    const split = secondPressed();
+    split.setCharts(['a']);
+    const fixture = open();
+
+    expect(title(fixture)).toBe('Charts - right side');
+    expect(match(fixture)).toBe('Match left side');
+
+    (
+      fixture.nativeElement.querySelector(
+        '.pane-match button'
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    expect(split.ownCharts()).toBe(false);
+    expect(match(fixture)).toBeUndefined();
+  });
+
+  it('follows a swap of the sides and stacked panes', () => {
+    const split = secondPressed();
+    split.setCharts(['a']);
+    split.swapSides();
+    const fixture = open();
+    expect(title(fixture)).toBe('Charts - left side');
+    expect(match(fixture)).toBe('Match right side');
+
+    split.setPanelSize(400, 800);
+    fixture.detectChanges();
+    expect(title(fixture)).toBe('Charts - top');
+    expect(match(fixture)).toBe('Match bottom');
+  });
+
+  it("offers no match while the second chart shows the main chart's", () => {
+    secondPressed();
+    expect(match(open())).toBeUndefined();
+  });
+});

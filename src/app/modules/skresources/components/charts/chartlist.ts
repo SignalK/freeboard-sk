@@ -37,7 +37,10 @@ import { SKWorkerService } from 'src/app/modules/skstream/skstream.service';
 import { ResourceListBase } from '../resource-list-baseclass';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
 import { SplitViewService } from 'src/app/modules/map/split-view/split-view.service';
-import { activeZoom } from 'src/app/modules/map/split-view/split-view';
+import {
+  activeZoom,
+  panePlace
+} from 'src/app/modules/map/split-view/split-view';
 import {
   chartTimeLabel,
   displayMinZoomLabel,
@@ -115,6 +118,33 @@ export class ChartListComponent extends ResourceListBase {
     return this.ownView()
       ? this.splitView.secondaryExtent()
       : this.app.mapExtent();
+  }
+
+  /**
+   * The list's title: with the chart split, it names the pane it acts on by
+   * where that pane is on screen.
+   */
+  protected title(): string {
+    return this.split()
+      ? `Charts - ${this.place(this.onSecondary())}`
+      : 'Charts';
+  }
+
+  /** Where the main chart is, which the second chart can match. */
+  protected mainPlace(): string {
+    return this.place(false);
+  }
+
+  private split() {
+    return !!this.app.config.display?.splitView && this.splitView.enabled();
+  }
+
+  private place(second: boolean) {
+    return panePlace(
+      second,
+      this.splitView.stacked(),
+      this.splitView.swapped()
+    );
   }
 
   protected sameChartsAsMain() {

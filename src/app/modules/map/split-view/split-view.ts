@@ -153,6 +153,25 @@ export const DEFAULT_SPLIT_VIEW: SplitViewState = {
   charts: null
 };
 
+/** Where a pane of the split view sits on screen, as the user sees it. */
+export type PanePlace = 'left side' | 'right side' | 'top' | 'bottom';
+
+/**
+ * Where the main chart (`second` false) or the second pane sits: the main
+ * chart is the left (top) one unless the sides are swapped.
+ */
+export function panePlace(
+  second: boolean,
+  stacked: boolean,
+  swapped: boolean
+): PanePlace {
+  const first = second === swapped;
+  if (stacked) {
+    return first ? 'top' : 'bottom';
+  }
+  return first ? 'left side' : 'right side';
+}
+
 export function clampRatio(ratio: number): number {
   if (!Number.isFinite(ratio)) {
     return DEFAULT_SPLIT_VIEW.ratio;

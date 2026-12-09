@@ -8,6 +8,7 @@ import {
   gateZoom,
   paneFrameKey,
   paneInset,
+  panePlace,
   paneStatusBarLift,
   dividerAt,
   parseSplitViewState,
@@ -342,5 +343,21 @@ describe('sameCharts', () => {
     expect(sameCharts(undefined, undefined)).toBe(true);
     expect(sameCharts(null, undefined)).toBe(false);
     expect(sameCharts(null, [])).toBe(false);
+  });
+});
+
+describe('panePlace', () => {
+  it('puts the main chart left (top) and the second pane right (bottom)', () => {
+    expect(panePlace(false, false, false)).toBe('left side');
+    expect(panePlace(true, false, false)).toBe('right side');
+    expect(panePlace(false, true, false)).toBe('top');
+    expect(panePlace(true, true, false)).toBe('bottom');
+  });
+
+  it('follows a swap of the sides', () => {
+    expect(panePlace(false, false, true)).toBe('right side');
+    expect(panePlace(true, false, true)).toBe('left side');
+    expect(panePlace(false, true, true)).toBe('bottom');
+    expect(panePlace(true, true, true)).toBe('top');
   });
 });

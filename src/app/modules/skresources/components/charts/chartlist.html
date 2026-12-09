@@ -19,23 +19,20 @@
             <mat-icon>arrow_back</mat-icon>
           </button>
         </div>
-        <div style="flex: 1 1 auto; padding-top: 7px">Charts</div>
-        @if (onSecondary()) {
-        <div class="pane-caption">
-          <span>Second chart</span>
-          @if (ownSecondaryCharts()) {
-          <button
-            mat-button
-            (click)="sameChartsAsMain()"
-            matTooltip="Show the main chart's charts on the second chart"
-            matTooltipPosition="below"
-          >
-            Same as main
-          </button>
-          }
-        </div>
-        }
+        <div style="flex: 1 1 auto; padding-top: 7px">{{ title() }}</div>
       </div>
+      @if (onSecondary() && ownSecondaryCharts()) {
+      <div class="pane-match">
+        <button
+          mat-stroked-button
+          (click)="sameChartsAsMain()"
+          [matTooltip]="'Show the same charts as the ' + mainPlace()"
+          matTooltipPosition="below"
+        >
+          Match {{ mainPlace() }}
+        </button>
+      </div>
+      }
     </mat-card-title>
     <mat-card-content>
       <div style="display: flex">
