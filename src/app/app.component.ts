@@ -99,7 +99,6 @@ import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
 import {
   NavPanelMode,
   loadNavPanelMode,
-  nextNavPanelMode,
   saveNavPanelMode
 } from 'src/app/lib/navdata-panel-mode';
 import {
@@ -560,12 +559,8 @@ export class AppComponent {
     );
   }
 
-  /** Steps the nav data panel through full, simple and hidden, and remembers the pick. */
-  protected cycleNavDataMode() {
-    let mode = nextNavPanelMode(this.navDataMode());
-    if (mode === 'hidden' && !this.navDataCanHide()) {
-      mode = nextNavPanelMode(mode);
-    }
+  /** Shows the nav data panel in `mode`, and remembers the pick. */
+  protected setNavDataMode(mode: NavPanelMode) {
     this.navDataChosenMode.set(mode);
     // A kiosk screen is shared: its choice lasts until the page reloads.
     if (!this.app.kioskMode()) {
@@ -780,7 +775,7 @@ export class AppComponent {
         iconClass: 'ob',
         tooltip: 'Show route panel',
         pinned: true,
-        action: () => this.cycleNavDataMode()
+        action: () => this.setNavDataMode('full')
       });
     }
     return items;

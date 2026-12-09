@@ -880,39 +880,16 @@
             >
               @if (navDataHasContent()) {
                 <div class="mat-app-background navdataSide">
-                  @switch (navDataMode()) {
-                    @case ('full') {
-                      <button
-                        mat-icon-button
-                        matTooltip="Simple view"
-                        aria-label="Simple view"
-                        (click)="cycleNavDataMode()"
-                      >
-                        <mat-icon>close_fullscreen</mat-icon>
-                      </button>
-                    }
-                    @case ('simple') {
-                      @if (!navDataCanHide()) {
-                        <button
-                          mat-icon-button
-                          matTooltip="Full view"
-                          aria-label="Full view"
-                          (click)="cycleNavDataMode()"
-                        >
-                          <mat-icon>open_in_full</mat-icon>
-                        </button>
-                      } @else {
-                        <button
-                          mat-icon-button
-                          matTooltip="Hide panel"
-                          aria-label="Hide panel"
-                          (click)="cycleNavDataMode()"
-                        >
-                          <mat-icon>visibility_off</mat-icon>
-                        </button>
-                      }
-                    }
-                  }
+                  <!-- One menu in every mode, so each mode is one choice away
+                       from the others (#1533). -->
+                  <button
+                    mat-icon-button
+                    matTooltip="Panel view"
+                    aria-label="Panel view"
+                    [matMenuTriggerFor]="navModeMenu"
+                  >
+                    <mat-icon>tune</mat-icon>
+                  </button>
                   <!-- Not a button: a press here moves the panel. -->
                   <div
                     class="navdataMoveHandle"
@@ -934,6 +911,41 @@
                       <mat-icon>chevron_left</mat-icon>
                     </button>
                   }
+                  <mat-menu #navModeMenu="matMenu">
+                    <button
+                      mat-menu-item
+                      role="menuitemradio"
+                      [attr.aria-checked]="navDataMode() === 'full'"
+                      (click)="setNavDataMode('full')"
+                    >
+                      <mat-icon>{{
+                        navDataMode() === 'full' ? 'check' : ''
+                      }}</mat-icon>
+                      <span>Full view</span>
+                    </button>
+                    <button
+                      mat-menu-item
+                      role="menuitemradio"
+                      [attr.aria-checked]="navDataMode() === 'simple'"
+                      (click)="setNavDataMode('simple')"
+                    >
+                      <mat-icon>{{
+                        navDataMode() === 'simple' ? 'check' : ''
+                      }}</mat-icon>
+                      <span>Simple view</span>
+                    </button>
+                    @if (navDataCanHide()) {
+                      <button
+                        mat-menu-item
+                        role="menuitemradio"
+                        aria-checked="false"
+                        (click)="setNavDataMode('hidden')"
+                      >
+                        <mat-icon></mat-icon>
+                        <span>Hide panel</span>
+                      </button>
+                    }
+                  </mat-menu>
                 </div>
               }
               <div

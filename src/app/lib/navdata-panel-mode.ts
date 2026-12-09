@@ -13,11 +13,6 @@ const MODES: readonly NavPanelMode[] = ['full', 'simple', 'hidden'];
 /** The localStorage key the mode chosen on this device is remembered under. */
 export const NAVDATA_MODE_KEY = 'fb-navdata-panel-mode';
 
-/** The mode the panel button switches to from `mode`: full, simple, hidden, full… */
-export function nextNavPanelMode(mode: NavPanelMode): NavPanelMode {
-  return MODES[(MODES.indexOf(mode) + 1) % MODES.length];
-}
-
 /** The mode chosen on this device, if there is a valid one. */
 export function loadNavPanelMode(key = NAVDATA_MODE_KEY): NavPanelMode | null {
   try {

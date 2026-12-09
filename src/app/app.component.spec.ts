@@ -860,8 +860,26 @@ describe('AppComponent', () => {
       ) as HTMLButtonElement;
     const has = (fixture: ComponentFixture<AppComponent>, sel: string) =>
       el(fixture).querySelector(`.navdataPanel ${sel}`) !== null;
-    const press = (fixture: ComponentFixture<AppComponent>) => {
+    // The menu opens in the CDK overlay, outside the component.
+    const menuItems = () =>
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(
+          '.cdk-overlay-container [role="menuitemradio"]'
+        )
+      );
+    const openMenu = (fixture: ComponentFixture<AppComponent>) => {
       modeButton(fixture).click();
+      fixture.detectChanges();
+      return menuItems().map((b) => ({
+        label: b.textContent!.replace('check', '').trim(),
+        checked: b.getAttribute('aria-checked') === 'true'
+      }));
+    };
+    const choose = (fixture: ComponentFixture<AppComponent>, label: string) => {
+      openMenu(fixture);
+      const item = menuItems().find((b) => b.textContent!.includes(label));
+      expect(item, `menu item "${label}"`).toBeDefined();
+      item!.click();
       fixture.detectChanges();
     };
     it('opens in full, with everything, on any screen', () => {
@@ -875,7 +893,7 @@ describe('AppComponent', () => {
 
     it('in simple: the values steered by, no buttons', () => {
       const fixture = setup();
-      press(fixture);
+      choose(fixture, 'Simple view');
       expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
       expect(has(fixture, '[svgicon="command-autopilot"]')).toBe(false);
       expect(has(fixture, 'route-nextpoint')).toBe(false);
@@ -883,15 +901,36 @@ describe('AppComponent', () => {
       expect(has(fixture, '[mattooltip="Stop Navigating"]')).toBe(false);
     });
 
-    it('steps full, simple, hidden and back with its button', () => {
+    it('offers every mode from its menu, with the current one checked', () => {
+      const fixture = setup();
+      expect(openMenu(fixture)).toEqual([
+        { label: 'Full view', checked: true },
+        { label: 'Simple view', checked: false },
+        { label: 'Hide panel', checked: false }
+      ]);
+    });
+
+    // #1533: simple used to offer only Hide, so the controls in full were a
+    // hide-and-restore away.
+    it('goes straight back to full from simple', () => {
       const fixture = setup();
       const full = titles(fixture);
+      choose(fixture, 'Simple view');
+      expect(openMenu(fixture)).toEqual([
+        { label: 'Full view', checked: false },
+        { label: 'Simple view', checked: true },
+        { label: 'Hide panel', checked: false }
+      ]);
+      choose(fixture, 'Full view');
+      expect(titles(fixture)).toEqual(full);
+      expect(has(fixture, 'route-nextpoint')).toBe(true);
+    });
 
-      press(fixture);
-      expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
-      expect(has(fixture, 'route-nextpoint')).toBe(false);
-
-      press(fixture);
+    it('hides, and comes back in full from the left toolbar', () => {
+      const fixture = setup();
+      const full = titles(fixture);
+      choose(fixture, 'Simple view');
+      choose(fixture, 'Hide panel');
       expect(el(fixture).querySelector('.navdataPanel')).toBeNull();
       const showButton = () =>
         el(fixture).querySelector(
@@ -907,8 +946,7 @@ describe('AppComponent', () => {
 
     it('puts the way back to a hidden panel under Person Overboard', () => {
       const fixture = setup();
-      press(fixture);
-      press(fixture);
+      choose(fixture, 'Hide panel');
       const ids = Array.from(
         el(fixture).querySelectorAll(
           'fb-map-toolbar[side="left"] [data-toolbar-item]'
@@ -918,36 +956,31 @@ describe('AppComponent', () => {
       expect(ids.slice(-2)).toEqual(['mob', 'routePanel']);
     });
 
-    it('never hides in kiosk mode, where there is no toolbar to bring it back', () => {
+    it('never offers Hide in kiosk mode, where there is no toolbar to bring it back', () => {
       TestBed.inject(AppFacade).kioskMode.set(true);
       const fixture = setup();
-      const full = titles(fixture);
-
-      press(fixture);
-      expect(modeButton(fixture).getAttribute('aria-label')).toBe('Full view');
-      press(fixture);
-      expect(titles(fixture)).toEqual(full);
+      expect(openMenu(fixture).map((i) => i.label)).toEqual([
+        'Full view',
+        'Simple view'
+      ]);
     });
 
-    it('never hides with the toolbars off, where its way back is not shown', () => {
+    it('never offers Hide with the toolbars off, where its way back is not shown', () => {
       const fixture = setup();
       TestBed.inject(AppFacade).uiConfig.update((c) => ({
         ...c,
         toolbarButtons: false
       }));
       fixture.detectChanges();
-      const full = titles(fixture);
-
-      press(fixture);
-      expect(modeButton(fixture).getAttribute('aria-label')).toBe('Full view');
-      press(fixture);
-      expect(titles(fixture)).toEqual(full);
+      expect(openMenu(fixture).map((i) => i.label)).toEqual([
+        'Full view',
+        'Simple view'
+      ]);
     });
 
     it('shows a bar hidden earlier when the toolbars are turned off', () => {
       const fixture = setup();
-      press(fixture);
-      press(fixture);
+      choose(fixture, 'Hide panel');
       expect(el(fixture).querySelector('.navdataPanel')).toBeNull();
       TestBed.inject(AppFacade).uiConfig.update((c) => ({
         ...c,
@@ -960,7 +993,7 @@ describe('AppComponent', () => {
     it('does not remember a choice made in kiosk mode', () => {
       TestBed.inject(AppFacade).kioskMode.set(true);
       const fixture = setup();
-      press(fixture);
+      choose(fixture, 'Simple view');
       expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
       expect(localStorage.getItem(NAVDATA_MODE_KEY)).toBeNull();
     });
@@ -980,7 +1013,7 @@ describe('AppComponent', () => {
     });
 
     it('opens next time in the mode picked on this device', () => {
-      press(setup());
+      choose(setup(), 'Simple view');
       expect(localStorage.getItem(NAVDATA_MODE_KEY)).toBe('simple');
       const reopened = setup();
       expect(titles(reopened)).toEqual(['BRG', 'XTE', 'DTG']);
