@@ -1,13 +1,15 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 import type { WaterLevel } from '@dirkwa/s-100/s104';
 
 import { AppFacade } from 'src/app/app.facade';
+import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { ForecastService, type ForecastSeries } from './forecast.service';
 import { S101Service } from './s101.service';
-import { S57Service } from './s57.service';
+import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
 import { WaterLevelService } from './water-level.service';
 
@@ -71,10 +73,12 @@ describe('S-104 water levels handed to S-102', () => {
         { provide: ChangeDetectorRef, useValue: { detach: () => undefined } },
         { provide: MapComponent, useValue: { getMap: () => undefined } },
         { provide: S101Service, useValue: {} },
-        { provide: S57Service, useValue: { options: { colorTable: 0 } } },
+        { provide: S57Service, useValue: { options: { ...DefaultOptions } } },
+        { provide: SKStreamFacade, useValue: { selfNightMode: signal(false) } },
         {
           provide: AppFacade,
           useValue: {
+            uiCtrl: signal({ forceNightMode: false }),
             uiConfig: signal({}),
             serverConfig: { unitPreferences: signal(undefined) },
             formatValueForDisplay: (v: number) => `${v}m`
@@ -138,5 +142,81 @@ describe('S-104 water levels handed to S-102', () => {
     await settle();
     expect(shownTimes()).toEqual([NOON]);
     expect([...waterLevels.list()][0].height[0]).toBe(1);
+  });
+});
+
+/** The parts of the layer the palette runs through. */
+interface PaletteInternals {
+  chart: () => unknown;
+  zIndex: () => number;
+  source: { getRevision(): number };
+  stylist(catalogue: { key: string; cat: Catalogue }): Stylist;
+}
+
+describe('S-104 palette', () => {
+  const catalogue = {
+    key: 'catalogue',
+    cat: {
+      palettes: {
+        Day: { CHBLK: '#000000' },
+        Dusk: { CHBLK: '#111111' },
+        Night: { CHBLK: '#222222' }
+      }
+    } as unknown as Catalogue
+  };
+  let night: ReturnType<typeof signal<boolean>>;
+  let s57: { options: Options };
+  let layer: PaletteInternals;
+
+  const black = () => layer.stylist(catalogue).color('CHBLK');
+
+  beforeEach(() => {
+    night = signal(false);
+    s57 = { options: { ...DefaultOptions } };
+    TestBed.configureTestingModule({
+      providers: [
+        WaterLevelService,
+        { provide: ChangeDetectorRef, useValue: { detach: () => undefined } },
+        { provide: MapComponent, useValue: { getMap: () => undefined } },
+        { provide: S101Service, useValue: {} },
+        { provide: S57Service, useValue: s57 },
+        { provide: SKStreamFacade, useValue: { selfNightMode: night } },
+        {
+          provide: AppFacade,
+          useValue: {
+            uiCtrl: signal({ forceNightMode: false }),
+            uiConfig: signal({}),
+            serverConfig: { unitPreferences: signal(undefined) },
+            formatValueForDisplay: (v: number) => `${v}m`
+          }
+        },
+        { provide: ForecastService, useValue: {} }
+      ]
+    });
+    layer = TestBed.runInInjectionContext(
+      () => new S104ChartLayerComponent()
+    ) as unknown as PaletteInternals;
+    layer.chart = signal(['s104', { url: '' }, true]);
+    layer.zIndex = signal(0);
+    TestBed.tick();
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('draws in the S-101 palette: Day, and Dusk once night mode is on', () => {
+    expect(black()).toBe('#000000');
+    const revision = layer.source.getRevision();
+    night.set(true);
+    TestBed.tick();
+    expect(layer.source.getRevision()).toBeGreaterThan(revision);
+    expect(black()).toBe('#111111');
+  });
+
+  it('keeps the palette chosen in S-101 Colors when night mode changes', () => {
+    s57.options = { ...s57.options, s101Palette: 'Night' };
+    expect(black()).toBe('#222222');
+    night.set(true);
+    TestBed.tick();
+    expect(black()).toBe('#222222');
   });
 });

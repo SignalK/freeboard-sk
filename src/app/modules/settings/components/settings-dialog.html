@@ -637,7 +637,7 @@
                         [(ngModel)]="facade.settings.map.s57Options.s101Palette"
                         (selectionChange)="doS57()"
                         placeholder="S-101 Colors"
-                        matTooltip="The IHO palette S-101 charts are drawn in."
+                        matTooltip="The IHO palette S-101, S-102, S-104 and S-111 charts are drawn in."
                       >
                         @for(i of options.map.s57.s101Palettes; track i[0]) {
                         <mat-option [value]="i[0]">{{i[1]}}</mat-option>

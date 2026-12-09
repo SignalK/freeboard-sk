@@ -35,7 +35,6 @@ export type DepthSettings = Pick<
   | 'safetyDepth'
   | 'deepDepth'
   | 'colors'
-  | 'colorTable'
   | 'waterLevelAdjustment'
 >;
 
@@ -47,14 +46,6 @@ export function datasetsInViews(
   return datasets.filter((d) => views.some((v) => reaches(d.bounds, v)));
 }
 
-/**
- * The catalogue palette for Freeboard's colour table: the S-57 tables are
- * all day tables, so Day unless a dusk or night table is chosen.
- */
-export function cataloguePalette(colorTable: number): string {
-  return colorTable === 3 ? 'Dusk' : colorTable === 4 ? 'Night' : 'Day';
-}
-
 /** What a drawing of the depths depends on; equal keys draw the same. */
 export function depthSettingsKey(settings: DepthSettings): string {
   return JSON.stringify([
@@ -62,7 +53,6 @@ export function depthSettingsKey(settings: DepthSettings): string {
     settings.safetyDepth,
     settings.deepDepth,
     settings.colors,
-    settings.colorTable,
     settings.waterLevelAdjustment
   ]);
 }

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   datasetsInViews,
-  cataloguePalette,
   depthSettingsKey,
   type DepthSettings,
   type S102DatasetEntry
@@ -18,7 +17,6 @@ const settings: DepthSettings = {
   safetyDepth: 3,
   deepDepth: 6,
   colors: 4,
-  colorTable: 0,
   waterLevelAdjustment: true
 };
 
@@ -44,13 +42,5 @@ describe('S-102 depth settings', () => {
     expect(depthSettingsKey({ ...settings })).toBe(key);
     expect(depthSettingsKey({ ...settings, safetyDepth: 5 })).not.toBe(key);
     expect(depthSettingsKey({ ...settings, colors: 2 })).not.toBe(key);
-    expect(depthSettingsKey({ ...settings, colorTable: 1 })).not.toBe(key);
-  });
-
-  it('takes the catalogue palette for the colour table', () => {
-    expect(cataloguePalette(0)).toBe('Day');
-    expect(cataloguePalette(2)).toBe('Day');
-    expect(cataloguePalette(3)).toBe('Dusk');
-    expect(cataloguePalette(4)).toBe('Night');
   });
 });
