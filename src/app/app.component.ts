@@ -93,7 +93,7 @@ import {
   WeatherListComponent
 } from 'src/app/modules';
 
-import { Convert } from 'src/app/lib/convert';
+import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
 import {
@@ -391,15 +391,19 @@ export class AppComponent {
   );
   /**
    * The cross-track error as the route bar shows it: to three decimals in a
-   * unit as long as a mile or a kilometre, where it is a fraction of one, and to
-   * one in feet or metres.
+   * unit as long as a mile or a kilometre, where it is a fraction of one, and in
+   * whole feet or metres, as the funnel shows any short distance. The unit is
+   * the one the funnel will use: a per-path override it cannot convert falls
+   * back to the distance setting.
    */
   protected xteDisplay(xte: number): { value: string; symbol: string } {
     const path = COURSE_CALC_PATHS.crossTrackError;
+    const override = this.app.getPathDisplayUnits(path)?.targetUnit;
     const unit =
-      this.app.getPathDisplayUnits(path)?.targetUnit ??
-      this.app.config.units.distance;
-    const precision = LONG_DISTANCE_UNITS.includes(unit) ? 3 : 1;
+      override && Convert.targetUnits('m').includes(override as TARGET_UNIT)
+        ? override
+        : this.app.config.units.distance;
+    const precision = LONG_DISTANCE_UNITS.includes(unit) ? 3 : 0;
     return this.app.formatValueParts(xte, 'm', { path, precision });
   }
 

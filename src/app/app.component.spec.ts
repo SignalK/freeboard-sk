@@ -921,7 +921,7 @@ describe('AppComponent', () => {
       });
     });
 
-    it('shows the cross-track error to three decimals in miles, one in feet', () => {
+    it('shows the cross-track error to three decimals in miles, in whole feet', () => {
       const app = TestBed.inject(AppFacade);
       app.setPathDisplayUnits(COURSE_CALC_PATHS.crossTrackError, {
         category: 'distance',
@@ -934,8 +934,30 @@ describe('AppComponent', () => {
         targetUnit: 'foot',
         symbol: 'ft'
       });
-      expect(shown(setup({ crossTrackError: -150 }))['XTE']).toBe('-492.1 ft');
-      expect(shown(setup({ crossTrackError: 2 }))['XTE']).toBe('6.6 ft');
+      expect(shown(setup({ crossTrackError: -150 }))['XTE']).toBe('-492 ft');
+      expect(shown(setup({ crossTrackError: 2 }))['XTE']).toBe('7 ft');
+    });
+
+    // With no override, a short XTE is in the length unit, whole like any
+    // short distance the funnel shows.
+    it('shows a short cross-track error in whole metres with no override', () => {
+      expect(shown(setup({ crossTrackError: 12.34 }))['XTE']).toBe('12 m');
+    });
+
+    // An override the funnel cannot convert falls back to the distance
+    // setting, and so does the precision.
+    it('takes the XTE precision from the unit shown when an override is unusable', () => {
+      const warn = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      TestBed.inject(AppFacade).setPathDisplayUnits(
+        COURSE_CALC_PATHS.crossTrackError,
+        { category: 'distance', targetUnit: 'furlong', symbol: 'fur' }
+      );
+      expect(shown(setup({ crossTrackError: -2000 }))['XTE']).toBe(
+        '-1.080 nmi'
+      );
+      warn.mockRestore();
     });
 
     // route.distance has no metadata of its own, so both DTGs take the
