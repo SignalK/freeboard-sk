@@ -37,6 +37,7 @@ import { SKWorkerService } from 'src/app/modules/skstream/skstream.service';
 import { ResourceListBase } from '../resource-list-baseclass';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
 import { SplitViewService } from 'src/app/modules/map/split-view/split-view.service';
+import { activeZoom } from 'src/app/modules/map/split-view/split-view';
 import {
   chartTimeLabel,
   displayMinZoomLabel,
@@ -102,6 +103,20 @@ export class ChartListComponent extends ResourceListBase {
   protected onSecondary = this.splitView.chartListOnSecondary;
   protected ownSecondaryCharts = this.splitView.ownCharts;
 
+  /**
+   * Whether the chart the list acts on has a view of its own: the second
+   * chart while not synced. Its charts are then in view, and shown, by that.
+   */
+  private ownView = computed(
+    () => this.onSecondary() && !this.splitView.synced()
+  );
+
+  private viewExtent() {
+    return this.ownView()
+      ? this.splitView.secondaryExtent()
+      : this.app.mapExtent();
+  }
+
   protected sameChartsAsMain() {
     this.splitView.sameChartsAsMain();
   }
@@ -139,7 +154,7 @@ export class ChartListComponent extends ResourceListBase {
     });
     // re-apply the filter as the map view changes while the in-view filter is on
     effect(() => {
-      this.app.mapExtent();
+      this.viewExtent();
       if (this.inViewOnly) {
         untracked(() => this.doFilter());
       }
@@ -489,7 +504,7 @@ export class ChartListComponent extends ResourceListBase {
         this.app.MAP_ZOOM_EXTENT.max,
         this.app.config.map.overZoomTiles
       ),
-      this.app.mapZoom()
+      activeZoom(this.app.mapZoom(), this.splitView.zoom(), this.ownView())
     );
   }
 
@@ -575,7 +590,7 @@ export class ChartListComponent extends ResourceListBase {
    */
   protected override doFilter() {
     const text = this.filterText?.toLowerCase() ?? '';
-    const extent = this.app.mapExtent();
+    const extent = this.viewExtent();
     const useExtent =
       this.inViewOnly && Array.isArray(extent) && extent.length === 4;
     // Present the list in the user-chosen layer order (top layer first), the

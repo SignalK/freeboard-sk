@@ -1,6 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { Map as OlMap } from 'ol';
 import { Coordinate } from 'ol/coordinate';
+import { Extent } from 'ol/extent';
 import { FeatureLike } from 'ol/Feature';
 import { Subject } from 'rxjs';
 import { FBClickEvent } from 'src/app/modules/map/ol/lib/map.component';
@@ -69,6 +70,7 @@ export type PaneCommand =
 export class SplitViewService {
   private state = signal<SplitViewState>(this.read());
   private secondary = signal<OlMap | null>(null);
+  private secondaryView = signal<Extent>([]);
   private taps = new Subject<SecondaryTap>();
   private pointer = new Subject<SecondaryPointer>();
   private active = signal<SplitPane>('main');
@@ -87,6 +89,11 @@ export class SplitViewService {
 
   /** The second pane's map while the pane is open. */
   readonly secondaryMap = this.secondary.asReadonly();
+  /**
+   * The area the second chart shows of its own, in lon/lat as the main
+   * chart's `mapExtent`; it is not kept up while synced.
+   */
+  readonly secondaryExtent = this.secondaryView.asReadonly();
   readonly taps$ = this.taps.asObservable();
   /** Where the pointer is over the second pane, for the position readout. */
   readonly pointer$ = this.pointer.asObservable();
@@ -294,6 +301,10 @@ export class SplitViewService {
 
   setSecondaryMap(map: OlMap | null) {
     this.secondary.set(map);
+  }
+
+  setSecondaryExtent(extent: Extent) {
+    this.secondaryView.set(extent);
   }
 
   forwardTap(tap: SecondaryTap) {

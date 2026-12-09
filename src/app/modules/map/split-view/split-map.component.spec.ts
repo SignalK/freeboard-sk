@@ -693,11 +693,31 @@ describe("SplitMapComponent: the pane's own view", () => {
     const cmp = bareComponent(follow);
     cmp.split.zoom = () => 12;
     cmp.split.rememberView = vi.fn();
+    cmp.split.setSecondaryExtent = vi.fn();
     const map = new OlMap();
     map.set(RESIZING, resizing);
-    cmp.onMoveEnd({ map, zoom, lonlat: [23.5, 60.1] });
+    cmp.onMoveEnd({
+      map,
+      zoom,
+      lonlat: [23.5, 60.1],
+      extent: [23, 60, 24, 61]
+    });
     return cmp.split.rememberView;
   };
+
+  it('reports the area it shows, for the chart list', () => {
+    const cmp = bareComponent();
+    cmp.split.zoom = () => 12;
+    cmp.split.rememberView = vi.fn();
+    cmp.split.setSecondaryExtent = vi.fn();
+    cmp.onMoveEnd({
+      map: new OlMap(),
+      zoom: 12,
+      lonlat: [23.5, 60.1],
+      extent: [23, 60, 24, 61]
+    });
+    expect(cmp.split.setSecondaryExtent).toHaveBeenCalledWith([23, 60, 24, 61]);
+  });
 
   it('remembers where the pane was left', () => {
     expect(moved(false, 12)).toHaveBeenCalledWith(12, [23.5, 60.1], true);

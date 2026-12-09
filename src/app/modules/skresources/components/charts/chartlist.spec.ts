@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { Map as OlMap } from 'ol';
 import { MatDialog } from '@angular/material/dialog';
 
 import { ChartListComponent } from './chartlist';
@@ -13,6 +14,8 @@ import { SKResourceGroupService } from '../groups/groups.service';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
 import type { FBChart, FBCharts } from 'src/app/types';
 import { OverlayRegistry } from 'src/app/modules/plotterext/overlay-registry';
+import { SplitViewService } from 'src/app/modules/map/split-view/split-view.service';
+import { SPLIT_VIEW_STORAGE_KEY } from 'src/app/modules/map/split-view/split-view';
 
 /**
  * The main chart list presents charts in the user-chosen layer order — top layer
@@ -778,5 +781,102 @@ describe('ChartListComponent — plugin layer settings button', () => {
     expect(opener).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'ext-a/with', configPanel: 'cfg' })
     );
+  });
+});
+
+/**
+ * With the split view's second chart pressed last and not synced, the list
+ * acts on a chart with a view of its own: "In view" and the hidden-at-zoom
+ * notice go by that view, not the main chart's.
+ */
+describe("ChartListComponent — the second chart's own view", () => {
+  const bounded = (id: string, bounds: number[]): FBChart =>
+    [id, { name: id, bounds, displayMinZoom: 9 } as never, true] as FBChart;
+  const mapExtent = signal<number[]>([0, 0, 1, 1]);
+  const mapZoom = signal(5);
+
+  const open = () => {
+    const split = TestBed.inject(SplitViewService);
+    split.toggle();
+    split.setSecondaryMap(new OlMap());
+    split.rememberView(12, [20.5, 20.5], false);
+    split.setSecondaryExtent([20, 20, 21, 21]);
+    const fixture = TestBed.createComponent(ChartListComponent);
+    fixture.componentRef.setInput('selectedCharts', ['near', 'far']);
+    const comp = fixture.componentInstance;
+    fullListOf(comp).push(
+      bounded('near', [0.2, 0.2, 0.8, 0.8]),
+      bounded('far', [20.2, 20.2, 20.8, 20.8])
+    );
+    (comp as unknown as { inViewOnly: boolean }).inViewOnly = true;
+    fixture.detectChanges();
+    doFilterOf(comp);
+    return { fixture, comp, split };
+  };
+  const boundedOut = (comp: ChartListComponent, c: FBChart) =>
+    (comp as unknown as { isBoundedOut: (c: FBChart) => boolean }).isBoundedOut(
+      c
+    );
+
+  beforeEach(() => {
+    localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY);
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SKResourceService,
+          useValue: {
+            arrangeChartLayers: (list: FBCharts) => [...list],
+            secondaryChartSelection: (): null => null
+          }
+        },
+        {
+          provide: SKWorkerService,
+          useValue: { resourceUpdate: signal({ path: '' }) }
+        },
+        {
+          provide: AppFacade,
+          useValue: {
+            mapExtent,
+            mapZoom,
+            MAP_ZOOM_EXTENT: { min: 2, max: 24 },
+            sIsFetching: signal(true),
+            debug: vi.fn(),
+            data: { chartBounds: { show: false, charts: [] } },
+            config: {
+              map: { overZoomTiles: true },
+              selections: { chartsInViewOnly: true, charts: ['near', 'far'] }
+            },
+            saveConfig: vi.fn()
+          }
+        },
+        { provide: MatDialog, useValue: {} },
+        { provide: SKResourceGroupService, useValue: {} },
+        { provide: FBMapInteractService, useValue: {} }
+      ]
+    });
+    TestBed.overrideComponent(ChartListComponent, { set: { template: '' } });
+  });
+
+  afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+  it("lists the charts in the second chart's view", () => {
+    const { comp } = open();
+    expect(idsOf(filteredSignalOf(comp)())).toEqual(['far']);
+  });
+
+  it("lists the main chart's again while synced", () => {
+    const { fixture, comp, split } = open();
+    split.toggleSync();
+    fixture.detectChanges();
+    expect(idsOf(filteredSignalOf(comp)())).toEqual(['near']);
+  });
+
+  it('marks a chart hidden by the zoom of the chart it acts on', () => {
+    const { comp, split } = open();
+    const far = fullListOf(comp)[1];
+    expect(boundedOut(comp, far)).toBe(false);
+
+    split.toggleSync();
+    expect(boundedOut(comp, far)).toBe(true);
   });
 });

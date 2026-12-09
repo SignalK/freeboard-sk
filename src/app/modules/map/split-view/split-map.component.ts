@@ -489,6 +489,7 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
     if (e.map?.get(RESIZING)) {
       return;
     }
+    this.split.setSecondaryExtent(e.extent);
     const following = this.split.follow() && e.zoom === this.split.zoom();
     this.split.rememberView(e.zoom, [e.lonlat[0], e.lonlat[1]], !following);
   }
