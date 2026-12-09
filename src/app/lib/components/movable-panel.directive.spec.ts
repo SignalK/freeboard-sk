@@ -21,6 +21,7 @@ const KEY = 'movable-panel-directive-spec';
       >
         <button id="btn" (click)="clicks = clicks + 1">Go</button>
         <span id="label" (click)="labelClicks = labelClicks + 1">1 of 3</span>
+        <span id="handle" data-fb-move-handle>+</span>
       </div>
     </div>
   `
@@ -250,6 +251,21 @@ describe('MovablePanelDirective', () => {
     expect(shown(panel)).toEqual({ x: 10, y: 470 });
   });
 
+  it('leaves a press on the scrollbar of a strip inside it to that strip', async () => {
+    await mount();
+    // The label as a 100 x 30 strip at (20, 480) whose content overflows it,
+    // with an 8px scrollbar along its bottom.
+    Object.defineProperties(label, {
+      scrollWidth: { get: () => 300 },
+      clientWidth: { get: () => 100 },
+      clientHeight: { get: () => 22 }
+    });
+    label.getBoundingClientRect = () => new DOMRect(20, 480, 100, 30);
+    pointer(label, 'pointerdown', { x: 60, y: 506 });
+    pointer(window, 'pointermove', { x: 300, y: 506 });
+    expect(shown(panel)).toEqual({ x: 10, y: 470 });
+  });
+
   it('moves with a press on its own background', async () => {
     await mount();
     pointer(panel, 'pointerdown', { x: 100, y: 520 });
@@ -317,6 +333,22 @@ describe('MovablePanelDirective', () => {
       vi.useFakeTimers();
       pointer(label, 'pointerdown', { x: 50, y: 500, pointerType: 'touch' });
       vi.advanceTimersByTime(LONG_PRESS_MS);
+      pointer(window, 'pointermove', { x: 150, y: 200, pointerType: 'touch' });
+      expect(shown(panel)).toEqual({ x: 110, y: 170 });
+      pointer(window, 'pointerup', { x: 150, y: 200, pointerType: 'touch' });
+
+      expect(loadPlacement(KEY)).toEqual({
+        corner: 'top-left',
+        x: 110,
+        y: 170
+      });
+    });
+
+    it('moves the panel at once from its move handle', async () => {
+      await mount();
+      vi.useFakeTimers();
+      const handle = panel.querySelector('#handle')!;
+      pointer(handle, 'pointerdown', { x: 50, y: 500, pointerType: 'touch' });
       pointer(window, 'pointermove', { x: 150, y: 200, pointerType: 'touch' });
       expect(shown(panel)).toEqual({ x: 110, y: 170 });
       pointer(window, 'pointerup', { x: 150, y: 200, pointerType: 'touch' });
