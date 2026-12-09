@@ -61,6 +61,7 @@ describe('PlotterExtensionService.saveBuffer on a temporary route', () => {
             },
             data: { editingId: '' },
             mapExtent: signal([]),
+            mapViewRotation: signal(0),
             debug: () => {},
             isTopWindow: () => false,
             uiCtrl: signal({ forceNightMode: false })

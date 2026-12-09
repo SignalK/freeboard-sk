@@ -72,6 +72,7 @@ describe('PlotterExtensionService.saveBuffer point metadata (#880)', () => {
             },
             data: { editingId: '' },
             mapExtent: signal([]),
+            mapViewRotation: signal(0),
             debug: () => {},
             isTopWindow: () => false,
             uiCtrl: signal({ forceNightMode: false })

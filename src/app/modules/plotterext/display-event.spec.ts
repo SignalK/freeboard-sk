@@ -46,6 +46,7 @@ describe('PlotterExtensionService display.changed event', () => {
             },
             config$,
             mapExtent: signal<number[]>([]),
+            mapViewRotation: signal(0),
             uiCtrl,
             uiConfig: signal({ autoNightMode: false }),
             debug: () => {}

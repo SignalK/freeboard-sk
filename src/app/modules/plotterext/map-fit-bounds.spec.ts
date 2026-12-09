@@ -50,6 +50,7 @@ describe('PlotterExtensionService map.fitBounds', () => {
               plotterExtensions: { widgets: [] }
             },
             mapExtent: signal<number[]>([]),
+            mapViewRotation: signal(0),
             mapMoveRequest,
             MAP_ZOOM_EXTENT: { min: 2, max: 28 },
             uiCtrl: signal({ forceNightMode: false }),

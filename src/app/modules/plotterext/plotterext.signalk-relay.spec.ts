@@ -76,6 +76,7 @@ describe('PlotterExtensionService Signal K relay', () => {
             data: { server: {} },
             getFBToken: () => null,
             mapExtent: signal([]),
+            mapViewRotation: signal(0),
             saveConfig: () => {},
             debug: () => {},
             isTopWindow: () => false,

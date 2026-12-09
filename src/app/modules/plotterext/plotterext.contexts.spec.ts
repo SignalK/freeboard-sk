@@ -56,6 +56,7 @@ describe('PlotterExtensionService iframe contexts', () => {
             saveConfig,
             configReady: true,
             mapExtent: signal([]),
+            mapViewRotation: signal(0),
             debug: () => {},
             isTopWindow: () => true,
             uiCtrl: signal({ forceNightMode: false })

@@ -83,6 +83,7 @@ function configureHost(
           },
           config$: EMPTY,
           mapExtent: signal([]),
+          mapViewRotation: signal(0),
           debug: () => {},
           isTopWindow: () => true,
           saveConfig,

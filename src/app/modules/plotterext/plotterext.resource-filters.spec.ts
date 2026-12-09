@@ -115,6 +115,7 @@ describe('PlotterExtensionService resource display filters', () => {
             },
             data: appData,
             mapExtent: signal([]),
+            mapViewRotation: signal(0),
             saveConfig: () => {},
             debug: () => {},
             isTopWindow: () => false,
