@@ -276,7 +276,7 @@ function sameNames(a: Set<string>, b: Set<string>): boolean {
  * Whether a cell reaches into the view in any world copy the view shows: a
  * view across the antimeridian has longitudes beyond ±180.
  */
-function reaches(bounds: Extent, view: Extent): boolean {
+export function reaches(bounds: Extent, view: Extent): boolean {
   const [w, s, e, n] = bounds;
   return [0, 360, -360].some((shift) =>
     intersects([w + shift, s, e + shift, n], view)
@@ -428,7 +428,7 @@ async function fetchCatalogue(url: string): Promise<Catalogue> {
       return (await res.json()) as Catalogue;
     }
     if (res.status !== 503 || attempt >= CATALOGUE_ATTEMPTS) {
-      throw new Error(`S-101 portrayal catalogue: HTTP ${res.status}`);
+      throw new Error(`portrayal catalogue: HTTP ${res.status}`);
     }
     const after = Number(res.headers.get('Retry-After'));
     await new Promise((r) =>

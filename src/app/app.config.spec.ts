@@ -567,7 +567,7 @@ describe('cleanConfig() legacy migration', () => {
  * `radars.ringColor`, `resources.routeStyle`, `display.widgetPanel`,
  * `plotterExtensions.panel`, `selections.waypointDisplay`, `resources.waypoints`,
  * `display.singleClickWaypointDetails`, `display.autopilotConsole`,
- * `map.s57Options.s101Palette`).
+ * `map.s57Options.s101Palette`, `map.s57Options.waterLevelAdjustment`).
  */
 describe('cleanConfig() on configs saved by earlier releases', () => {
   for (const { savedBy, saved, cleaned } of savedConfigs.configs) {

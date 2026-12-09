@@ -53,6 +53,8 @@ export interface Options {
   depthUnit: DEPTH_UNIT;
   /** The IHO palette S-101 charts are drawn in; 'auto' follows night mode. */
   s101Palette: S101PaletteSetting;
+  /** S-102 depths drawn as the water stands, from the S-104 water level shown. */
+  waterLevelAdjustment: boolean;
 }
 
 export const DefaultOptions: Options = {
@@ -76,7 +78,8 @@ export const DefaultOptions: Options = {
     'LNDELV',
     'WEDKLP'
   ],
-  depthUnit: 'm'
+  depthUnit: 'm',
+  waterLevelAdjustment: true
 };
 
 interface ColorTable {

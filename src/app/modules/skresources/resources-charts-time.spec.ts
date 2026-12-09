@@ -166,6 +166,12 @@ describe('chartIsTemporal', () => {
     );
   });
 
+  it('is true for S-104 and S-111 forecasts, which read the instant from their datasets', () => {
+    const time = { current: true, forecast: true, from: T0, to: T1 };
+    expect(svc.chartIsTemporal(entry({ type: 'S-104', time }))).toBe(true);
+    expect(svc.chartIsTemporal(entry({ type: 'S-111', time }))).toBe(true);
+  });
+
   it('is false for a vector chart, which never applies one', () => {
     const time = { current: true, from: T0, to: T1 };
     expect(svc.chartIsTemporal(entry({ type: 'mapstyleJSON', time }))).toBe(

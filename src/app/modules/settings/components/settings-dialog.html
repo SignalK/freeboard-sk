@@ -734,6 +734,18 @@
                     </mat-form-field>
                   </div>
                 </div>
+                <div class="setting-card-row" style="padding-bottom: 10px">
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
+                      [(ngModel)]="facade.settings.map.s57Options.waterLevelAdjustment"
+                      (change)="doS57()"
+                      label="after"
+                      matTooltip="S-102 depths and the safety contour follow the water level an S-104 chart shows for the same vertical datum and time. Otherwise they show charted depths."
+                    >
+                      Depths with the S-104 water level
+                    </mat-checkbox>
+                  </div>
+                </div>
               </mat-card-content>
             </mat-card>
           </div>
