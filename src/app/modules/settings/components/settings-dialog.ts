@@ -129,8 +129,6 @@ export class SettingsDialog implements OnInit {
     ['perpendicular', 'Perpendicular passed'],
     ['off', 'Off']
   ];
-  /** The setting the server last took, shown again when it refuses a change. */
-  private autoAdvanceStored: AutoAdvance | undefined;
   private autoAdvanceChoice = 0;
 
   private saveOnClose = false;
@@ -248,7 +246,6 @@ export class SettingsDialog implements OnInit {
     });
     this.refreshRadars();
     this.course.getAutoAdvance().then((mode) => {
-      this.autoAdvanceStored = mode;
       this.serverAutoAdvance.set(mode);
     });
   }
@@ -256,16 +253,18 @@ export class SettingsDialog implements OnInit {
   /**
    * The server applies the choice to every client at once, so it is sent
    * right away. Only the newest choice is answered on screen: a refused one
-   * shows the setting the server last took.
+   * shows the setting the server holds, read again since another dialog may
+   * have changed it meanwhile.
    */
   protected async onServerAutoAdvanceChange(mode: AutoAdvance) {
     this.serverAutoAdvance.set(mode);
     const choice = ++this.autoAdvanceChoice;
-    const taken = await this.course.setAutoAdvance(mode);
-    if (taken) {
-      this.autoAdvanceStored = mode;
-    } else if (taken === false && choice === this.autoAdvanceChoice) {
-      this.serverAutoAdvance.set(this.autoAdvanceStored);
+    if ((await this.course.setAutoAdvance(mode)) !== false) {
+      return;
+    }
+    const held = await this.course.getAutoAdvance();
+    if (choice === this.autoAdvanceChoice) {
+      this.serverAutoAdvance.set(held);
     }
   }
 

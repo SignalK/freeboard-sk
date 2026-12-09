@@ -305,6 +305,23 @@ describe('settings dialog — arrival circle', () => {
     );
   });
 
+  it('shows the mode the server holds when it refuses a choice', async () => {
+    // A dialog closed while its "off" was pending read "either" when this one
+    // opened; the server took "off" since.
+    serverMode = 'either';
+    setAutoAdvance = vi.fn(() => {
+      serverMode = 'off';
+      return Promise.resolve(false);
+    });
+    fixture.destroy();
+    await createDialog();
+
+    await chooseServerAdvance('Perpendicular passed');
+    await vi.waitFor(async () =>
+      expect((await serverAdvanceField())?.textContent).toContain('Off')
+    );
+  });
+
   it('shows the previous choice again when the server refuses it', async () => {
     serverMode = 'either';
     setAutoAdvance = vi.fn(() => Promise.resolve(false));
