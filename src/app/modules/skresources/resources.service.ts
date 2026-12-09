@@ -848,12 +848,19 @@ export class SKResourceService {
         ? available
         : available.filter((c: FBChart) => ids.includes(c[0]));
     // The instant each of its charts was showing, as the main chart's keep
-    // theirs across a listing (see withShownInstants).
+    // theirs across a listing (see withShownInstants). Both charts draw the
+    // same layer, so a chart the main chart shows too takes its instant.
     const shown = new Map(
       this.secondaryChartList().map((c: FBChart) => [c[0], c[1].timeValue])
     );
+    this.chartCacheSignal().forEach((c: FBChart) =>
+      shown.set(c[0], c[1]?.timeValue)
+    );
     this.secondaryChartList.set(
       this.arrangeChartLayers(this.sortByScaleDesc(list)).map((c: FBChart) => {
+        if (!shown.has(c[0])) {
+          return this.withHiddenInstant(c, true);
+        }
         const instant = shown.get(c[0]);
         return typeof instant === 'string' && c[1].time
           ? this.chartAtInstant(c, instant)
@@ -1250,11 +1257,15 @@ export class SKResourceService {
    */
   private withShownInstants(charts: FBCharts): FBCharts {
     const shown = new Map<string, string>();
-    this.chartCacheSignal().forEach((c: FBChart) => {
-      if (typeof c[1]?.timeValue === 'string') {
-        shown.set(c[0], c[1].timeValue);
-      }
-    });
+    // The second chart's first, so the main chart's own win: a chart the
+    // second chart shows keeps its instant as the main chart takes it up.
+    [this.secondaryChartList(), this.chartCacheSignal()].forEach((list) =>
+      list.forEach((c: FBChart) => {
+        if (typeof c[1]?.timeValue === 'string') {
+          shown.set(c[0], c[1].timeValue);
+        }
+      })
+    );
     const listed = new Set(charts.map((c: FBChart) => c[0]));
     this.holdInstants(
       this.chartCacheSignal().filter((c: FBChart) => !listed.has(c[0]))
@@ -1277,8 +1288,12 @@ export class SKResourceService {
    * @param charts Chart entries no longer shown
    */
   private holdInstants(charts: FBCharts) {
+    // One the second chart still shows keeps its instant there.
+    const stillShown = new Set(
+      this.secondaryChartList().map((c: FBChart) => c[0])
+    );
     charts.forEach((c: FBChart) => {
-      if (typeof c[1]?.timeValue === 'string') {
+      if (typeof c[1]?.timeValue === 'string' && !stillShown.has(c[0])) {
         this.hiddenChartInstants.set(c[0], c[1].timeValue);
       }
     });

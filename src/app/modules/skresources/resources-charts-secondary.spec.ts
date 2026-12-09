@@ -156,4 +156,63 @@ describe('a chart only the second chart shows', () => {
     await settle();
     expect(shown()?.timeValue).toBe(T0);
   });
+
+  // Both charts draw one layer per chart, so it shows one instant on both.
+  describe('also on the main chart', () => {
+    const at = (time: string, selected = true): FBChart => {
+      const c = radar();
+      c[1].timeValue = time;
+      c[2] = selected;
+      return c;
+    };
+    const internals = (svc: SKResourceService) =>
+      svc as unknown as {
+        chartCacheSignal: { (): FBCharts; set: (c: FBCharts) => void };
+        secondaryChartList: { (): FBCharts; set: (c: FBCharts) => void };
+        hiddenChartInstants: Map<string, string>;
+        listChartsFromServer: () => Promise<FBCharts>;
+        refreshSecondaryCharts: () => Promise<void>;
+      };
+    const instant = (list: FBCharts) =>
+      list.find((c) => c[0] === 'radar')?.[1].timeValue;
+
+    it('takes the instant the main chart shows it at', async () => {
+      const { svc } = service(['radar'], ['radar']);
+      const s = internals(svc);
+      s.chartCacheSignal.set([at(T0)]);
+      s.listChartsFromServer = async () => [radar()];
+
+      await s.refreshSecondaryCharts();
+
+      expect(instant(s.secondaryChartList())).toBe(T0);
+    });
+
+    it('keeps it when the main chart stops showing it', async () => {
+      const { svc } = service(['radar'], ['a']);
+      const s = internals(svc);
+      s.chartCacheSignal.set([chart('a'), at(T0)]);
+      s.secondaryChartList.set([at(T0)]);
+      s.listChartsFromServer = async () => [chart('a'), radar()];
+
+      await svc.refreshCharts();
+      await settle();
+
+      expect(instant(s.secondaryChartList())).toBe(T0);
+      expect(s.hiddenChartInstants.has('radar')).toBe(false);
+    });
+
+    it('gives it to the main chart taking it up', async () => {
+      const { svc } = service(['radar'], ['a', 'radar']);
+      const s = internals(svc);
+      s.chartCacheSignal.set([chart('a')]);
+      s.secondaryChartList.set([at(T1)]);
+      const shown = radar();
+      shown[2] = true;
+      s.listChartsFromServer = async () => [chart('a'), shown];
+
+      await svc.refreshCharts();
+
+      expect(instant(s.chartCacheSignal())).toBe(T1);
+    });
+  });
 });
