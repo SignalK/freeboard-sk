@@ -26,6 +26,7 @@ import type { PointMeta } from '../skresources/components/route-reorder.util';
 import type { ChartTarget } from './map-targets';
 import type { MapTarget, TargetRule } from '../plotterext/actions';
 import type { PickCancelReason } from '../plotterext/map-pick';
+import type { S101Details } from './ol/lib/charts/s101-details';
 
 export interface IPopover {
   id: string | null;
@@ -52,6 +53,7 @@ export interface IPopover {
   alarm?: AlertData;
   routePoint?: ActiveRoutePoint;
   s57Feature?: Record<string, string | number>;
+  s101Feature?: S101Details;
   tidal?: { speedLabel: string; directionLabel: string };
   trackHistory?: {
     name: string;

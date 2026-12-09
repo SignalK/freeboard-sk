@@ -253,5 +253,7 @@
   { "feature": "route-following", "pr": 1503, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-06", "title": "feat(course): add a confirmed Stop Navigating button to the course panel" },
   { "feature": "waypoints", "pr": 1514, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-07", "title": "feat(plotterext): show a new filter's chip large, with a button to shrink it" },
   { "feature": "track-history", "pr": 1493, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-05", "title": "feat(tracks): offer my track history in the Tracks list" },
-  { "feature": "custom-map-symbols", "pr": 1509, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-06", "title": "feat(vessel): left/right variants of the vessel-self symbol override" }
+  { "feature": "custom-map-symbols", "pr": 1509, "kind": "enhanced", "since": "v3.6.0-beta.1", "date": "2026-12-06", "title": "feat(vessel): left/right variants of the vessel-self symbol override" },
+  { "feature": "waypoints", "pr": 1526, "kind": "enhanced", "date": "2026-12-07", "title": "feat(resources): tap an image in resource details to view it enlarged" },
+  { "feature": "notes", "pr": 1526, "kind": "enhanced", "date": "2026-12-07", "title": "feat(resources): tap an image in resource details to view it enlarged" }
 ]

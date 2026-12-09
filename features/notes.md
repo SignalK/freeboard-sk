@@ -23,7 +23,9 @@ directly, and the details view itself offers **Move**, **Edit**, and
 
 A note with rich content — an embedded image, or a graph like the one on a
 tide-station note — resizes its details dialog to fit, instead of clipping
-the content or forcing you to scroll in two directions.
+the content or forcing you to scroll in two directions. If a provider
+includes an image, tap it to see it enlarged; tap it again, or outside it,
+to close it.
 
 **The rest of the note options** live in that same **Settings → Resources →
 Notes** group. **Display Notes on Map** turns notes off entirely, and

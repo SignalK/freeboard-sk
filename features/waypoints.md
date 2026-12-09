@@ -67,10 +67,26 @@ changed.
 
 ## On the chart
 
-Tap a waypoint to open its details: the info panel, or the **Waypoint Details**
-dialog on a phone or with **Prefer Info-Panel** off (**Settings → Display**). They
-show its name, position and description and, for a structured waypoint, its
-fields. From the details:
+Tap a waypoint to see its details: its name, position and description and, for a
+structured waypoint, its fields. They open in one of two places, whichever you
+prefer:
+
+- **The Waypoint Details pop-up**, in the middle of the screen. It's larger, so
+  it suits waypoints with long descriptions.
+- **The info panel**, at the side of the chart, which keeps more of the chart in
+  view.
+
+Choose between them with **Prefer Info-Panel** in **Settings → Display**. On a
+narrow screen, such as a phone held upright, details always open in the pop-up.
+
+**Single Click for Waypoint Details**, in **Settings → Resources → Waypoints**,
+sets what a tap does first. When it's on, a tap opens the details straight away.
+When it's off, a tap first shows a small pop-up with the waypoint's position and
+actions, and **Info** there opens the details. Single click on suits the details
+pop-up, and single click off suits the info panel, but any combination works.
+Notes have the same option (see *Notes*).
+
+From the details:
 
 - **Move** lets you drag it to a new position. If you're navigating to it, your
   destination moves with it.
@@ -78,9 +94,13 @@ fields. From the details:
   stops navigating.
 - **Notes**, **Edit** and **Delete**. A read-only waypoint has no Edit.
 
-If you'd rather a tap show a small pop-up of these actions first, turn off
-**Settings → Resources → Waypoints → Single Click for Waypoint Details**. Actions
-that add-ons put on a waypoint are on right-click or long-press.
+If a waypoint provider on your server puts pictures in its waypoints'
+descriptions, tap one to see it enlarged, as large as the screen allows. Tap the
+picture, its ✕, or anywhere outside it to close it. A picture that is also a link
+opens the link instead. Pictures from providers in notes, routes and regions
+enlarge the same way.
+
+Actions that add-ons put on a waypoint are on right-click or long-press.
 
 Routes can be drawn through your waypoints (see *Route Planning*), and waypoints
 can be exported to a GPX file (see *Export to GPX*).
