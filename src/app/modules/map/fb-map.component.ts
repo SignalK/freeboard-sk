@@ -2291,7 +2291,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
       if (this.movingMap) {
         this.exitMovingMap.emit(true);
       }
-      const paneZoom = this.splitView.zoom();
+      // A synced pane already shows this chart's zoom; its own is set aside.
+      const paneZoom = this.splitView.synced() ? null : this.splitView.zoom();
       if (typeof paneZoom === 'number' && paneZoom > this.mapZoomLevel()) {
         this.mapZoomLevel.set(paneZoom);
         this.app.config.map.zoomLevel = paneZoom;
