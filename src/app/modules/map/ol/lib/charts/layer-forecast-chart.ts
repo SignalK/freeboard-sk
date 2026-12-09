@@ -4,7 +4,8 @@ import {
   effect,
   inject,
   input,
-  OnDestroy
+  OnDestroy,
+  untracked
 } from '@angular/core';
 
 import Feature from 'ol/Feature';
@@ -26,15 +27,15 @@ import { Stylist, type Catalogue } from '@dirkwa/s-100/render';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
+import { chartNightMode } from './chart-night-mode';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import {
-  cataloguePalette,
   datasetsInViews,
   type S102DatasetEntry as DatasetEntry,
   type S102DatasetList as DatasetList
 } from './s102.service';
-import { S101Service } from './s101.service';
+import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
 import {
   chartInstant,
@@ -106,9 +107,13 @@ export abstract class ForecastChartLayer<
     return Promise.resolve();
   }
 
-  /** The catalogue's symbols and colours in the palette of the S-57 colour table. */
+  /** The catalogue's symbols and colours in the palette of the S-101 charts. */
   protected stylist(catalogue: ForecastCatalogue): Stylist {
-    const palette = cataloguePalette(this.s57.options.colorTable);
+    const palette = s101Palette(
+      this.s57.options.s101Palette,
+      this.nightMode(),
+      catalogue.cat.palettes
+    );
     if (
       this.stylistFor?.key !== catalogue.key ||
       this.stylistFor.palette !== palette
@@ -151,6 +156,7 @@ export abstract class ForecastChartLayer<
   private s101 = inject(S101Service);
   private s57 = inject(S57Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
+  private readonly nightMode = chartNightMode();
   /** The product's catalogue, once loaded and prepared: nodes are drawn only after it. */
   protected catalogue?: ForecastCatalogue;
   private stylistFor?: { key: string; palette: string; stylist: Stylist };
@@ -198,6 +204,11 @@ export abstract class ForecastChartLayer<
         setChartExtent(this.layer, chart[1].bounds, map);
       }
     });
+    // The styles pick the palette up when they are drawn again.
+    effect(() => {
+      this.nightMode();
+      untracked(() => this.source.changed());
+    });
   }
 
   ngOnDestroy() {
@@ -230,7 +241,7 @@ export abstract class ForecastChartLayer<
     this.layer.set('chartFormat', chart[1].format);
     map.addLayer(this.layer);
     this.moveKey = map.on('moveend', () => this.update());
-    // The colour table picks the catalogue palette.
+    // The S-101 Colors setting picks the catalogue palette.
     this.refreshSub = this.s57.refresh.subscribe(() => this.source.changed());
     // The datasets in view are opened again in the reader that replaces it.
     this.lostSub = this.forecasts.lost.subscribe(() => {

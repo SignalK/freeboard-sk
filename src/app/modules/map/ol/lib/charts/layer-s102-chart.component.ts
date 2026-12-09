@@ -5,7 +5,8 @@ import {
   effect,
   inject,
   input,
-  OnDestroy
+  OnDestroy,
+  untracked
 } from '@angular/core';
 import { Subscription } from 'rxjs';
 
@@ -32,12 +33,17 @@ import type { S102Grid } from '@dirkwa/s-100/s102';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
+import { chartNightMode } from './chart-night-mode';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
-import { contextKey, S101Service, s101Context } from './s101.service';
 import {
-  cataloguePalette,
+  contextKey,
+  S101Service,
+  s101Context,
+  s101Palette
+} from './s101.service';
+import {
   datasetsInViews,
   depthSettingsKey,
   S102Service,
@@ -74,6 +80,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private s101 = inject(S101Service);
   private waterLevels = inject(WaterLevelService);
   private changeDetectorRef = inject(ChangeDetectorRef);
+  private readonly nightMode = chartNightMode();
 
   private group?: LayerGroup;
   private contourSource = new VectorSource<Feature>();
@@ -114,6 +121,10 @@ export class S102ChartLayerComponent implements OnDestroy {
         setChartExtent(this.group, chart[1].bounds, map);
       }
     });
+    effect(() => {
+      this.nightMode();
+      untracked(() => this.drawAgain());
+    });
   }
 
   ngOnDestroy() {
@@ -142,7 +153,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.group.set('chartType', chart[1].type);
     this.group.set('chartFormat', chart[1].format);
     map.addLayer(this.group);
-    // The S-57 settings carry the mariner's contours and colour table.
+    // The S-57 settings carry the mariner's contours and the S-101 palette.
     this.refreshSub = this.s57.refresh.subscribe(() => this.drawAgain());
     this.waterLevelSub = this.waterLevels.changed.subscribe(() =>
       this.drawAgain()
@@ -334,9 +345,18 @@ export class S102ChartLayerComponent implements OnDestroy {
   private draw(entry: LoadedDataset) {
     const settings = this.s57.options;
     const lookups = this.currentLookups();
-    const palette =
-      this.catalogue?.cat.palettes[cataloguePalette(settings.colorTable)];
-    if (!lookups || !palette) {
+    const palettes = this.catalogue?.cat.palettes;
+    if (!lookups || !palettes) {
+      return;
+    }
+    // Drawn in the palette of the S-101 charts beside them.
+    const paletteName = s101Palette(
+      settings.s101Palette,
+      this.nightMode(),
+      palettes
+    );
+    const palette = palettes[paletteName];
+    if (!palette) {
       return;
     }
     // The safety contour in the catalogue's colour for it (S-52 DEPSC).
@@ -347,9 +367,9 @@ export class S102ChartLayerComponent implements OnDestroy {
         ? adjustedDepths(grid, entry.verticalDatum, this.waterLevels.list())
         : undefined
     );
-    const key = `${depthSettingsKey(settings)}|${this.lookups?.key ?? ''}|${
-      depths.some((d) => d) ? this.waterLevels.version : ''
-    }`;
+    const key = `${depthSettingsKey(settings)}|${paletteName}|${
+      this.lookups?.key ?? ''
+    }|${depths.some((d) => d) ? this.waterLevels.version : ''}`;
     if (entry.drawn === key) {
       return;
     }
