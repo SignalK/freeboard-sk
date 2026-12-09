@@ -1158,4 +1158,17 @@ describe('SplitMapComponent: the status bar', () => {
     fixture.detectChanges();
     expect(shown(fixture)).toBe(true);
   });
+
+  // Without extension panels the split view has no menu, so the divider's
+  // button is the only way to sync.
+  it('lets the keyboard reach the sync button', () => {
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    const sync = (fixture.nativeElement as HTMLElement).querySelector(
+      'button.split-sync'
+    ) as HTMLButtonElement;
+
+    expect(sync.tabIndex).toBe(0);
+  });
 });

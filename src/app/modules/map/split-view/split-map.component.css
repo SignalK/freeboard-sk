@@ -100,8 +100,10 @@ fb-split-pane-frame {
   cursor: pointer;
 }
 
+/* A whole touch target (48px) below the swap button, so a tap between the
+   two reaches neither by mistake. */
 .split-sync {
-  top: calc(50% + 118px);
+  top: calc(50% + 122px);
 }
 
 .split-sync.on {
@@ -147,7 +149,7 @@ fb-split-pane-frame {
 
 :host(.stacked) .split-sync {
   top: -4px;
-  left: calc(75% - 118px);
+  left: calc(75% - 122px);
 }
 
 :host(.stacked) .split-grip mat-icon {
@@ -185,5 +187,5 @@ fb-split-pane-frame {
 
 :host(.stacked.swapped) .split-sync {
   top: calc(100% + 4px);
-  left: calc(75% - 118px);
+  left: calc(75% - 122px);
 }
