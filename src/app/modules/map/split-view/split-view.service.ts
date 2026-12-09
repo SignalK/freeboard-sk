@@ -124,7 +124,10 @@ export class SplitViewService {
   readonly secondaryCharts = computed(
     () => {
       const s = this.state();
-      return s.enabled && s.pane === null && s.ownCharts ? s.charts : undefined;
+      // A chosen extension panel that is no longer offered gives way to a
+      // second chart, which has a map although a panel is still chosen.
+      const chart = s.pane === null || this.secondary() !== null;
+      return s.enabled && chart && s.ownCharts ? s.charts : undefined;
     },
     { equal: sameCharts }
   );

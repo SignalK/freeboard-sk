@@ -185,6 +185,12 @@ export class SplitMapComponent implements OnInit, AfterViewInit, OnDestroy {
   private documentListeners: [string, (e: Event) => void][] = [];
 
   constructor() {
+    // An extension panel takes the second chart's place, and its map with it.
+    effect(() => {
+      if (this.pane()) {
+        untracked(() => this.split.setSecondaryMap(null));
+      }
+    });
     effect(() => {
       this.split.swapped();
       this.split.stacked();

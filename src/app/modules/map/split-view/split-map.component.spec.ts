@@ -1014,6 +1014,20 @@ describe('SplitMapComponent: what it follows and tells', () => {
     expect(announce).toHaveBeenLastCalledWith('Main chart active');
   });
 
+  it("lets go of the second chart's map when an extension panel takes its place", () => {
+    const { fixture, split } = open();
+    split.setSecondaryMap(new OlMap());
+
+    fixture.componentRef.setInput('pane', {
+      extension: 'radar-plugin',
+      extensionName: 'Radar',
+      panel: { id: 'ppi', title: 'Radar', url: 'ppi.html' }
+    });
+    fixture.detectChanges();
+
+    expect(split.secondaryMap()).toBeNull();
+  });
+
   it('centres on the vessel when set to follow it', () => {
     const { fixture, pane, split } = open();
     vessel.positionReceived = true;

@@ -225,6 +225,17 @@ describe("SplitViewService: the second chart's charts", () => {
     expect(split.secondaryCharts()).toEqual(['openseamap']);
   });
 
+  it('has them on the second chart shown when a chosen panel is no longer offered', () => {
+    const split = new SplitViewService();
+    split.toggle();
+    split.setCharts(['openseamap']);
+    split.show({ extension: 'radar-plugin', panel: 'ppi' });
+
+    split.setSecondaryMap(new OlMap());
+
+    expect(split.secondaryCharts()).toEqual(['openseamap']);
+  });
+
   it('lets the chart list act on the second chart pressed last, synced or not', () => {
     const split = new SplitViewService();
     split.toggle();

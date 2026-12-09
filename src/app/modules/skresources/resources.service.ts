@@ -2230,7 +2230,9 @@ export class SKResourceService {
     if (selected === null) {
       try {
         const all = this.appendOSM(await this.listChartsFromServer());
-        selected = all.map((c: FBChart) => c[0]);
+        // Another toggle may have given it a selection while this listed.
+        selected =
+          this.secondaryChartSelection() ?? all.map((c: FBChart) => c[0]);
       } catch (err) {
         this.app.debug('** secondaryChartSelected:', err);
         return;

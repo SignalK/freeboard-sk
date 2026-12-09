@@ -79,6 +79,24 @@ describe("the split view's second chart's own charts", () => {
     expect(setCharts).toHaveBeenCalledWith(['b']);
   });
 
+  it('keep both of two toggles made while the charts are listed', async () => {
+    const { svc } = service(undefined, null);
+    const own = signal<string[] | null | undefined>(undefined);
+    Object.assign(svc as unknown as Record<string, unknown>, {
+      splitView: {
+        secondaryCharts: own,
+        setCharts: (chosen: string[] | null) => own.set(chosen)
+      }
+    });
+
+    await Promise.all([
+      svc.secondaryChartSelected('a'),
+      svc.secondaryChartSelected('b')
+    ]);
+
+    expect(own()).toEqual([]);
+  });
+
   it("toggle within the second chart's own", async () => {
     const { svc, setCharts } = service(['a', 'b'], ['a']);
     await svc.secondaryChartSelected(['b']);
