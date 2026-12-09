@@ -556,6 +556,24 @@ describe('CourseService arrival circle', () => {
     ]);
   });
 
+  it('fails a route advance write the server never answers, and sends the next', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, putWithContext, parseHttpErrorResponse } = setup();
+      putWithContext.mockReturnValueOnce(new Subject<object>());
+
+      const stalled = service.setAutoAdvance('off');
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(await stalled).toBe(false);
+      expect(parseHttpErrorResponse).toHaveBeenCalled();
+
+      expect(await service.setAutoAdvance('either')).toBe(true);
+      expect(putWithContext).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a refused route advance setting', async () => {
     const { service, parseHttpErrorResponse } = setup(true);
 

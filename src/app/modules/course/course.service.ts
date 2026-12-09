@@ -6,7 +6,7 @@ import { SKResourceService, SKVessel } from '../skresources';
 import { CourseData, FBRoute, SKCourseApi, SKPosition } from 'src/app/types';
 import type { PointDestination } from '@signalk/server-api';
 import { HttpErrorResponse } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { followedPointIndex } from '../map/route-point-pick';
 
 /** A course value from the server, or null when it is missing. */
@@ -22,6 +22,9 @@ export const AUTO_ADVANCE_MODES = [
   'off'
 ] as const;
 export type AutoAdvance = (typeof AUTO_ADVANCE_MODES)[number];
+
+/** A route advance write the server never answers fails, so later ones go out. */
+const AUTO_ADVANCE_WRITE_TIMEOUT_MS = 10000;
 
 // ** Signal K course operations
 @Injectable({ providedIn: 'root' })
@@ -391,12 +394,14 @@ export class CourseService {
   private async putAutoAdvance(mode: AutoAdvance): Promise<boolean> {
     try {
       await firstValueFrom(
-        this.signalk.api.putWithContext(
-          this.app.skApiVersion,
-          'self',
-          'navigation/course/autoAdvance',
-          { value: mode }
-        )
+        this.signalk.api
+          .putWithContext(
+            this.app.skApiVersion,
+            'self',
+            'navigation/course/autoAdvance',
+            { value: mode }
+          )
+          .pipe(timeout(AUTO_ADVANCE_WRITE_TIMEOUT_MS))
       );
       return true;
     } catch (err) {
