@@ -990,6 +990,19 @@ describe('ChartListComponent — which pane the list acts on', () => {
     expect(match(fixture)).toBe('Match bottom');
   });
 
+  it('starts the list below the match row while it shows', () => {
+    const split = secondPressed();
+    split.setCharts(['a']);
+    const fixture = open();
+    const list = () =>
+      fixture.nativeElement.querySelector('.resources.charts') as HTMLElement;
+    expect(list().classList).toContain('with-match');
+
+    split.sameChartsAsMain();
+    fixture.detectChanges();
+    expect(list().classList).not.toContain('with-match');
+  });
+
   it("offers no match while the second chart shows the main chart's", () => {
     secondPressed();
     expect(match(open())).toBeUndefined();

@@ -36,6 +36,11 @@
     top: 160px;
 }
 
+/* Charts: the Match button's row under the title moves the list down. */
+.resourcelist .resources.charts.with-match {
+    top: 204px;
+}
+
 /* Vessel filter: inline "Filter: [Ship Type] [IMO Only]" by default. When the
    buddy-list plugin adds a third toggle, the row is stacked (label above the
    toggles) so all three fit; the list then starts lower to clear the taller
