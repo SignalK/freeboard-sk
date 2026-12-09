@@ -374,60 +374,76 @@ describe('AppComponent', () => {
 
   // #1389: the course panel's autopilot button engages and disengages.
   describe('the course panel autopilot button', () => {
-    const setup = (engaged: boolean) => {
-      const fixture = TestBed.createComponent(AppComponent);
-      const app = TestBed.inject(AppFacade);
-      app.featureFlags.update((f) =>
-        Object.assign({}, f, { autopilotApi: true })
-      );
-      app.data.vessels.self.autopilot.default = 'mock-pilot';
-      app.data.activeRoute = 'route-1';
-      (
-        fixture.componentInstance as unknown as {
-          navDataPanel: WritableSignal<{
-            show: boolean;
-            nextPointCtrl: boolean;
-            apEngaged: boolean;
-            apModeText: string;
-          }>;
+    afterEach(() => localStorage.removeItem(NAVDATA_MODE_KEY));
+    // Simple view keeps this button too, so it must behave the same there.
+    describe.each(['full', 'simple'] as const)('in %s view', (mode) => {
+      const setup = (engaged: boolean) => {
+        if (mode === 'simple') {
+          localStorage.setItem(NAVDATA_MODE_KEY, 'simple');
         }
-      ).navDataPanel.set({
-        show: true,
-        nextPointCtrl: false,
-        apEngaged: engaged,
-        apModeText: ''
+        const fixture = TestBed.createComponent(AppComponent);
+        const app = TestBed.inject(AppFacade);
+        app.featureFlags.update((f) =>
+          Object.assign({}, f, { autopilotApi: true })
+        );
+        app.data.vessels.self.autopilot.default = 'mock-pilot';
+        app.data.activeRoute = 'route-1';
+        (
+          fixture.componentInstance as unknown as {
+            navDataPanel: WritableSignal<{
+              show: boolean;
+              nextPointCtrl: boolean;
+              apEngaged: boolean;
+              apModeText: string;
+            }>;
+          }
+        ).navDataPanel.set({
+          show: true,
+          nextPointCtrl: false,
+          apEngaged: engaged,
+          apModeText: ''
+        });
+        fixture.detectChanges();
+        const toggle = vi
+          .spyOn(TestBed.inject(AutopilotService), 'toggleEngaged')
+          .mockResolvedValue();
+        const button = fixture.debugElement.query(
+          By.css(
+            mode === 'simple'
+              ? '.navdataSimpleButtons button.course-autopilot'
+              : 'button.course-autopilot'
+          )
+        );
+        return { button, toggle };
+      };
+
+      it('engages a disengaged pilot and looks off', () => {
+        const { button, toggle } = setup(false);
+        const el = button.nativeElement as HTMLButtonElement;
+        expect(el.classList).not.toContain('button-primary');
+        expect(el.getAttribute('aria-pressed')).toBe('false');
+        // In simple its name holds the word shown beside it.
+        expect(el.getAttribute('aria-label')).toBe(
+          mode === 'simple' ? 'Engage autopilot' : 'Autopilot'
+        );
+        expect(button.injector.get(MatTooltip).message).toBe(
+          'Engage Autopilot'
+        );
+        el.click();
+        expect(toggle).toHaveBeenCalledWith(false);
       });
-      fixture.detectChanges();
-      const toggle = vi
-        .spyOn(TestBed.inject(AutopilotService), 'toggleEngaged')
-        .mockResolvedValue();
-      const button = fixture.debugElement.query(
-        By.css('button.course-autopilot')
-      );
-      return { button, toggle };
-    };
 
-    it('engages a disengaged pilot and looks off', () => {
-      const { button, toggle } = setup(false);
-      const el = button.nativeElement as HTMLButtonElement;
-      expect(el.classList).not.toContain('button-primary');
-      expect(el.getAttribute('aria-pressed')).toBe('false');
-      expect(el.getAttribute('aria-label')).toBe('Autopilot');
-      expect(button.injector.get(MatTooltip).message).toBe('Engage Autopilot');
-      el.click();
-      expect(toggle).toHaveBeenCalledWith(false);
-    });
-
-    it('disengages an engaged pilot and shows it is on', () => {
-      const { button, toggle } = setup(true);
-      const el = button.nativeElement as HTMLButtonElement;
-      expect(el.classList).toContain('button-primary');
-      expect(el.getAttribute('aria-pressed')).toBe('true');
-      expect(button.injector.get(MatTooltip).message).toBe(
-        'Disengage Autopilot'
-      );
-      el.click();
-      expect(toggle).toHaveBeenCalledWith(true);
+      it('disengages an engaged pilot and shows it is on', () => {
+        const { button, toggle } = setup(true);
+        const el = button.nativeElement as HTMLButtonElement;
+        expect(el.classList).toContain('button-primary');
+        expect(el.getAttribute('aria-pressed')).toBe('true');
+        expect(button.injector.get(MatTooltip).message).toBe(
+          'Disengage Autopilot'
+        );
+        el.click();
+        expect(toggle).toHaveBeenCalledWith(true);
+      });
     });
   });
 
@@ -595,47 +611,61 @@ describe('AppComponent', () => {
 
   // #1391: the course panel's Stop Navigating button asks first.
   describe('the course panel Stop Navigating button', () => {
-    const press = (answer: { ok: boolean } | null) => {
-      const fixture = TestBed.createComponent(AppComponent);
-      const app = TestBed.inject(AppFacade);
-      app.data.activeRoute = 'route-1';
-      (
-        fixture.componentInstance as unknown as {
-          navDataPanel: WritableSignal<{
-            show: boolean;
-            nextPointCtrl: boolean;
-            apEngaged: boolean;
-            apModeText: string;
-          }>;
+    afterEach(() => localStorage.removeItem(NAVDATA_MODE_KEY));
+    // Simple view keeps this button too, so it must behave the same there.
+    describe.each(['full', 'simple'] as const)('in %s view', (mode) => {
+      const press = (answer: { ok: boolean } | null) => {
+        if (mode === 'simple') {
+          localStorage.setItem(NAVDATA_MODE_KEY, 'simple');
         }
-      ).navDataPanel.set({
-        show: true,
-        nextPointCtrl: false,
-        apEngaged: false,
-        apModeText: ''
+        const fixture = TestBed.createComponent(AppComponent);
+        const app = TestBed.inject(AppFacade);
+        app.data.activeRoute = 'route-1';
+        (
+          fixture.componentInstance as unknown as {
+            navDataPanel: WritableSignal<{
+              show: boolean;
+              nextPointCtrl: boolean;
+              apEngaged: boolean;
+              apModeText: string;
+            }>;
+          }
+        ).navDataPanel.set({
+          show: true,
+          nextPointCtrl: false,
+          apEngaged: false,
+          apModeText: ''
+        });
+        fixture.detectChanges();
+        const confirm = vi
+          .spyOn(app, 'showConfirm')
+          .mockReturnValue(of(answer));
+        const clear = vi
+          .spyOn(TestBed.inject(CourseService), 'clearCourse')
+          .mockImplementation(() => undefined);
+        const button = fixture.debugElement.query(
+          By.css(
+            mode === 'simple'
+              ? '.navdataSimpleButtons button.course-stop'
+              : 'button.course-stop'
+          )
+        ).nativeElement as HTMLButtonElement;
+        button.click();
+        return { confirm, clear, button };
+      };
+
+      it('stops navigating once the user confirms', () => {
+        const { confirm, clear, button } = press({ ok: true });
+        expect(button.getAttribute('aria-label')).toBe('Stop Navigating');
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(clear).toHaveBeenCalledTimes(1);
       });
-      fixture.detectChanges();
-      const confirm = vi.spyOn(app, 'showConfirm').mockReturnValue(of(answer));
-      const clear = vi
-        .spyOn(TestBed.inject(CourseService), 'clearCourse')
-        .mockImplementation(() => undefined);
-      const button = fixture.debugElement.query(By.css('button.course-stop'))
-        .nativeElement as HTMLButtonElement;
-      button.click();
-      return { confirm, clear, button };
-    };
 
-    it('stops navigating once the user confirms', () => {
-      const { confirm, clear, button } = press({ ok: true });
-      expect(button.getAttribute('aria-label')).toBe('Stop Navigating');
-      expect(confirm).toHaveBeenCalledTimes(1);
-      expect(clear).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps navigating when the user cancels', () => {
-      const { confirm, clear } = press(null);
-      expect(confirm).toHaveBeenCalledTimes(1);
-      expect(clear).not.toHaveBeenCalled();
+      it('keeps navigating when the user cancels', () => {
+        const { confirm, clear } = press(null);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(clear).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -894,14 +924,73 @@ describe('AppComponent', () => {
       expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(true);
     });
 
-    it('in simple: the values steered by, no buttons', () => {
+    it('in simple: the values steered by, the autopilot toggle and Stop', () => {
       const fixture = setup();
       choose(fixture, 'Simple view');
       expect(titles(fixture)).toEqual(['BRG', 'XTE', 'DTG']);
-      expect(has(fixture, '[svgicon="command-autopilot"]')).toBe(false);
+      expect(has(fixture, 'button.course-autopilot')).toBe(true);
+      expect(has(fixture, 'button.course-stop')).toBe(true);
       expect(has(fixture, 'route-nextpoint')).toBe(false);
       expect(has(fixture, '[mattooltip="Course Settings"]')).toBe(false);
-      expect(has(fixture, '[mattooltip="Stop Navigating"]')).toBe(false);
+      expect(has(fixture, '[mattooltip="Restart XTE"]')).toBe(false);
+      expect(has(fixture, '[mattooltip="Reverse route direction"]')).toBe(
+        false
+      );
+    });
+
+    // Simple view is mostly used on phones, which show no tooltips.
+    it('labels the buttons in simple, the autopilot by what a tap will do', () => {
+      const fixture = setup();
+      const labels = () =>
+        Array.from(
+          el(fixture).querySelectorAll('.navdataPanel .navdataButtonLabel'),
+          (l) => l.textContent!.trim()
+        );
+      expect(labels()).toEqual([]);
+
+      choose(fixture, 'Simple view');
+      expect(labels()).toEqual(['Engage', 'Stop']);
+
+      (
+        fixture.componentInstance as unknown as {
+          navDataPanel: WritableSignal<{ apEngaged?: boolean }>;
+        }
+      ).navDataPanel.update((p) => ({ ...p, apEngaged: true }));
+      fixture.detectChanges();
+      expect(labels()).toEqual(['Disengage', 'Stop']);
+    });
+
+    // On a phone the word is what gets tapped.
+    it('presses a button in simple when its label is tapped', () => {
+      const app = TestBed.inject(AppFacade);
+      app.featureFlags.update((f) => ({ ...f, autopilotApi: true }));
+      app.data.vessels.self.autopilot.default = 'mock-pilot';
+      const fixture = setup();
+      choose(fixture, 'Simple view');
+      const toggle = vi
+        .spyOn(TestBed.inject(AutopilotService), 'toggleEngaged')
+        .mockResolvedValue();
+      const confirm = vi.spyOn(app, 'showConfirm').mockReturnValue(of(null));
+      const label = (text: string) =>
+        Array.from(
+          el(fixture).querySelectorAll<HTMLElement>(
+            '.navdataSimpleButtons .navdataButtonLabel'
+          )
+        ).find((l) => l.textContent!.trim() === text)!;
+
+      label('Engage').click();
+      expect(toggle).toHaveBeenCalledTimes(1);
+      label('Stop').click();
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables the autopilot toggle in simple without an Autopilot API', () => {
+      const fixture = setup();
+      choose(fixture, 'Simple view');
+      const toggle = el(fixture).querySelector(
+        '.navdataSimpleButtons button.course-autopilot'
+      ) as HTMLButtonElement;
+      expect(toggle.disabled).toBe(true);
     });
 
     it('offers every mode from its menu, with the current one checked', () => {
