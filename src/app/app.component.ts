@@ -169,6 +169,14 @@ import {
 /** Per-device dismissal of the v1 track-interface notice. */
 const TRACK_API_NOTICE_KEY = 'fb-track-api-notice-dismissed';
 
+/** Distance units long enough that a cross-track error is a fraction of one. */
+const LONG_DISTANCE_UNITS: readonly string[] = [
+  'naut-mile',
+  'mile',
+  'kilometer',
+  'league'
+];
+
 @Component({
   selector: 'app-root',
   templateUrl: './app.component.html',
@@ -382,16 +390,17 @@ export class AppComponent {
     () => !this.app.kioskMode() && !!this.app.uiConfig().toolbarButtons
   );
   /**
-   * The cross-track error as the route bar shows it: three decimals while the
-   * number shown is under 10 (a fraction of a mile), one from there on (a
-   * distance in feet or metres).
+   * The cross-track error as the route bar shows it: to three decimals in a
+   * unit as long as a mile or a kilometre, where it is a fraction of one, and to
+   * one in feet or metres.
    */
   protected xteDisplay(xte: number): { value: string; symbol: string } {
     const path = COURSE_CALC_PATHS.crossTrackError;
-    const fine = this.app.formatValueParts(xte, 'm', { path, precision: 3 });
-    return Math.abs(Number(fine.value)) < 10
-      ? fine
-      : this.app.formatValueParts(xte, 'm', { path, precision: 1 });
+    const unit =
+      this.app.getPathDisplayUnits(path)?.targetUnit ??
+      this.app.config.units.distance;
+    const precision = LONG_DISTANCE_UNITS.includes(unit) ? 3 : 1;
+    return this.app.formatValueParts(xte, 'm', { path, precision });
   }
 
   /** How much of the nav data panel shows: full until the user picks. */

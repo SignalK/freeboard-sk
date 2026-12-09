@@ -74,7 +74,6 @@ import {
   LineStyleDef
 } from './modules/settings/components/linestyle-select.component';
 
-/** Parent Window message */
 /**
  * The `navigation.course.calcValues` paths whose display units the route bar
  * follows. `route.distance` is not a specification path, so the server has no
@@ -102,6 +101,7 @@ export interface DisplayOptions {
   unit?: SI_BASE_UNIT | TARGET_UNIT;
 }
 
+/** Parent Window message */
 interface ParentMessage {
   settings?: {
     autoNightMode?: boolean;
@@ -821,6 +821,9 @@ export class AppFacade extends InfoService {
       });
     });
   }
+
+  /** Per-path display units already warned about as unusable (path|unit). */
+  private invalidDisplayUnits = new Set<string>();
 
   /**
    * Returns the per-path display-unit override for a Signal K path, or undefined
@@ -1707,10 +1710,15 @@ export class AppFacade extends InfoService {
           return { value: nv, symbol };
         } catch {
           // Malformed server-published displayUnits (e.g. unknown targetUnit) —
-          // warn and fall back to the category preset.
-          console.warn(
-            `formatValueForDisplay: invalid displayUnits for path "${options?.path}" — falling back to category preset.`
-          );
+          // warn and fall back to the category preset. Once per path and unit:
+          // a panel such as the route bar formats on every change detection.
+          const key = `${options?.path}|${displayUnits.targetUnit}`;
+          if (!this.invalidDisplayUnits.has(key)) {
+            this.invalidDisplayUnits.add(key);
+            console.warn(
+              `formatValueForDisplay: invalid displayUnits for path "${options?.path}" — falling back to category preset.`
+            );
+          }
         }
       }
 

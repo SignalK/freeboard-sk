@@ -360,6 +360,29 @@ describe('AppFacade.formatValueParts (#1542)', () => {
   });
 });
 
+describe('AppFacade unusable per-path display units', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('warns once per path and unit, not on every format', () => {
+    TestBed.configureTestingModule({});
+    const app = TestBed.inject(AppFacade);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    app.setPathDisplayUnits(COURSE_CALC_PATHS.distance, {
+      category: 'distance',
+      targetUnit: 'furlong',
+      symbol: 'fur'
+    });
+    const path = COURSE_CALC_PATHS.distance;
+    app.formatValueForDisplay(2000, 'm', { path });
+    app.formatValueForDisplay(2000, 'm', { path });
+    expect(warn).toHaveBeenCalledTimes(1);
+    // falls back to the category preset
+    expect(app.formatValueForDisplay(2000, 'm', { path })).toBe(
+      app.formatValueForDisplay(2000, 'm')
+    );
+  });
+});
+
 describe('AppFacade course value display units (#1542)', () => {
   it('fetches the display units of the course values the route bar shows', () => {
     const get = vi.fn(() => of({}));

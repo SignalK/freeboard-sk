@@ -921,15 +921,21 @@ describe('AppComponent', () => {
       });
     });
 
-    it('shows the cross-track error to three decimals under 10, one above', () => {
+    it('shows the cross-track error to three decimals in miles, one in feet', () => {
       const app = TestBed.inject(AppFacade);
+      app.setPathDisplayUnits(COURSE_CALC_PATHS.crossTrackError, {
+        category: 'distance',
+        targetUnit: 'mile',
+        symbol: 'mi'
+      });
+      expect(shown(setup({ crossTrackError: -150 }))['XTE']).toBe('-0.093 mi');
       app.setPathDisplayUnits(COURSE_CALC_PATHS.crossTrackError, {
         category: 'distance',
         targetUnit: 'foot',
         symbol: 'ft'
       });
       expect(shown(setup({ crossTrackError: -150 }))['XTE']).toBe('-492.1 ft');
-      expect(shown(setup({ crossTrackError: 2 }))['XTE']).toBe('6.562 ft');
+      expect(shown(setup({ crossTrackError: 2 }))['XTE']).toBe('6.6 ft');
     });
 
     // route.distance has no metadata of its own, so both DTGs take the
