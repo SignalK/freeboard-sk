@@ -205,9 +205,17 @@ mat-nav-list {
     height: 20px;
 }
 
-/* The simple panel is small enough to show whole: it never scrolls. */
+/* The simple panel is small enough to show whole: it never scrolls. Its
+   values sit on its buttons' row. */
 .navdataScroll.navdataFixed {
     overflow-x: hidden;
+    flex-direction: column;
+}
+
+/* Values as tall as their text in simple, so the space left under them is
+   all the buttons' row's. */
+.navdataScroll.navdataFixed ::ng-deep .dial-text {
+    height: auto;
 }
 
 /* Low enough to fit under the move handle, in the scrollbar's strip. */
@@ -315,4 +323,38 @@ mat-nav-list {
     top: calc(var(--fb-chart-top, 0px) + 60px);
     left: calc(var(--fb-chart-left, 0px) + 56px);
     width: 50px;
+}
+
+/* Simple's buttons: a row that takes the space under the values, so it sits
+   centred between them and the panel's bottom edge. */
+.navdataSimpleButtons {
+    flex: 1;
+    min-height: 24px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+}
+
+.navdataSimpleButton {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.navdataSimpleButtons .mat-mdc-icon-button {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+}
+
+/* Matches .dial-text-units in lib/components/dial-text.css. */
+.navdataButtonLabel {
+    font-family: roboto;
+    font-size: 10pt;
+}
+
+@media only screen and (max-width: 760px) {
+    .navdataButtonLabel {
+        font-size: 8pt;
+    }
 }

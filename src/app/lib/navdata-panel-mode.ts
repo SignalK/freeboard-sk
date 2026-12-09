@@ -3,7 +3,8 @@
  *
  * - `full`: every control and value.
  * - `simple`: the values steered by: bearing (BRG), cross-track error (XTE)
- *   and distance (DTG) to the next point. The buttons are in full.
+ *   and distance (DTG) to the next point, with the autopilot toggle and Stop.
+ *   The other buttons are in full.
  * - `hidden`: only the button that brings the panel back.
  */
 export type NavPanelMode = 'full' | 'simple' | 'hidden';

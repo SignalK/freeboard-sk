@@ -878,6 +878,42 @@
               (clearance)="navDataBottom.set($event)"
               (besideLeftToolbar)="navDataBesideToolbar.set($event)"
             >
+              <!-- The autopilot toggle and Stop, shared by full and simple. -->
+              <ng-template #courseAutopilotButton>
+                <!-- Engages and disengages the pilot directly; the
+                 Autopilot Console has the rest of its controls. -->
+                <button
+                  mat-icon-button
+                  class="course-autopilot"
+                  aria-label="Autopilot"
+                  [class.button-primary]="navDataPanel().apEngaged"
+                  [attr.aria-pressed]="navDataPanel().apEngaged"
+                  [matTooltip]="
+                    navDataPanel().apEngaged
+                      ? 'Disengage Autopilot'
+                      : 'Engage Autopilot'
+                  "
+                  matTooltipPosition="above"
+                  [disabled]="
+                    !app.featureFlags().autopilotApi ||
+                    !app.data.vessels.self.autopilot.default
+                  "
+                  (click)="autopilot.toggleEngaged(navDataPanel().apEngaged)"
+                >
+                  <mat-icon class="ob" svgIcon="command-autopilot"></mat-icon>
+                </button>
+              </ng-template>
+              <ng-template #courseStopButton>
+                <button
+                  mat-icon-button
+                  class="course-stop"
+                  matTooltip="Stop Navigating"
+                  aria-label="Stop Navigating"
+                  (click)="confirmStopNavigating()"
+                >
+                  <mat-icon>stop</mat-icon>
+                </button>
+              </ng-template>
               @if (navDataHasContent()) {
                 <div class="mat-app-background navdataSide">
                   <!-- One menu in every mode, so each mode is one choice away
@@ -971,8 +1007,9 @@
                   navDataMode() !== 'hidden'
                 ) {
                   <div style="display: flex; flex-wrap: nowrap">
-                    <!-- Simple keeps only the values steered by (BRG, XTE and the
-                         distance to the point); the buttons are in full. -->
+                    <!-- Simple shows only the values steered by (BRG, XTE and
+                         the distance to the point); its two buttons sit in the
+                         strip under them. -->
                     @if (navDataMode() === 'full') {
                       <div class="mat-app-background" style="display: flex">
                         <div style="width: 40px">
@@ -987,33 +1024,9 @@
                             ></mat-icon>
                           </button>
                           <br />
-                          <!-- Engages and disengages the pilot directly; the
-                             Autopilot Console has the rest of its controls. -->
-                          <button
-                            mat-icon-button
-                            class="course-autopilot"
-                            aria-label="Autopilot"
-                            [class.button-primary]="navDataPanel().apEngaged"
-                            [attr.aria-pressed]="navDataPanel().apEngaged"
-                            [matTooltip]="
-                              navDataPanel().apEngaged
-                                ? 'Disengage Autopilot'
-                                : 'Engage Autopilot'
-                            "
-                            matTooltipPosition="above"
-                            [disabled]="
-                              !app.featureFlags().autopilotApi ||
-                              !app.data.vessels.self.autopilot.default
-                            "
-                            (click)="
-                              autopilot.toggleEngaged(navDataPanel().apEngaged)
-                            "
-                          >
-                            <mat-icon
-                              class="ob"
-                              svgIcon="command-autopilot"
-                            ></mat-icon>
-                          </button>
+                          <ng-container
+                            *ngTemplateOutlet="courseAutopilotButton"
+                          ></ng-container>
                         </div>
                         <div>
                           <button
@@ -1043,15 +1056,9 @@
                           </button>
                         </div>
                         <div>
-                          <button
-                            mat-icon-button
-                            class="course-stop"
-                            matTooltip="Stop Navigating"
-                            aria-label="Stop Navigating"
-                            (click)="confirmStopNavigating()"
-                          >
-                            <mat-icon>stop</mat-icon>
-                          </button>
+                          <ng-container
+                            *ngTemplateOutlet="courseStopButton"
+                          ></ng-container>
                         </div>
                       </div>
                     }
@@ -1130,6 +1137,32 @@
                       >
                       </ap-dial-eta>
                     }
+                  </div>
+                }
+                <!-- Simple's buttons, the two wanted in a hurry, centred in the
+                     space under the values. No tooltips on a phone, where
+                     simple is mostly used, so each is labelled like a value's
+                     units. -->
+                @if (
+                  navDataMode() === 'simple' &&
+                  app.config.ui.showCourseData &&
+                  navDataPanel().show
+                ) {
+                  <div class="mat-app-background navdataSimpleButtons">
+                    <div class="navdataSimpleButton">
+                      <ng-container
+                        *ngTemplateOutlet="courseAutopilotButton"
+                      ></ng-container>
+                      <span class="navdataButtonLabel">{{
+                        navDataPanel().apEngaged ? 'Disengage' : 'Engage'
+                      }}</span>
+                    </div>
+                    <div class="navdataSimpleButton">
+                      <ng-container
+                        *ngTemplateOutlet="courseStopButton"
+                      ></ng-container>
+                      <span class="navdataButtonLabel">Stop</span>
+                    </div>
                   </div>
                 }
               </div>
