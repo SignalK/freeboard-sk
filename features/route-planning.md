@@ -51,10 +51,20 @@ Modify. Dragging a point onto a waypoint snaps and links it the same way, and
 so does clicking a waypoint past the route's end to extend it. A linked point
 stays on its waypoint through a small nudge; drag it clearly away to unlink
 it.
-**Undo** steps back through your edits one at a time. The card's commit
-action saves your changes — labeled **Save** for a route that isn't stored
-yet, **Finish** for one that is — and **Cancel** (or the ✕) discards them,
-with no separate "save changes?" prompt to answer.
+**Undo** steps back through your edits one at a time. **Save** keeps your
+changes and **Cancel** (or the ✕) discards them, with no separate "save
+changes?" prompt to answer.
+
+**A smaller card, or one out of the way.** On a small screen the editing card
+can cover the part of the chart you're working on. **Compact view** in its
+title bar shrinks it to the title bar, the running distance, and **Undo** and
+**Finish** (**Save** when modifying) as icons; the title bar's ✕ cancels.
+**Show details** brings back the full card with its steps and labelled
+buttons. The card opens in full until you choose, and each device remembers
+your choice. To move the card, drag the four-arrow handle in its title bar:
+it follows straight away. You can also press anywhere on it that isn't a
+button and move it (on a touchscreen, hold first). Double-click or double-tap
+it to put it back. Each device remembers where you left it.
 
 **Reordering points** works on any route, saved or not. Open **Points**
 from the route's actions to drag its waypoints into a new order; on an

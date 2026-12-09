@@ -260,5 +260,8 @@
   { "feature": "s100-charts", "pr": 1528, "kind": "enhanced", "date": "2026-12-08", "title": "feat(charts): show S-101 feature details on click" },
   { "feature": null, "pr": 1529, "kind": "skip", "reason": "perf: S-101 cells load without freezing the display; nothing visible changes" },
   { "feature": "s100-charts", "pr": 1530, "kind": "enhanced", "date": "2026-12-08", "title": "fix(charts): reduce clutter on S-101 charts at small scales" },
-  { "feature": "s100-charts", "pr": 1522, "kind": "enhanced", "date": "2026-12-09", "title": "feat(charts): draw S-102 depths, S-104 water levels and S-111 currents" }
+  { "feature": "s100-charts", "pr": 1522, "kind": "enhanced", "date": "2026-12-09", "title": "feat(charts): draw S-102 depths, S-104 water levels and S-111 currents" },
+  { "feature": "route-following", "pr": 1474, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): give the route bar full, simple and hidden modes" },
+  { "feature": "route-planning", "pr": 1475, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): let the route editing card go compact and be moved" },
+  { "feature": "route-following", "pr": 1539, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): show the autopilot toggle and Stop in the route bar's simple view" }
 ]
