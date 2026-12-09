@@ -867,11 +867,14 @@ describe('AppComponent', () => {
           '.cdk-overlay-container [role="menuitemradio"]'
         )
       );
+    // Clicking the trigger of an open menu closes it, so open only if shut.
     const openMenu = (fixture: ComponentFixture<AppComponent>) => {
-      modeButton(fixture).click();
-      fixture.detectChanges();
+      if (modeButton(fixture).getAttribute('aria-expanded') !== 'true') {
+        modeButton(fixture).click();
+        fixture.detectChanges();
+      }
       return menuItems().map((b) => ({
-        label: b.textContent!.replace('check', '').trim(),
+        label: b.querySelector('span')!.textContent!.trim(),
         checked: b.getAttribute('aria-checked') === 'true'
       }));
     };

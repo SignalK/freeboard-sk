@@ -881,7 +881,7 @@
               @if (navDataHasContent()) {
                 <div class="mat-app-background navdataSide">
                   <!-- One menu in every mode, so each mode is one choice away
-                       from the others (#1533). -->
+                       from the others. -->
                   <button
                     mat-icon-button
                     matTooltip="Panel view"
@@ -919,7 +919,7 @@
                       (click)="setNavDataMode('full')"
                     >
                       <mat-icon>{{
-                        navDataMode() === 'full' ? 'check' : ''
+                        navDataMode() === 'full' ? 'check' : 'open_in_full'
                       }}</mat-icon>
                       <span>Full view</span>
                     </button>
@@ -930,7 +930,9 @@
                       (click)="setNavDataMode('simple')"
                     >
                       <mat-icon>{{
-                        navDataMode() === 'simple' ? 'check' : ''
+                        navDataMode() === 'simple'
+                          ? 'check'
+                          : 'close_fullscreen'
                       }}</mat-icon>
                       <span>Simple view</span>
                     </button>
@@ -941,7 +943,7 @@
                         aria-checked="false"
                         (click)="setNavDataMode('hidden')"
                       >
-                        <mat-icon></mat-icon>
+                        <mat-icon>visibility_off</mat-icon>
                         <span>Hide panel</span>
                       </button>
                     }
