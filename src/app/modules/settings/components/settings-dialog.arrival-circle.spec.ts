@@ -322,6 +322,32 @@ describe('settings dialog — arrival circle', () => {
     );
   });
 
+  it('keeps the selector, showing no mode, when the server cannot be read after a refusal', async () => {
+    serverMode = 'either';
+    setAutoAdvance = vi.fn(() => {
+      serverMode = undefined;
+      return Promise.resolve(false);
+    });
+    fixture.destroy();
+    await createDialog();
+
+    await chooseServerAdvance('Perpendicular passed');
+    await vi.waitFor(async () =>
+      expect((await serverAdvanceField())?.textContent).toContain(
+        'could not be read'
+      )
+    );
+    const field = await serverAdvanceField();
+    expect(
+      field?.querySelector('.mat-mdc-select-value')?.textContent
+    ).not.toContain('Perpendicular passed');
+
+    serverMode = 'perpendicular';
+    setAutoAdvance = vi.fn(() => Promise.resolve(true));
+    await chooseServerAdvance('Perpendicular passed');
+    expect(setAutoAdvance).toHaveBeenCalledWith('perpendicular');
+  });
+
   it('shows the previous choice again when the server refuses it', async () => {
     serverMode = 'either';
     setAutoAdvance = vi.fn(() => Promise.resolve(false));

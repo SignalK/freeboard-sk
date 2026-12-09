@@ -783,20 +783,26 @@
                   </div>
                 </div>
 
-                @if (serverAutoAdvance(); as mode) {
+                @if (serverHasAutoAdvance()) {
                 <div class="setting-card-row" style="padding-bottom: 10px">
                   <div class="setting-card-row-item">
                     <mat-form-field style="width: 100%">
                       <mat-label>Server advances the route</mat-label>
                       <mat-select
                         matTooltip="When the Signal K server moves a followed route on to its next point. Applies to every client of this server."
-                        [value]="mode"
+                        [value]="serverAutoAdvance()"
                         (selectionChange)="onServerAutoAdvanceChange($event.value)"
                       >
                         @for(o of autoAdvanceOptions; track o[0]) {
                         <mat-option [value]="o[0]">{{o[1]}}</mat-option>
                         }
                       </mat-select>
+                      @if (!serverAutoAdvance()) {
+                      <mat-hint
+                        >The server's setting could not be read. Choose again to
+                        set it.</mat-hint
+                      >
+                      }
                     </mat-form-field>
                   </div>
                 </div>

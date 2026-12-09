@@ -123,6 +123,8 @@ export class SettingsDialog implements OnInit {
   protected watchRanges = [926, 1852, 2778, 5556, 11112];
   /** The server's route advance setting; undefined where the server has none. */
   protected serverAutoAdvance = signal<AutoAdvance | undefined>(undefined);
+  /** Whether the server reported a route advance setting when Settings opened. */
+  protected serverHasAutoAdvance = signal(false);
   protected readonly autoAdvanceOptions: Array<[AutoAdvance, string]> = [
     ['either', 'Arrival circle or perpendicular'],
     ['arrivalCircle', 'Arrival circle'],
@@ -247,6 +249,7 @@ export class SettingsDialog implements OnInit {
     this.refreshRadars();
     this.course.getAutoAdvance().then((mode) => {
       this.serverAutoAdvance.set(mode);
+      this.serverHasAutoAdvance.set(mode !== undefined);
     });
   }
 
@@ -254,7 +257,7 @@ export class SettingsDialog implements OnInit {
    * The server applies the choice to every client at once, so it is sent
    * right away. Only the newest choice is answered on screen: a refused one
    * shows the setting the server holds, read again since another dialog may
-   * have changed it meanwhile.
+   * have changed it meanwhile, or none when that read fails.
    */
   protected async onServerAutoAdvanceChange(mode: AutoAdvance) {
     this.serverAutoAdvance.set(mode);
