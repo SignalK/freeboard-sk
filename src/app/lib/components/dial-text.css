@@ -5,9 +5,12 @@
     border: transparent 1px solid;
 }
 
+/* One line, so a narrow value can't wrap its "(RT)" subtitle and drop the
+   value below the others when the route bar is squeezed. */
 .dial-text-title {
     font-size: 12pt;
     font-weight: 500;
+    white-space: nowrap;
 }
 
 .dial-text-subtitle {

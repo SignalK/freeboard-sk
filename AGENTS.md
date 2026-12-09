@@ -106,8 +106,10 @@ live.)
   user's unit preferences — a per-path server override (`meta.displayUnits`) when a
   `path` is given, otherwise the category preset — and returns the value with its
   symbol. Pass `path` whenever the value maps to a Signal K path; derived/computed
-  values omit it. Don't call `Convert` directly for display — `Convert` is the pure
-  primitive for geometry and numeric math only. See
+  values omit it. `formatValueParts()` is the same funnel with the value and symbol
+  returned apart, for a display that shows them separately. Don't call `Convert`
+  directly for display — `Convert` is the pure primitive for geometry and numeric
+  math only. See
   [`docs/signalk/unit-preferences.md`](docs/signalk/unit-preferences.md).
 - **Map coordinates → keep render space and data space separate.** The map deals
   with two coordinate spaces and must not confuse them:

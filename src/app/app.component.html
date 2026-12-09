@@ -1084,33 +1084,46 @@
                       >
                       </ap-dial-text>
                     }
-                    @if (course.courseData().bearing.value; as brg) {
+                    <!-- A course value of 0 is shown; only a missing one
+                       (null) hides its dial. -->
+                    @let bearing = course.courseData().bearing;
+                    @if (bearing.value !== null) {
+                      @let brg =
+                        app.formatValueParts(bearing.value, 'rad', {
+                          path:
+                            bearing.type === 'M'
+                              ? courseCalcPaths.bearingMagnetic
+                              : courseCalcPaths.bearingTrue
+                        });
                       <ap-dial-text
                         [title]="'BRG'"
-                        [value]="brg.toFixed(1)"
-                        [units]="
-                          course.courseData().bearing.type === 'M'
-                            ? 'deg (M)'
-                            : 'deg (T)'
-                        "
+                        [value]="brg.value"
+                        [units]="brg.symbol + ' (' + bearing.type + ')'"
                       >
                       </ap-dial-text>
                     }
-                    @if (course.courseData().xte; as xte) {
+                    @let xte = course.courseData().xte;
+                    @if (xte !== null) {
+                      @let x = xteDisplay(xte);
                       <ap-dial-text
                         [title]="'XTE'"
-                        [value]="xte > 10 ? xte.toFixed(1) : xte.toFixed(3)"
-                        [units]="convert.getSymbol(app.config.units.distance)"
+                        [value]="x.value"
+                        [units]="x.symbol"
                       >
                       </ap-dial-text>
                     }
                     @if (navDataMode() === 'full' && app.data.activeRoute) {
-                      @if (course.courseData().route.dtg; as dtg) {
+                      @let routeDtg = course.courseData().route.dtg;
+                      @if (routeDtg !== null) {
+                        @let d =
+                          app.formatValueParts(routeDtg, 'm', {
+                            path: courseCalcPaths.distance
+                          });
                         <ap-dial-text
                           [title]="'DTG'"
                           subTitle="RT"
-                          [value]="dtg.toFixed(1)"
-                          [units]="convert.getSymbol(app.config.units.distance)"
+                          [value]="d.value"
+                          [units]="d.symbol"
                         >
                         </ap-dial-text>
                       }
@@ -1129,11 +1142,16 @@
                       >
                       </ap-dial-eta>
                     }
-                    @if (course.courseData().dtg; as dtg) {
+                    @let dtg = course.courseData().dtg;
+                    @if (dtg !== null) {
+                      @let d =
+                        app.formatValueParts(dtg, 'm', {
+                          path: courseCalcPaths.distance
+                        });
                       <ap-dial-text
                         [title]="'DTG'"
-                        [value]="dtg.toFixed(1)"
-                        [units]="convert.getSymbol(app.config.units.distance)"
+                        [value]="d.value"
+                        [units]="d.symbol"
                       >
                       </ap-dial-text>
                     }

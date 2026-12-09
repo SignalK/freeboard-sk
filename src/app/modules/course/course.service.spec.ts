@@ -41,24 +41,87 @@ function vesselWith(distance: number, routeDistance: number): SKVessel {
 describe('CourseService route DTG (#414)', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
-  it('derives route.dtg from route.distance, not the next-point distance (km)', () => {
+  it('derives route.dtg from route.distance, not the next-point distance', () => {
     const service = setup('kilometer');
     // 200 m to next point, 5000 m remaining on the route.
     service.parseSelf(vesselWith(200, 5000));
 
     const c = service.courseData();
-    expect(c.dtg).toBeCloseTo(0.2, 6); // next-point DTG: 200 m
-    expect(c.route.dtg).toBeCloseTo(5.0, 6); // route DTG: 5000 m — not 0.2
-    expect(c.route.dtg).not.toBeCloseTo(c.dtg as number, 6);
+    expect(c.dtg).toBe(200);
+    expect(c.route.dtg).toBe(5000);
   });
+});
 
-  it('derives route.dtg from route.distance (nautical miles)', () => {
+// The route bar formats these through formatValueForDisplay(), so the
+// service keeps them as the server sends them (#1542).
+describe('CourseService course values in SI units (#1542)', () => {
+  beforeEach(() => TestBed.resetTestingModule());
+
+  const calcs = (courseCalcs: SKVessel['courseCalcs']) =>
+    ({ courseCalcs }) as unknown as SKVessel;
+
+  for (const unit of ['kilometer', 'naut-mile'] as const) {
+    it(`keeps metres and radians whatever the distance unit (${unit})`, () => {
+      const service = setup(unit);
+      service.parseSelf(
+        calcs({
+          crossTrackError: -25,
+          bearingTrue: 1.5,
+          distance: 200,
+          'route.distance': 5000
+        })
+      );
+
+      const c = service.courseData();
+      expect(c.xte).toBe(-25);
+      expect(c.bearing).toEqual({ value: 1.5, type: 'T' });
+      expect(c.bearingTrue).toBe(1.5);
+      expect(c.dtg).toBe(200);
+      expect(c.route.dtg).toBe(5000);
+    });
+  }
+
+  it('keeps a value of 0, which is not a missing one', () => {
     const service = setup('naut-mile');
-    service.parseSelf(vesselWith(200, 5000));
+    service.parseSelf(
+      calcs({
+        crossTrackError: 0,
+        bearingTrue: 0,
+        distance: 0,
+        'route.distance': 0
+      })
+    );
 
     const c = service.courseData();
-    expect(c.dtg).toBeCloseTo(200 / 1852, 6);
-    expect(c.route.dtg).toBeCloseTo(5000 / 1852, 6);
+    expect(c.xte).toBe(0);
+    expect(c.bearing.value).toBe(0);
+    expect(c.dtg).toBe(0);
+    expect(c.route.dtg).toBe(0);
+  });
+
+  it('clears a value the server sends as null', () => {
+    const service = setup('naut-mile');
+    service.parseSelf(calcs({ crossTrackError: 25, distance: 200 }));
+    service.parseSelf(
+      calcs({
+        crossTrackError: null,
+        distance: null
+      } as unknown as SKVessel['courseCalcs'])
+    );
+
+    const c = service.courseData();
+    expect(c.xte).toBeNull();
+    expect(c.dtg).toBeNull();
+  });
+
+  it('takes the magnetic bearing when the heading setting is magnetic', () => {
+    const service = setup('naut-mile');
+    (
+      TestBed.inject(AppFacade) as unknown as { useMagnetic: boolean }
+    ).useMagnetic = true;
+    service.parseSelf(calcs({ bearingTrue: 1, bearingMagnetic: 0.9 }));
+
+    expect(service.courseData().bearing).toEqual({ value: 0.9, type: 'M' });
   });
 });
 

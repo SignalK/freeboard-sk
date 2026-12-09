@@ -41,7 +41,7 @@ import {
   TTGDialComponent
 } from './lib/components';
 
-import { AppFacade } from './app.facade';
+import { AppFacade, COURSE_CALC_PATHS } from './app.facade';
 import { InfoPanelFacade, InfoPanelComponent } from './modules/info-panel';
 import { SignalKClient } from 'signalk-client-angular';
 import { WakeLockService } from 'src/app/lib/services';
@@ -93,7 +93,7 @@ import {
   WeatherListComponent
 } from 'src/app/modules';
 
-import { Convert } from 'src/app/lib/convert';
+import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
 import {
@@ -168,6 +168,14 @@ import {
 
 /** Per-device dismissal of the v1 track-interface notice. */
 const TRACK_API_NOTICE_KEY = 'fb-track-api-notice-dismissed';
+
+/** Distance units long enough that a cross-track error is a fraction of one. */
+const LONG_DISTANCE_UNITS: readonly string[] = [
+  'naut-mile',
+  'mile',
+  'kilometer',
+  'league'
+];
 
 @Component({
   selector: 'app-root',
@@ -298,7 +306,7 @@ export class AppComponent {
   // external resources
   protected vidUrl = signal<SafeResourceUrl | null>(null);
 
-  protected convert = Convert;
+  protected courseCalcPaths = COURSE_CALC_PATHS;
   protected toolbarMenuLabel = toolbarMenuLabel;
   private obsList: Subscription[] = [];
   private streamOptions: {
@@ -381,6 +389,24 @@ export class AppComponent {
   protected navDataCanHide = computed(
     () => !this.app.kioskMode() && !!this.app.uiConfig().toolbarButtons
   );
+  /**
+   * The cross-track error as the route bar shows it: to three decimals in a
+   * unit as long as a mile or a kilometre, where it is a fraction of one, and in
+   * whole feet or metres, as the funnel shows any short distance. The unit is
+   * the one the funnel will use: a per-path override it cannot convert falls
+   * back to the distance setting.
+   */
+  protected xteDisplay(xte: number): { value: string; symbol: string } {
+    const path = COURSE_CALC_PATHS.crossTrackError;
+    const override = this.app.getPathDisplayUnits(path)?.targetUnit;
+    const unit =
+      override && Convert.targetUnits('m').includes(override as TARGET_UNIT)
+        ? override
+        : this.app.config.units.distance;
+    const precision = LONG_DISTANCE_UNITS.includes(unit) ? 3 : 0;
+    return this.app.formatValueParts(xte, 'm', { path, precision });
+  }
+
   /** How much of the nav data panel shows: full until the user picks. */
   protected navDataMode = computed(() => {
     const mode = this.navDataChosenMode() ?? 'full';
