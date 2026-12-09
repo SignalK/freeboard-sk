@@ -206,7 +206,7 @@ mat-nav-list {
 }
 
 /* The simple panel is small enough to show whole: it never scrolls. Its
-   values sit on its buttons' row. */
+   values sit above its buttons' row. */
 .navdataScroll.navdataFixed {
     overflow-x: hidden;
     flex-direction: column;
@@ -339,6 +339,11 @@ mat-nav-list {
     display: flex;
     align-items: center;
     gap: 2px;
+}
+
+/* A disabled button's label looks disabled too. */
+.navdataSimpleButton:has(button:disabled) .navdataButtonLabel {
+    opacity: 0.38;
 }
 
 .navdataSimpleButtons .mat-mdc-icon-button {

@@ -408,7 +408,11 @@ describe('AppComponent', () => {
           .spyOn(TestBed.inject(AutopilotService), 'toggleEngaged')
           .mockResolvedValue();
         const button = fixture.debugElement.query(
-          By.css('button.course-autopilot')
+          By.css(
+            mode === 'simple'
+              ? '.navdataSimpleButtons button.course-autopilot'
+              : 'button.course-autopilot'
+          )
         );
         return { button, toggle };
       };
@@ -418,7 +422,10 @@ describe('AppComponent', () => {
         const el = button.nativeElement as HTMLButtonElement;
         expect(el.classList).not.toContain('button-primary');
         expect(el.getAttribute('aria-pressed')).toBe('false');
-        expect(el.getAttribute('aria-label')).toBe('Autopilot');
+        // In simple its name holds the word shown beside it.
+        expect(el.getAttribute('aria-label')).toBe(
+          mode === 'simple' ? 'Engage autopilot' : 'Autopilot'
+        );
         expect(button.injector.get(MatTooltip).message).toBe(
           'Engage Autopilot'
         );
@@ -636,8 +643,13 @@ describe('AppComponent', () => {
         const clear = vi
           .spyOn(TestBed.inject(CourseService), 'clearCourse')
           .mockImplementation(() => undefined);
-        const button = fixture.debugElement.query(By.css('button.course-stop'))
-          .nativeElement as HTMLButtonElement;
+        const button = fixture.debugElement.query(
+          By.css(
+            mode === 'simple'
+              ? '.navdataSimpleButtons button.course-stop'
+              : 'button.course-stop'
+          )
+        ).nativeElement as HTMLButtonElement;
         button.click();
         return { confirm, clear, button };
       };
@@ -946,6 +958,39 @@ describe('AppComponent', () => {
       ).navDataPanel.update((p) => ({ ...p, apEngaged: true }));
       fixture.detectChanges();
       expect(labels()).toEqual(['Disengage', 'Stop']);
+    });
+
+    // On a phone the word is what gets tapped.
+    it('presses a button in simple when its label is tapped', () => {
+      const app = TestBed.inject(AppFacade);
+      app.featureFlags.update((f) => ({ ...f, autopilotApi: true }));
+      app.data.vessels.self.autopilot.default = 'mock-pilot';
+      const fixture = setup();
+      choose(fixture, 'Simple view');
+      const toggle = vi
+        .spyOn(TestBed.inject(AutopilotService), 'toggleEngaged')
+        .mockResolvedValue();
+      const confirm = vi.spyOn(app, 'showConfirm').mockReturnValue(of(null));
+      const label = (text: string) =>
+        Array.from(
+          el(fixture).querySelectorAll<HTMLElement>(
+            '.navdataSimpleButtons .navdataButtonLabel'
+          )
+        ).find((l) => l.textContent!.trim() === text)!;
+
+      label('Engage').click();
+      expect(toggle).toHaveBeenCalledTimes(1);
+      label('Stop').click();
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('disables the autopilot toggle in simple without an Autopilot API', () => {
+      const fixture = setup();
+      choose(fixture, 'Simple view');
+      const toggle = el(fixture).querySelector(
+        '.navdataSimpleButtons button.course-autopilot'
+      ) as HTMLButtonElement;
+      expect(toggle.disabled).toBe(true);
     });
 
     it('offers every mode from its menu, with the current one checked', () => {

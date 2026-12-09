@@ -23,6 +23,7 @@ const KEY = 'movable-panel-directive-spec';
         <span id="label" (click)="labelClicks = labelClicks + 1">1 of 3</span>
         <span id="handle" data-fb-move-handle>+</span>
         <button id="button-handle" data-fb-move-handle>+</button>
+        <label><button>x</button><span id="label-text">Stop</span></label>
       </div>
     </div>
   `
@@ -457,6 +458,17 @@ describe('MovablePanelDirective', () => {
       await mount();
       press(button);
       press(button);
+
+      expect(loadPlacement(KEY)).not.toBeNull();
+      expect(shown(panel)).toEqual({ x: 110, y: 170 });
+    });
+
+    it('stays put for a double-click on the label of a button', async () => {
+      savePlacement(KEY, { corner: 'top-left', x: 110, y: 170 });
+      await mount();
+      const labelText = panel.querySelector('#label-text')!;
+      press(labelText);
+      press(labelText);
 
       expect(loadPlacement(KEY)).not.toBeNull();
       expect(shown(panel)).toEqual({ x: 110, y: 170 });

@@ -35,8 +35,10 @@ export const DOUBLE_PRESS_MS = 400;
 export const MOVE_HANDLE = '[data-fb-move-handle]';
 
 /** Presses that start on these keep their own behaviour. */
+// A label activates the control it holds, so it counts as one: a double-tap on
+// it must not put the panel back.
 const CONTROLS =
-  'button, a, input, select, textarea, [role="button"], [role="slider"]';
+  'button, a, input, label, select, textarea, [role="button"], [role="slider"]';
 
 type GestureState = 'pending' | 'pressing' | 'dragging';
 
