@@ -1905,6 +1905,11 @@ on a heading-up map follows the turns in between from `map.view`. A host built
 before `rotation` was added leaves it out; read a missing `rotation` as
 "unknown", not as north up.
 
+Freeboard-SK reports a settled view change, and asks for overlay frames, when
+the rendered `bounds` change. A turn that leaves them exactly as they were, such
+as from +θ to −θ about a centre that has not moved, reaches neither `map.view`
+nor `overlay.request` until the next change that moves them.
+
 `bounds` is the axis-aligned lon/lat box covering what is currently rendered — on
 a host whose map can be rotated, the box that contains the rotated view, not the
 view itself. Treat it as "at least this much is on screen". `center` and `bounds`

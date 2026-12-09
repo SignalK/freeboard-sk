@@ -179,7 +179,7 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: 'fsk_get_view',
     description:
-      'Read the current map view (center [lon,lat], zoom, and bounds [west,south,east,north]) from Freeboard-SK. Longitudes are in [-180,180]; a view across the antimeridian has west > east. Handy for verifying the effect of a fsk_set_view / fsk_fit_bounds call.',
+      'Read the current map view (center [lon,lat], zoom, bounds [west,south,east,north], and rotation in radians clockwise, 0 = north up) from Freeboard-SK. Longitudes are in [-180,180]; a view across the antimeridian has west > east. Handy for verifying the effect of a fsk_set_view / fsk_fit_bounds call.',
     inputSchema: withSession(),
     run: (hub, a: Session) =>
       hub.call('map.getView', {}, { session: a.session })
