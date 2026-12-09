@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
-  computed,
   effect,
   inject,
   input,
@@ -34,10 +33,9 @@ import {
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
-import { AppFacade } from 'src/app/app.facade';
-import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { FBChart } from 'src/app/types';
+import { chartNightMode } from './chart-night-mode';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
@@ -110,11 +108,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private s57 = inject(S57Service);
   private s101 = inject(S101Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
-  private app = inject(AppFacade);
-  private stream = inject(SKStreamFacade);
-  private readonly nightMode = computed(
-    () => this.stream.selfNightMode() || this.app.uiCtrl().forceNightMode
-  );
+  private readonly nightMode = chartNightMode();
 
   private layer?: VectorImageLayer<VectorSource<Feature>>;
   private source = new VectorSource<Feature>();
