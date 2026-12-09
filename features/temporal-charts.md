@@ -21,7 +21,8 @@ becomes time-varying automatically when the service advertises a time dimension 
 the layer you pick — either in the add-chart dialog or later under **Chart
 Properties**. An Overlay from an earlier Freeboard that had a time slider appears
 in the Chart list as a chart, with this control in its place (see **Overlays**).
-Vector charts (Mapbox-style sources, S-57 ENCs) are never time-varying.
+Vector charts (Mapbox-style sources, S-57 ENCs) are never time-varying; S-100
+water level and current forecasts are (see *S-100 Charts*).
 
 A time-varying chart shows a **clock** action on its row in the Chart list,
 alongside Opacity, Image Adjustment and Minimum Zoom Level. The action is available

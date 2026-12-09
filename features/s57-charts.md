@@ -35,8 +35,8 @@ shows straight away:
   already chosen; tick Buildings, Land Elevation or Seagrass and Weed to add
   them.
 
-All of these settings except **Color Table** and **Layers** also apply to S-101
-charts (see *S-101 Charts*).
+All of these settings except **Color Table** also apply to S-100 charts (see
+*S-100 Charts*).
 
 **Buildings and Land Elevation** add what you take bearings on near a harbor.
 Charts carry them only at harbor and coastal scales, so they appear as you zoom in.
