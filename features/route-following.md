@@ -42,11 +42,12 @@ and **Course Settings** opens the course options.
 **Moving the course panel.** The panel holding these controls, with the
 course data beside them (VMG, bearing, cross-track error, distance and time
 to go, ETA), opens in the lower left corner of the chart. If it hides
-something you need, drag it somewhere else: press anywhere on it that isn't
-a button — a reading, or the "2 of 9" point count — and move it. On a
-touchscreen, hold your finger on it until it lifts (it gains a shadow, and
-buzzes on devices that can), then drag; a quick swipe still scrolls the
-panel sideways when its readings don't fit. It stays near whichever corner
+something you need, drag it somewhere else by the four-arrow handle at its
+left edge: it follows your mouse or finger straight away. You can also press
+anywhere on it that isn't a button — a reading, or the "2 of 9" point count —
+and move it. On a touchscreen, hold your finger there until the panel lifts
+(it gains a shadow, and buzzes on devices that can), then drag; a quick swipe
+still scrolls the readings sideways. It stays near whichever corner
 you leave it by when the screen resizes or turns, and it reopens there the
 next time a course is active. To put it back, double-click it — or
 double-tap it on a touchscreen — anywhere that isn't a button. It returns
@@ -55,6 +56,25 @@ chart, and Freeboard keeps placing it there until you drag it again. The
 position is remembered on each device separately, so a tablet and a laptop
 can each keep it where it suits them.
 
+![Fig 3. The Panel view menu — Full view, Simple view or Hide panel](route-following-3.jpg)
+
+**Full, simple or hidden.** The button at the top left of the course panel
+opens the **Panel view** menu. **Full view** shows the course controls and
+every reading; when the readings don't fit, on a phone for example, arrows at
+the panel's bottom corners page through them. **Simple view** keeps only the
+readings you steer by — bearing (BRG), cross-track error (XTE) and distance
+to the next point (DTG) — with two buttons under them: the autopilot toggle,
+labelled **Engage** or **Disengage**, and **Stop**. Tap the word or the icon.
+It's a small panel that never scrolls; the other course controls are in full
+view. **Hide panel** takes the panel off the chart, and a route button
+appears in the left toolbar under Person Overboard; press it to bring the
+panel back in full. The panel opens in full until you choose, and each device
+remembers your choice. While the toolbars are turned off, or in kiosk mode,
+the menu doesn't offer Hide panel, and in kiosk mode the choice lasts only
+until the page reloads.
+
+![Fig 4. Simple view — bearing, cross-track error and distance to the next point, with the autopilot toggle and Stop](route-following-4.jpg)
+
 **Seeing the chart through the course panel.** Settings → Display →
 **Panel background** sets how see-through the panel is. **85 %** or **70 %**
 lets the chart show behind it while its readings stay solid; **Default** and
@@ -62,7 +82,7 @@ lets the chart show behind it while its readings stay solid; **Default** and
 own colours. Screen widgets that support it follow the same choice, so the
 panel and the widgets around it look alike (see *Screen Widgets*).
 
-![Fig 3. Clicking a point on the route you're following — Rejoin here, or Skip to the point after it](route-following-3.jpg)
+![Fig 5. Clicking a point on the route you're following — Rejoin here, or Skip to the point after it](route-following-5.jpg)
 
 **How far to a point.** Click a point on the route you're following — the
 point itself, not a leg — and a popover names it ("3 of 4") with its
