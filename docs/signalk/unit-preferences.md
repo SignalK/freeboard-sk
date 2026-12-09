@@ -29,6 +29,10 @@ formatValueForDisplay(
 ): string
 ```
 
+`AppFacade.formatValueParts()` takes the same arguments and is the same funnel,
+returning `{ value, symbol }` apart for a display that shows them separately (the
+route bar's dials put the unit on its own line).
+
 **Resolution order:**
 
 0. **Explicit unit** — `options.unit` wins over both of the below. It is for a
