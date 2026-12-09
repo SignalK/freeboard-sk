@@ -1932,7 +1932,7 @@ Two consequences worth planning for, because both cost a rate-limited review:
 Upstream `SignalK/freeboard-sk` is well past the star threshold and reviews
 automatically, so none of this applies there.
 
-### A PR that builds on another unmerged PR: open it as a draft
+### A PR that builds on another unmerged PR: open it as a draft, then merge `master` in
 
 **The trap.** A pull request from a fork can only target a branch of the upstream
 repository, not your other PR's branch. So a change that depends on an unmerged PR
@@ -1941,12 +1941,41 @@ builds on. Open it as a normal PR and CodeRabbit reviews that code a second time
 That uses a rate-limited review that the first PR already needed, and it mixes
 findings about both changes on the second PR.
 
-**What to do instead.** Open the dependent PR as a **draft**, and say in the
-description which PR it builds on. CodeRabbit does not review drafts by default. It
-posts *"Draft PR not reviewed"*, and no review is used. Once the first PR is merged,
-rebase the dependent branch onto `master` (the routine rebase force-push), check that
-the diff now contains only its own commits, and mark it ready for review. If no
-review starts, post `@coderabbitai review` as a comment.
+The second trap comes after the first PR merges. Maintainers **squash-merge**, so
+`master` gains one new commit, not the first PR's commits. Your branch still holds
+the original commits, and git treats them as different work. A plain
+`git rebase origin/master` replays them on top of the squash commit that already
+contains them, so you get conflicts or empty commits to skip.
+
+**What to do instead.**
+
+1. Branch the dependent work from the first PR's branch. Open its PR against
+   `master` as a **draft**, and say in the description which PR it builds on.
+   CodeRabbit does not review drafts by default. It posts *"Draft PR not reviewed"*,
+   and no review is used.
+2. If the first PR changes during review, merge its branch into yours again
+   (`git merge <first-branch>`). Don't wait until the end, or the two drift apart.
+3. Once the first PR is merged, **merge `master` into your branch** and push with a
+   plain `git push`:
+   ```sh
+   git fetch origin && git merge origin/master
+   git push
+   ```
+   Git's three-way merge compares contents, so the first PR's commits and the
+   squash commit line up, usually without conflicts. No force-push is needed, so a
+   maintainer who has pushed to your branch loses nothing, and CodeRabbit's
+   re-review stays incremental. The merge commit disappears when your PR is
+   squash-merged.
+4. **Build and run the tests before you push.** A merge with no conflicts can
+   still produce broken code. On #1475 the first PR's code had been revised after
+   the second branched from it, and the merge kept both versions of one block:
+   the same variable was declared twice and the build failed.
+5. Check that the PR diff now contains only your own commits, and mark it ready
+   for review. If no review starts, post `@coderabbitai review` as a comment.
+
+If you would rather keep a linear branch, `git rebase --onto origin/master
+<last commit of the first PR>` replays only your own commits. It needs a
+force-push, though, so prefer the merge.
 
 ### The Prettier CI gate covers only `ts|html` — don't `prettier --write` the CSS or the docs
 
