@@ -18,6 +18,8 @@ import { SKStreamFacade } from '../skstream/skstream.facade';
 
 const SOG = 'navigation.speedOverGround';
 const DEPTH = 'environment.depth.belowKeel';
+const UNSUBSCRIBE_BY_ID = '2.39.0';
+const OLDER_SERVER = '2.38.0';
 
 class FakeWebSocket {
   static readonly OPEN = 1;
@@ -41,11 +43,11 @@ class FakeWebSocket {
     this.readyState = 3;
   }
 
-  open(capabilities?: string[]) {
+  open(version: string, name = 'signalk-server') {
     this.readyState = FakeWebSocket.OPEN;
     this.onopen?.();
     this.onmessage?.({
-      data: JSON.stringify({ name: 'signalk-server', capabilities })
+      data: JSON.stringify({ name, version })
     });
   }
 }
@@ -144,7 +146,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const client = await connect();
     await subscribe(client, [SOG]);
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
     await subscribe(client, [DEPTH]);
 
     expect(socket.sent).toEqual([
@@ -170,14 +172,11 @@ describe('PlotterExtensionService Signal K relay', () => {
     const sog = await subscribe(client, [SOG]);
     await subscribe(client, [DEPTH]);
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
 
     await unsubscribe(client, sog);
 
-    expect(socket.sent.at(-1)).toEqual({
-      context: '*',
-      unsubscribe: [{ subscriptionId: SOG }]
-    });
+    expect(socket.sent.at(-1)).toEqual({ unsubscribe: [SOG] });
     expect(socket.readyState).toBe(FakeWebSocket.OPEN);
     expect(FakeWebSocket.sockets).toHaveLength(1);
   });
@@ -187,7 +186,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const sog = await subscribe(client, [SOG]);
     await subscribe(client, [DEPTH]);
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
     await unsubscribe(client, sog);
 
     await subscribe(client, [SOG]);
@@ -195,12 +194,12 @@ describe('PlotterExtensionService Signal K relay', () => {
     expect(subscribedPaths(socket)).toEqual([SOG, DEPTH, SOG]);
   });
 
-  it('sends no unsubscribe to a server without subscription ids', async () => {
+  it('sends no unsubscribe to a server older than subscription ids', async () => {
     const client = await connect();
     const sog = await subscribe(client, [SOG]);
     await subscribe(client, [DEPTH]);
     const socket = FakeWebSocket.sockets[0];
-    socket.open();
+    socket.open(OLDER_SERVER);
 
     await unsubscribe(client, sog);
     await subscribe(client, [SOG]);
@@ -208,6 +207,23 @@ describe('PlotterExtensionService Signal K relay', () => {
     expect(socket.sent.some((msg) => msg['unsubscribe'])).toBe(false);
     expect(subscribedPaths(socket)).toEqual([SOG, DEPTH]);
   });
+
+  for (const [server, name, version] of [
+    ['a beta of the release', 'signalk-server', `${UNSUBSCRIBE_BY_ID}-beta.1`],
+    ['another server implementation', 'other-server', UNSUBSCRIBE_BY_ID]
+  ]) {
+    it(`sends no unsubscribe to ${server}`, async () => {
+      const client = await connect();
+      const sog = await subscribe(client, [SOG]);
+      await subscribe(client, [DEPTH]);
+      const socket = FakeWebSocket.sockets[0];
+      socket.open(version, name);
+
+      await unsubscribe(client, sog);
+
+      expect(socket.sent.some((msg) => msg['unsubscribe'])).toBe(false);
+    });
+  }
 
   const deliver = (
     socket: FakeWebSocket,
@@ -235,7 +251,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const first = await connect();
     await first.signalk.subscribe([SOG], () => {});
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
     deliver(socket, SOG, 3.2);
 
     const second = await connect();
@@ -258,7 +274,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const first = await connect();
     await first.signalk.subscribe([DEPTH], () => {});
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
     deliver(socket, DEPTH, 4.1, 'sounder.a');
     deliver(socket, DEPTH, 4.3, 'sounder.b');
     deliver(socket, DEPTH, 4.2, 'sounder.a');
@@ -281,7 +297,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const first: unknown[] = [];
     await client.signalk.subscribe([SOG], (ev) => first.push(ev));
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
     deliver(socket, SOG, 3.2);
     await vi.waitFor(() => expect(first).toHaveLength(1));
 
@@ -295,7 +311,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const client = await connect();
     const unsubscribeSog = await client.signalk.subscribe([SOG], () => {});
     // without subscription ids, only closing the socket ends the path
-    FakeWebSocket.sockets[0].open();
+    FakeWebSocket.sockets[0].open(OLDER_SERVER);
     deliver(FakeWebSocket.sockets[0], SOG, 3.2);
     await unsubscribeSog();
 
@@ -315,7 +331,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const unsubscribeSog = await client.signalk.subscribe([SOG], () => {});
     await subscribe(client, [DEPTH]);
     const socket = FakeWebSocket.sockets[0];
-    socket.open();
+    socket.open(OLDER_SERVER);
     deliver(socket, SOG, 3.2);
     await unsubscribeSog();
     deliver(socket, SOG, 3.4);
@@ -334,7 +350,7 @@ describe('PlotterExtensionService Signal K relay', () => {
     const unsubscribeSog = await client.signalk.subscribe([SOG], () => {});
     await subscribe(client, [DEPTH]);
     const socket = FakeWebSocket.sockets[0];
-    socket.open(['subscriptionIds']);
+    socket.open(UNSUBSCRIBE_BY_ID);
     deliver(socket, SOG, 3.2);
     await unsubscribeSog();
 
