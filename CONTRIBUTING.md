@@ -121,3 +121,9 @@ Before you open a PR (full detail in [`AGENTS.md`](AGENTS.md)):
    git fetch origin && git rebase origin/master
    git push -f
    ```
+
+   **If your PR builds on another unmerged PR,** open it as a draft and, once that
+   PR is merged, merge `master` into your branch rather than rebasing (a plain
+   `git push`, no force-push). The steps, and why a rebase goes wrong after a
+   squash-merge, are in *A PR that builds on another unmerged PR* in
+   [`docs/freeboard/DEV-LESSONS-LEARNED.md`](docs/freeboard/DEV-LESSONS-LEARNED.md).

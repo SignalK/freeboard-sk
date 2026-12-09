@@ -217,7 +217,11 @@ PR that stops at step 6 will not be merged.
 - **Never change version numbers.** Maintainers own versioning and publish releases.
 - **Branch from latest `master`; rebase, never merge.** When updating with upstream:
   `git fetch && git rebase origin/master`, force-push. That rebase is the *only*
-  routine reason to force-push a PR branch.
+  routine reason to force-push a PR branch. **Exception: a branch stacked on
+  another PR.** Once that PR is squash-merged, merge `master` into the stacked
+  branch instead (plain push) and build and test before pushing. A plain rebase
+  replays the merged PR's commits onto its own squash commit. See *A PR that
+  builds on another unmerged PR* in `docs/freeboard/DEV-LESSONS-LEARNED.md`.
 - **Keep the individual commits — never squash the branch.** Don't flatten the work
   into a single commit before opening, and don't amend review fixes into earlier
   commits afterwards — push those as new commits with a plain `git push`. Maintainers
