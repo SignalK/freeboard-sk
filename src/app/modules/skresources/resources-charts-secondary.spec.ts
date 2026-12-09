@@ -214,5 +214,57 @@ describe('a chart only the second chart shows', () => {
 
       expect(instant(s.chartCacheSignal())).toBe(T1);
     });
+
+    it('takes the instant it shows there when ticked on the main chart', () => {
+      const { svc } = service(['radar'], ['a']);
+      const s = internals(svc);
+      Object.assign(s, { selectionIsFiltered: () => false });
+      s.chartCacheSignal.set([chart('a')]);
+      s.secondaryChartList.set([at(T0)]);
+
+      svc.chartAdd([radar()]);
+
+      expect(instant(s.chartCacheSignal())).toBe(T0);
+    });
+
+    it('holds it as neither chart shows it any more', async () => {
+      const own: { ids: string[] | undefined } = { ids: ['radar'] };
+      const { svc } = service(['radar'], ['a', 'radar']);
+      const s = internals(svc);
+      Object.assign(s, {
+        splitView: { secondaryCharts: () => own.ids, setCharts: vi.fn() },
+        selectionRemove: vi.fn(),
+        selectionIsFiltered: () => false
+      });
+      s.chartCacheSignal.set([chart('a'), at(T0)]);
+      s.secondaryChartList.set([at(T0)]);
+
+      svc.chartRemove(['radar']);
+      expect(s.hiddenChartInstants.has('radar')).toBe(false);
+
+      own.ids = undefined;
+      await s.refreshSecondaryCharts();
+      expect(s.hiddenChartInstants.get('radar')).toBe(T0);
+
+      svc.chartAdd([radar()]);
+      expect(instant(s.chartCacheSignal())).toBe(T0);
+    });
+
+    it('holds it as the second chart drops it from its own', async () => {
+      const own: { ids: string[] | undefined } = { ids: ['radar'] };
+      const { svc } = service(['radar'], ['a']);
+      const s = internals(svc);
+      Object.assign(s, {
+        splitView: { secondaryCharts: () => own.ids, setCharts: vi.fn() }
+      });
+      s.chartCacheSignal.set([chart('a')]);
+      s.secondaryChartList.set([at(T0)]);
+      s.listChartsFromServer = async () => [chart('a'), radar()];
+
+      own.ids = ['a'];
+      await s.refreshSecondaryCharts();
+
+      expect(s.hiddenChartInstants.get('radar')).toBe(T0);
+    });
   });
 });

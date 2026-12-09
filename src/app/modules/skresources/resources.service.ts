@@ -830,6 +830,7 @@ export class SKResourceService {
     const fetch = ++this.secondaryChartsFetch;
     const ids = this.splitView.secondaryCharts();
     if (ids === undefined) {
+      this.holdSecondaryInstants([]);
       this.secondaryChartList.set([]);
       return;
     }
@@ -856,6 +857,7 @@ export class SKResourceService {
     this.chartCacheSignal().forEach((c: FBChart) =>
       shown.set(c[0], c[1]?.timeValue)
     );
+    this.holdSecondaryInstants(list);
     this.secondaryChartList.set(
       this.arrangeChartLayers(this.sortByScaleDesc(list)).map((c: FBChart) => {
         if (!shown.has(c[0])) {
@@ -867,6 +869,23 @@ export class SKResourceService {
           : c;
       })
     );
+  }
+
+  /**
+   * @description Hold the instant of each chart leaving the second chart's
+   * list that neither chart shows any more, as `holdInstants` does for the
+   * main chart's.
+   * @param next The second chart's charts from now on
+   */
+  private holdSecondaryInstants(next: FBCharts) {
+    const kept = new Set(
+      next.concat(this.chartCacheSignal()).map((c: FBChart) => c[0])
+    );
+    this.secondaryChartList().forEach((c: FBChart) => {
+      if (typeof c[1]?.timeValue === 'string' && !kept.has(c[0])) {
+        this.hiddenChartInstants.set(c[0], c[1].timeValue);
+      }
+    });
   }
 
   /**
@@ -1580,7 +1599,17 @@ export class SKResourceService {
    * @param charts FBChart array
    */
   public chartAdd(charts: FBCharts) {
-    charts = charts.map((c: FBChart) => this.withHiddenInstant(c, true));
+    // A chart the second chart shows already keeps the instant it shows
+    // there: both draw the one layer.
+    const shown = new Map(
+      this.secondaryChartList().map((c: FBChart) => [c[0], c[1]?.timeValue])
+    );
+    charts = charts.map((c: FBChart) => {
+      const instant = shown.get(c[0]);
+      return typeof instant === 'string' && this.chartIsTemporal(c)
+        ? this.chartAtInstant(c, instant)
+        : this.withHiddenInstant(c, true);
+    });
     this.chartCacheSignal.update((current: FBCharts) => {
       if (this.selectionIsFiltered('charts')) {
         this.selectionAdd(
