@@ -69,6 +69,11 @@ export interface SKApiResponse {
   token?: string;
 }
 
+/**
+ * The course being followed. Distances (`dtg`, `route.dtg`, `xte`) are in
+ * metres, bearings in radians and `vmg` in m/s, as the server sends them; `ttg`
+ * is in minutes. Display them through formatValueForDisplay().
+ */
 export interface CourseData {
   dtg: number | null;
   ttg: number | null;
@@ -79,9 +84,10 @@ export interface CourseData {
     eta: Date | null;
   };
   vmg: number | null;
-  bearing: { value: number | null; type: string | null };
+  bearing: { value: number | null; type: 'T' | 'M' | null };
   bearingTrue: number | null;
   bearingMagnetic: number | null;
+  /** Cross-track error; signed, so a value below 0 is not a missing one. */
   xte: number | null;
   position: Position | null;
   pointIndex: number;

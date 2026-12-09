@@ -41,7 +41,7 @@ import {
   TTGDialComponent
 } from './lib/components';
 
-import { AppFacade } from './app.facade';
+import { AppFacade, COURSE_CALC_PATHS } from './app.facade';
 import { InfoPanelFacade, InfoPanelComponent } from './modules/info-panel';
 import { SignalKClient } from 'signalk-client-angular';
 import { WakeLockService } from 'src/app/lib/services';
@@ -298,7 +298,7 @@ export class AppComponent {
   // external resources
   protected vidUrl = signal<SafeResourceUrl | null>(null);
 
-  protected convert = Convert;
+  protected courseCalcPaths = COURSE_CALC_PATHS;
   protected toolbarMenuLabel = toolbarMenuLabel;
   private obsList: Subscription[] = [];
   private streamOptions: {
@@ -381,6 +381,19 @@ export class AppComponent {
   protected navDataCanHide = computed(
     () => !this.app.kioskMode() && !!this.app.uiConfig().toolbarButtons
   );
+  /**
+   * The cross-track error as the route bar shows it: three decimals while the
+   * number shown is under 10 (a fraction of a mile), one from there on (a
+   * distance in feet or metres).
+   */
+  protected xteDisplay(xte: number): { value: string; symbol: string } {
+    const path = COURSE_CALC_PATHS.crossTrackError;
+    const fine = this.app.formatValueParts(xte, 'm', { path, precision: 3 });
+    return Math.abs(Number(fine.value)) < 10
+      ? fine
+      : this.app.formatValueParts(xte, 'm', { path, precision: 1 });
+  }
+
   /** How much of the nav data panel shows: full until the user picks. */
   protected navDataMode = computed(() => {
     const mode = this.navDataChosenMode() ?? 'full';

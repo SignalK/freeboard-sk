@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { AppComponent } from './app.component';
-import { AppFacade } from './app.facade';
+import { AppFacade, COURSE_CALC_PATHS } from './app.facade';
 import { afterEach, beforeEach, expect, describe, it, vi } from 'vitest';
 import '@vitest/web-worker';
 import { MatMenuTrigger } from '@angular/material/menu';
@@ -834,6 +834,123 @@ describe('AppComponent', () => {
         stack.remove();
         globalThis.ResizeObserver = Original;
       }
+    });
+  });
+
+  // BRG, XTE and DTG follow the unit preferences, and show a value of 0 (#1542).
+  describe('the route bar course values', () => {
+    const setup = (courseCalcs: SKVessel['courseCalcs']) => {
+      const fixture = TestBed.createComponent(AppComponent);
+      const app = TestBed.inject(AppFacade);
+      app.config.units.distance = 'naut-mile';
+      app.config.units.length = 'm';
+      app.data.activeRoute = 'route-1';
+      (
+        fixture.componentInstance as unknown as {
+          navDataPanel: WritableSignal<{
+            show: boolean;
+            nextPointCtrl: boolean;
+            apEngaged: boolean;
+            apModeText: string;
+          }>;
+        }
+      ).navDataPanel.set({
+        show: true,
+        nextPointCtrl: false,
+        apEngaged: false,
+        apModeText: ''
+      });
+      TestBed.inject(CourseService).parseSelf({ courseCalcs } as SKVessel);
+      fixture.detectChanges();
+      return fixture;
+    };
+    /** Each value cell's title, mapped to the value and units it shows. */
+    const shown = (fixture: ComponentFixture<AppComponent>) =>
+      Object.fromEntries(
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll(
+            '.navdataPanel ap-dial-text .dial-text'
+          ),
+          (cell) => [
+            cell
+              .querySelector('.dial-text-title')!
+              .textContent!.replace(/\s+/g, ' ')
+              .trim(),
+            `${cell.querySelector('.dial-text-value')!.textContent!.trim()} ${cell
+              .querySelector('.dial-text-units')!
+              .textContent!.trim()}`
+          ]
+        )
+      );
+
+    it('shows a bearing, cross-track error and distance of 0', () => {
+      const fixture = setup({
+        crossTrackError: 0,
+        bearingTrue: 0,
+        distance: 0,
+        'route.distance': 0
+      });
+      expect(shown(fixture)).toMatchObject({
+        BRG: `0.0 ${String.fromCharCode(186)} (T)`,
+        XTE: '0 m',
+        DTG: '0 m',
+        'DTG (RT)': '0 m'
+      });
+    });
+
+    it('hides a value the course provider does not send', () => {
+      const fixture = setup({ distance: 5000 });
+      expect(Object.keys(shown(fixture))).not.toContain('BRG');
+      expect(Object.keys(shown(fixture))).not.toContain('XTE');
+      expect(Object.keys(shown(fixture))).not.toContain('DTG (RT)');
+      expect(Object.keys(shown(fixture))).toContain('DTG');
+    });
+
+    it('formats the values in the preferred units, matching their symbol', () => {
+      const fixture = setup({
+        crossTrackError: -2000,
+        bearingTrue: Math.PI / 2,
+        distance: 300,
+        'route.distance': 12000
+      });
+      expect(shown(fixture)).toMatchObject({
+        BRG: `90.0 ${String.fromCharCode(186)} (T)`,
+        XTE: '-1.080 nmi',
+        DTG: '300 m',
+        'DTG (RT)': '6.5 nmi'
+      });
+    });
+
+    it('shows the cross-track error to three decimals under 10, one above', () => {
+      const app = TestBed.inject(AppFacade);
+      app.setPathDisplayUnits(COURSE_CALC_PATHS.crossTrackError, {
+        category: 'distance',
+        targetUnit: 'foot',
+        symbol: 'ft'
+      });
+      expect(shown(setup({ crossTrackError: -150 }))['XTE']).toBe('-492.1 ft');
+      expect(shown(setup({ crossTrackError: 2 }))['XTE']).toBe('6.562 ft');
+    });
+
+    // route.distance has no metadata of its own, so both DTGs take the
+    // display unit of navigation.course.calcValues.distance.
+    it("follows a course value's per-path display unit", () => {
+      const app = TestBed.inject(AppFacade);
+      app.setPathDisplayUnits(COURSE_CALC_PATHS.distance, {
+        category: 'distance',
+        targetUnit: 'kilometer',
+        symbol: 'km'
+      });
+      const fixture = setup({
+        crossTrackError: 2000,
+        distance: 5000,
+        'route.distance': 12000
+      });
+      expect(shown(fixture)).toMatchObject({
+        XTE: '1.080 nmi',
+        DTG: '5.0 km',
+        'DTG (RT)': '12.0 km'
+      });
     });
   });
 

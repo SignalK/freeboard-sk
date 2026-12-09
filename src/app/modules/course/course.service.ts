@@ -7,8 +7,12 @@ import { CourseData, FBRoute, SKCourseApi, SKPosition } from 'src/app/types';
 import type { PointDestination } from '@signalk/server-api';
 import { HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
-import { Convert } from 'src/app/lib/convert';
 import { followedPointIndex } from '../map/route-point-pick';
+
+/** A course value from the server, or null when it is missing. */
+function siNumber(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
 
 // ** Signal K course operations
 @Injectable({ providedIn: 'root' })
@@ -468,19 +472,14 @@ export class CourseService {
     const c = Object.assign({}, this._courseData());
 
     // ** process preferred course data **
+    // Distances and bearings stay in SI units (m, rad); the route bar formats
+    // them through formatValueForDisplay() for the user's unit preferences.
     if (typeof v.courseCalcs.crossTrackError !== 'undefined') {
-      c.xte =
-        this.app.config.units.distance === 'kilometer'
-          ? v.courseCalcs.crossTrackError / 1000
-          : Convert.transform(
-              v.courseCalcs.crossTrackError,
-              'm',
-              this.app.config.units.distance
-            );
+      c.xte = siNumber(v.courseCalcs.crossTrackError);
     }
 
     if (typeof v.courseCalcs.bearingTrue !== 'undefined') {
-      c.bearingTrue = Convert.radiansToDegrees(v.courseCalcs.bearingTrue);
+      c.bearingTrue = siNumber(v.courseCalcs.bearingTrue);
       if (!this.app.useMagnetic) {
         c.bearing.value = c.bearingTrue;
         c.bearing.type = 'T';
@@ -488,9 +487,7 @@ export class CourseService {
     }
 
     if (typeof v.courseCalcs.bearingMagnetic !== 'undefined') {
-      c.bearingMagnetic = Convert.radiansToDegrees(
-        v.courseCalcs.bearingMagnetic
-      );
+      c.bearingMagnetic = siNumber(v.courseCalcs.bearingMagnetic);
       if (this.app.useMagnetic) {
         c.bearing.value = c.bearingMagnetic;
         c.bearing.type = 'M';
@@ -502,21 +499,11 @@ export class CourseService {
     }
 
     if (typeof v.courseCalcs.distance !== 'undefined') {
-      c.dtg =
-        this.app.config.units.distance === 'kilometer'
-          ? v.courseCalcs.distance / 1000
-          : Convert.transform(v.courseCalcs.distance, 'm', 'naut-mile');
+      c.dtg = siNumber(v.courseCalcs.distance);
     }
 
     if (typeof v.courseCalcs['route.distance'] !== 'undefined') {
-      c.route.dtg =
-        this.app.config.units.distance === 'kilometer'
-          ? v.courseCalcs['route.distance'] / 1000
-          : Convert.transform(
-              v.courseCalcs['route.distance'],
-              'm',
-              'naut-mile'
-            );
+      c.route.dtg = siNumber(v.courseCalcs['route.distance']);
     }
 
     // The server sends null while the vessel isn't closing on the point

@@ -12,7 +12,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import '@vitest/web-worker';
 import { Map as OlMap } from 'ol';
-import { AppFacade } from './app.facade';
+import { AppFacade, COURSE_CALC_PATHS } from './app.facade';
 import { defaultConfig } from './app.config';
 import { WORKING_COPY_STORAGE_KEY } from './modules/layouts/working-copy.store';
 import { contentOf } from './modules/layouts/layout-model';
@@ -279,6 +279,109 @@ describe('AppFacade nautical-mile short-distance formatting (#474)', () => {
   it('shows distances at or above 0.5 NM in nautical miles', () => {
     app.config.units.length = 'm';
     expect(app.formatValueForDisplay(2000, 'm')).toBe('1.1nmi');
+  });
+});
+
+describe('AppFacade signed distances (#1542)', () => {
+  let app: AppFacade;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    app = TestBed.inject(AppFacade);
+    app.config.units.length = 'm';
+  });
+
+  // A cross-track error is negative on one side of the line; its size, not its
+  // sign, picks the unit.
+  it('picks the unit by size for a negative distance in nautical miles', () => {
+    app.config.units.distance = 'naut-mile';
+    expect(app.formatValueForDisplay(-2000, 'm')).toBe('-1.1nmi');
+    expect(app.formatValueForDisplay(-500, 'm')).toBe('-500m');
+  });
+
+  it('picks the unit by size for a negative distance in kilometres', () => {
+    app.config.units.distance = 'kilometer';
+    expect(app.formatValueForDisplay(-2000, 'm')).toBe('-2.0km');
+    expect(app.formatValueForDisplay(-500, 'm')).toBe('-500m');
+  });
+});
+
+describe('AppFacade.formatValueParts (#1542)', () => {
+  let app: AppFacade;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    app = TestBed.inject(AppFacade);
+    app.config.units.distance = 'naut-mile';
+    app.config.units.length = 'm';
+  });
+
+  it('gives formatValueForDisplay() with the value and its symbol apart', () => {
+    const cases: Array<
+      [number | null, Parameters<AppFacade['formatValueParts']>[1]]
+    > = [
+      [2000, 'm'],
+      [500, 'm'],
+      [0, 'm'],
+      [1, 'rad'],
+      [0, 'rad'],
+      [1, 'm/s'],
+      [7200, 's'],
+      [null, 'm']
+    ];
+    for (const [value, unit] of cases) {
+      const parts = app.formatValueParts(value, unit);
+      expect(`${parts.value}${parts.symbol}`).toBe(
+        app.formatValueForDisplay(value, unit)
+      );
+      expect(parts.value).toBe(
+        app.formatValueForDisplay(value, unit, { noSymbol: true })
+      );
+    }
+    expect(app.formatValueParts(2000, 'm')).toEqual({
+      value: '1.1',
+      symbol: 'nmi'
+    });
+    expect(app.formatValueParts(null, 'm')).toEqual({
+      value: '--',
+      symbol: ''
+    });
+  });
+
+  it('applies a per-path display unit', () => {
+    app.setPathDisplayUnits(COURSE_CALC_PATHS.distance, {
+      category: 'distance',
+      targetUnit: 'mile',
+      symbol: 'mi'
+    });
+    expect(
+      app.formatValueParts(1609.344, 'm', { path: COURSE_CALC_PATHS.distance })
+    ).toEqual({ value: '1.0', symbol: 'mi' });
+  });
+});
+
+describe('AppFacade course value display units (#1542)', () => {
+  it('fetches the display units of the course values the route bar shows', () => {
+    const get = vi.fn(() => of({}));
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SignalKClient,
+          useValue: { get, setAppId: vi.fn(), setAppVersion: vi.fn() }
+        }
+      ]
+    });
+    const app = TestBed.inject(AppFacade);
+    app.config.units.useServerPrefs = true;
+
+    app.refreshPathDisplayUnits();
+
+    const urls = get.mock.calls.map((c) => (c as unknown[])[0]);
+    for (const path of Object.values(COURSE_CALC_PATHS)) {
+      expect(urls).toContain(
+        `/signalk/v1/api/vessels/self/${path.split('.').join('/')}/meta`
+      );
+    }
   });
 });
 

@@ -75,6 +75,33 @@ import {
 } from './modules/settings/components/linestyle-select.component';
 
 /** Parent Window message */
+/**
+ * The `navigation.course.calcValues` paths whose display units the route bar
+ * follows. `route.distance` is not a specification path, so the server has no
+ * metadata for it; the route's DTG takes the units of `distance`.
+ */
+export const COURSE_CALC_PATHS = {
+  bearingTrue: 'navigation.course.calcValues.bearingTrue',
+  bearingMagnetic: 'navigation.course.calcValues.bearingMagnetic',
+  crossTrackError: 'navigation.course.calcValues.crossTrackError',
+  distance: 'navigation.course.calcValues.distance'
+} as const;
+
+/** Options for formatValueForDisplay() and formatValueParts(). */
+export interface DisplayOptions {
+  /** Signal K path the value came from, for its per-path display unit. */
+  path?: string;
+  /** 'depth' | 'length' disambiguation for a metre value. */
+  category?: string;
+  noSymbol?: boolean;
+  /** Decimal places (default 1). */
+  precision?: number;
+  /** Show in this unit instead of the user's preference, as a template
+   * view's `{{depth|foot}}` asks. Callers pass only a unit
+   * `Convert.targetUnits(sourceUnit)` lists, or the source unit. */
+  unit?: SI_BASE_UNIT | TARGET_UNIT;
+}
+
 interface ParentMessage {
   settings?: {
     autoNightMode?: boolean;
@@ -446,12 +473,6 @@ export class AppFacade extends InfoService {
   }
 
   /**
-   * Paths whose per-path display-unit override (`meta.displayUnits`) Freeboard
-   * honors so they can display in a different unit than their category preset.
-   * Currently wind speed only (see issue #304): the true-wind path is the user's
-   * preferred TWS path.
-   */
-  /**
    * True-wind path used as the per-path display-unit cache key and lookup. Shared
    * with display consumers (e.g. the vessel popover) so the key always matches.
    */
@@ -459,8 +480,18 @@ export class AppFacade extends InfoService {
     return this.config.units.preferredPaths.tws ?? 'environment.wind.speedTrue';
   }
 
+  /**
+   * Paths whose per-path display-unit override (`meta.displayUnits`) Freeboard
+   * honors so they can display in a different unit than their category preset:
+   * wind speed (#304; the true-wind path is the user's preferred TWS path) and
+   * the course values in the route bar (#1542).
+   */
   private displayUnitPaths(): string[] {
-    return [this.twsDisplayUnitPath(), 'environment.wind.speedApparent'];
+    return [
+      this.twsDisplayUnitPath(),
+      'environment.wind.speedApparent',
+      ...Object.values(COURSE_CALC_PATHS)
+    ];
   }
 
   /**
@@ -1618,17 +1649,23 @@ export class AppFacade extends InfoService {
   formatValueForDisplay(
     value: number | null | undefined,
     sourceUnit: SI_BASE_UNIT,
-    options?: {
-      path?: string;
-      category?: string;
-      noSymbol?: boolean;
-      precision?: number;
-      /** Show in this unit instead of the user's preference, as a template
-       * view's `{{depth|foot}}` asks. Callers pass only a unit
-       * `Convert.targetUnits(sourceUnit)` lists, or the source unit. */
-      unit?: SI_BASE_UNIT | TARGET_UNIT;
-    }
+    options?: DisplayOptions
   ): string {
+    const parts = this.formatValueParts(value, sourceUnit, options);
+    return options?.noSymbol ? parts.value : `${parts.value}${parts.symbol}`;
+  }
+
+  /**
+   * formatValueForDisplay() with the value and its unit symbol apart, for a
+   * display that shows them separately (e.g. a dial's value and units lines).
+   * `symbol` is empty for a value already formatted as text (a duration, or
+   * `--` for a missing value).
+   */
+  formatValueParts(
+    value: number | null | undefined,
+    sourceUnit: SI_BASE_UNIT,
+    options?: DisplayOptions
+  ): { value: string; symbol: string } {
     if (typeof value === 'number') {
       const precision = options?.precision ?? 1;
       let symbol = '';
@@ -1640,7 +1677,7 @@ export class AppFacade extends InfoService {
           precision
         );
         symbol = Convert.getSymbol(options.unit);
-        return `${nv}${options.noSymbol ? '' : symbol}`;
+        return { value: nv, symbol };
       }
 
       const displayUnits = options?.path
@@ -1667,7 +1704,7 @@ export class AppFacade extends InfoService {
           symbol =
             displayUnits.symbol ??
             Convert.getSymbol(displayUnits.targetUnit as TARGET_UNIT);
-          return `${nv}${options?.noSymbol ? '' : symbol}`;
+          return { value: nv, symbol };
         } catch {
           // Malformed server-published displayUnits (e.g. unknown targetUnit) —
           // warn and fall back to the category preset.
@@ -1730,8 +1767,11 @@ export class AppFacade extends InfoService {
             precision
           ));
         } else {
-          // distance
-          if (this.config.units.distance === 'kilometer' && value < 1000) {
+          // distance; a signed one (cross-track error) switches unit by size
+          if (
+            this.config.units.distance === 'kilometer' &&
+            Math.abs(value) < 1000
+          ) {
             symbol = Convert.getSymbol('m');
             nv = this.formatNumericDisplay(value, 0);
           } else if (this.config.units.distance === 'naut-mile') {
@@ -1740,7 +1780,7 @@ export class AppFacade extends InfoService {
               sourceUnit,
               this.config.units.distance
             );
-            if (nm === null || nm < 0.5) {
+            if (nm === null || Math.abs(nm) < 0.5) {
               ({ nv, symbol } = this.formatAsLengthUnit(value, sourceUnit, 0));
             } else {
               symbol = Convert.getSymbol(this.config.units.distance);
@@ -1764,33 +1804,33 @@ export class AppFacade extends InfoService {
         if (hr >= 24) {
           const fh = Math.floor(hr % 24);
           const fhs = fh !== 0 ? `${fh}`.slice(-2) + `h` : '';
-          return `${Math.floor(hr / 24)}d ${fhs}`;
+          return { value: `${Math.floor(hr / 24)}d ${fhs}`, symbol: '' };
         }
         if (minutes >= 60) {
           const fm = Math.floor((hr % 1) * 60);
           const fms = fm !== 0 ? `00${fm}`.slice(-2) + `m` : '';
-          return `${Math.floor(hr)}h ${fms}`;
+          return { value: `${Math.floor(hr)}h ${fms}`, symbol: '' };
         }
-        return `${minutes} min`;
+        return { value: `${minutes} min`, symbol: '' };
       } else {
         nv = this.formatNumericDisplay(
           Convert.transform(value, sourceUnit, sourceUnit as TARGET_UNIT),
           precision
         );
       }
-      return `${nv}${options?.noSymbol ? '' : symbol}`;
+      return { value: nv, symbol };
     } else {
       // Signal K publishes null when a source loses a value
       if (value === null || value === undefined) {
-        return '--';
+        return { value: '--', symbol: '' };
       }
       // timestamp
       if (typeof value === 'string') {
         if (value[String(value).length - 1] === 'Z' && value[10] === 'T') {
-          return new Date(value).toLocaleString();
+          return { value: new Date(value).toLocaleString(), symbol: '' };
         }
       }
-      return `${value}${sourceUnit}`;
+      return { value: `${value}`, symbol: sourceUnit };
     }
   }
 
