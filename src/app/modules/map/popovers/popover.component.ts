@@ -79,6 +79,8 @@ measure: boolean= measure mode;
               &nbsp;{{ title }}
             }
           </div>
+          <!-- Extra title bar controls a host puts before Close. -->
+          <ng-content select="[popoverTitleActions]"></ng-content>
           @if (navTo) {
             <div style="">
               <button
@@ -92,7 +94,11 @@ measure: boolean= measure mode;
           }
           @if (canClose) {
             <div style="">
-              <button mat-icon-button (click)="handleClose()">
+              <button
+                mat-icon-button
+                aria-label="Close"
+                (click)="handleClose()"
+              >
                 <mat-icon>close</mat-icon>
               </button>
             </div>

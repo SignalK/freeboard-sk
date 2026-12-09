@@ -22,6 +22,7 @@ const KEY = 'movable-panel-directive-spec';
         <button id="btn" (click)="clicks = clicks + 1">Go</button>
         <span id="label" (click)="labelClicks = labelClicks + 1">1 of 3</span>
         <span id="handle" data-fb-move-handle>+</span>
+        <button id="button-handle" data-fb-move-handle>+</button>
       </div>
     </div>
   `
@@ -358,6 +359,16 @@ describe('MovablePanelDirective', () => {
         x: 110,
         y: 170
       });
+    });
+
+    it('moves the panel from a move handle styled as a button', async () => {
+      await mount();
+      vi.useFakeTimers();
+      const handle = panel.querySelector('#button-handle')!;
+      pointer(handle, 'pointerdown', { x: 50, y: 500, pointerType: 'touch' });
+      pointer(window, 'pointermove', { x: 150, y: 200, pointerType: 'touch' });
+      expect(shown(panel)).toEqual({ x: 110, y: 170 });
+      pointer(window, 'pointerup', { x: 150, y: 200, pointerType: 'touch' });
     });
 
     it('leaves the panel to its CSS after a long-press without a move', async () => {

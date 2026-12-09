@@ -1,8 +1,11 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { InteractionHelpComponent } from './interact-help.component';
+import {
+  InteractionHelpComponent,
+  ROUTE_EDIT_MODE_KEY
+} from './interact-help.component';
 import { FBMapInteractService } from '../../modules/map/fbmap-interact.service';
 import { AppFacade } from '../../app.facade';
 import type { TargetRule } from '../../modules/plotterext/actions';
@@ -227,5 +230,111 @@ describe('InteractionHelpComponent — a pick', () => {
     ].find((b) => /CANCEL/.test(b.textContent ?? ''));
     button!.click();
     expect(cancelled).toBe(true);
+  });
+});
+
+// On a phone the route card covers much of the chart: a compact form keeps
+// only its title bar and icon buttons.
+describe('InteractionHelpComponent — compact route card', () => {
+  let svc: FBMapInteractService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: AppFacade,
+          useValue: {
+            debug: (): void => undefined,
+            formatValueForDisplay: () => '',
+            uiCtrl: signal({ suppressContextMenu: false }),
+            hostDef: { url: '' }
+          }
+        }
+      ]
+    });
+    svc = TestBed.inject(FBMapInteractService);
+    svc.draw.resourceType = 'route';
+    svc.isDrawing.set(true);
+  });
+  afterEach(() => {
+    localStorage.removeItem(ROUTE_EDIT_MODE_KEY);
+  });
+
+  const render = () => {
+    const fixture = TestBed.createComponent(InteractionHelpComponent);
+    fixture.detectChanges();
+    return fixture;
+  };
+  const el = (fixture: ComponentFixture<InteractionHelpComponent>) =>
+    fixture.nativeElement as HTMLElement;
+  const isCompact = (fixture: ComponentFixture<InteractionHelpComponent>) =>
+    el(fixture).querySelector('._ap_steps') === null &&
+    !/FINISH/.test(el(fixture).querySelector('._ap_action_row')!.textContent!);
+  const toggle = (fixture: ComponentFixture<InteractionHelpComponent>) => {
+    (
+      el(fixture).querySelector(
+        '._ap_title_actions button:not([data-fb-move-handle])'
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+  };
+
+  it('opens in full, with its steps and labelled buttons, on any screen', () => {
+    const fixture = render();
+    expect(isCompact(fixture)).toBe(false);
+  });
+
+  it('keeps its buttons named when compact', () => {
+    const fixture = render();
+    toggle(fixture);
+    expect(isCompact(fixture)).toBe(true);
+    const names = Array.from(
+      el(fixture).querySelectorAll('._ap_action_row button'),
+      (b) => b.getAttribute('aria-label')
+    );
+    expect(names).toEqual(['Undo', 'Finish']);
+  });
+
+  it('switches with its title bar button and remembers it on this device', () => {
+    const fixture = render();
+    toggle(fixture);
+    expect(isCompact(fixture)).toBe(true);
+    expect(localStorage.getItem(ROUTE_EDIT_MODE_KEY)).toBe('simple');
+
+    expect(isCompact(render())).toBe(true);
+    toggle(fixture);
+    expect(isCompact(fixture)).toBe(false);
+  });
+
+  it('has one close when compact: the title bar one, which cancels', () => {
+    const closes = (fixture: ComponentFixture<InteractionHelpComponent>) =>
+      Array.from(el(fixture).querySelectorAll('ap-popover mat-icon')).filter(
+        (i) => i.textContent!.trim() === 'close'
+      ).length;
+    const fixture = render();
+    expect(closes(fixture)).toBe(2);
+    toggle(fixture);
+    expect(closes(fixture)).toBe(1);
+    expect(
+      el(fixture).querySelector('._ap_action_row [aria-label="Cancel"]')
+    ).toBeNull();
+  });
+
+  it('keeps the running distance when compact', () => {
+    const fixture = render();
+    toggle(fixture);
+    expect(isCompact(fixture)).toBe(true);
+    const card = el(fixture).querySelector('fb-measurements');
+    expect(card).not.toBeNull();
+    expect(card!.textContent).toContain('Distance:');
+    expect(card!.textContent).not.toContain('Leg:');
+  });
+
+  it('can be moved, from a handle in its title bar', () => {
+    const fixture = render();
+    expect(el(fixture).querySelector('[fbMovablePanel]')).not.toBeNull();
+    expect(
+      el(fixture).querySelector('._ap_title_actions [data-fb-move-handle]')
+    ).not.toBeNull();
   });
 });
