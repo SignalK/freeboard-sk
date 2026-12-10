@@ -54,7 +54,10 @@ import {
   clampCenterOffset
 } from 'src/app/lib/follow-offset';
 import { RadarAPIService, SKRadar } from '../../radar/radar-api.service';
-import { CourseService } from 'src/app/modules/course/course.service';
+import {
+  AutoAdvance,
+  CourseService
+} from 'src/app/modules/course/course.service';
 import { IAppConfig } from 'src/app/types';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
 import {
@@ -118,6 +121,17 @@ export class SettingsDialog implements OnInit {
   protected radarList = signal<SKRadar[]>([]);
   /** Ranges (m) the radar emulator can be set to open at for watching. */
   protected watchRanges = [926, 1852, 2778, 5556, 11112];
+  /** The server's route advance setting; undefined where the server has none. */
+  protected serverAutoAdvance = signal<AutoAdvance | undefined>(undefined);
+  /** Whether the server reported a route advance setting when Settings opened. */
+  protected serverHasAutoAdvance = signal(false);
+  protected readonly autoAdvanceOptions: Array<[AutoAdvance, string]> = [
+    ['either', 'Arrival circle or perpendicular'],
+    ['arrivalCircle', 'Arrival circle'],
+    ['perpendicular', 'Perpendicular passed'],
+    ['off', 'Off']
+  ];
+  private autoAdvanceChoice = 0;
 
   private saveOnClose = false;
   private arrivalCircleChanged = false;
@@ -233,6 +247,28 @@ export class SettingsDialog implements OnInit {
       }
     });
     this.refreshRadars();
+    this.course.getAutoAdvance().then((mode) => {
+      this.serverAutoAdvance.set(mode);
+      this.serverHasAutoAdvance.set(mode !== undefined);
+    });
+  }
+
+  /**
+   * The server applies the choice to every client at once, so it is sent
+   * right away. Only the newest choice is answered on screen: a refused one
+   * shows the setting the server holds, read again since another dialog may
+   * have changed it meanwhile, or none when that read fails.
+   */
+  protected async onServerAutoAdvanceChange(mode: AutoAdvance) {
+    this.serverAutoAdvance.set(mode);
+    const choice = ++this.autoAdvanceChoice;
+    if ((await this.course.setAutoAdvance(mode)) !== false) {
+      return;
+    }
+    const held = await this.course.getAutoAdvance();
+    if (choice === this.autoAdvanceChoice) {
+      this.serverAutoAdvance.set(held);
+    }
   }
 
   protected refreshRadars() {

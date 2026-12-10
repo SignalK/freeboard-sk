@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { CourseService } from './course.service';
 import { SignalKClient } from 'signalk-client-angular';
@@ -139,7 +139,7 @@ describe('CourseService course API data (#755)', () => {
     position: { longitude: lon, latitude: lat }
   });
 
-  function setupWithData() {
+  function setupWithData(signalk: object = {}) {
     const app = {
       config: { units: { distance: 'naut-mile' } },
       useMagnetic: false,
@@ -151,7 +151,7 @@ describe('CourseService course API data (#755)', () => {
     TestBed.configureTestingModule({
       providers: [
         CourseService,
-        { provide: SignalKClient, useValue: {} },
+        { provide: SignalKClient, useValue: signalk },
         { provide: AppFacade, useValue: app },
         {
           provide: SKResourceService,
@@ -211,6 +211,26 @@ describe('CourseService course API data (#755)', () => {
     expect(app.data.activeWaypoint).toBeNull();
     expect(c.pointIndex).toBe(2);
     expect(c.pointTotal).toBe(5);
+  });
+
+  it("reads the server's route advance setting", async () => {
+    const answer = async (course: object | Error) => {
+      const get = vi.fn(() =>
+        course instanceof Error ? throwError(() => course) : of(course)
+      );
+      const { service } = setupWithData({ api: { get } });
+      const mode = await service.getAutoAdvance();
+      TestBed.resetTestingModule();
+      return mode;
+    };
+
+    expect(await answer({ autoAdvance: 'perpendicular' })).toBe(
+      'perpendicular'
+    );
+    expect(await answer({ autoAdvance: 'off' })).toBe('off');
+    expect(await answer({ autoAdvance: 'sometimes' })).toBeUndefined();
+    expect(await answer({})).toBeUndefined();
+    expect(await answer(new Error('offline'))).toBeUndefined();
   });
 
   it('clears the course when the destination is removed', () => {
@@ -496,6 +516,68 @@ describe('CourseService arrival circle', () => {
     const { service, parseHttpErrorResponse } = setup(true);
 
     expect(await service.setArrivalCircle(50)).toBe(false);
+
+    expect(parseHttpErrorResponse).toHaveBeenCalled();
+  });
+
+  it("sets the server's route advance", async () => {
+    const { service, putWithContext } = setup();
+
+    expect(await service.setAutoAdvance('off')).toBe(true);
+
+    expect(putWithContext).toHaveBeenCalledWith(
+      2,
+      'self',
+      'navigation/course/autoAdvance',
+      { value: 'off' }
+    );
+  });
+
+  it('sends route advance choices in turn, skipping those a newer one replaced', async () => {
+    const { service, putWithContext } = setup();
+    const first = new Subject<object>();
+    putWithContext.mockReturnValueOnce(first);
+
+    const off = service.setAutoAdvance('off');
+    await vi.waitFor(() => expect(putWithContext).toHaveBeenCalledTimes(1));
+    const later = [
+      service.setAutoAdvance('perpendicular'),
+      service.setAutoAdvance('either')
+    ];
+    await Promise.resolve();
+    expect(putWithContext).toHaveBeenCalledTimes(1);
+    first.next({});
+    first.complete();
+
+    expect(await Promise.all([off, ...later])).toEqual([true, undefined, true]);
+    expect(putWithContext.mock.calls.map((c) => (c as unknown[])[3])).toEqual([
+      { value: 'off' },
+      { value: 'either' }
+    ]);
+  });
+
+  it('fails a route advance write the server never answers, and sends the next', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, putWithContext, parseHttpErrorResponse } = setup();
+      putWithContext.mockReturnValueOnce(new Subject<object>());
+
+      const stalled = service.setAutoAdvance('off');
+      await vi.advanceTimersByTimeAsync(10000);
+      expect(await stalled).toBe(false);
+      expect(parseHttpErrorResponse).toHaveBeenCalled();
+
+      expect(await service.setAutoAdvance('either')).toBe(true);
+      expect(putWithContext).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a refused route advance setting', async () => {
+    const { service, parseHttpErrorResponse } = setup(true);
+
+    expect(await service.setAutoAdvance('either')).toBe(false);
 
     expect(parseHttpErrorResponse).toHaveBeenCalled();
   });
