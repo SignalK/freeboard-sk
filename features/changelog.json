@@ -264,5 +264,9 @@
   { "feature": "route-following", "pr": 1474, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): give the route bar full, simple and hidden modes" },
   { "feature": "route-planning", "pr": 1475, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): let the route editing card go compact and be moved" },
   { "feature": "route-following", "pr": 1539, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): show the autopilot toggle and Stop in the route bar's simple view" },
-  { "feature": "split-view", "pr": 1544, "kind": "enhanced", "date": "2026-12-10", "title": "feat(map): independent charts in split view, with optional sync" }
+  { "feature": "split-view", "pr": 1544, "kind": "enhanced", "date": "2026-12-10", "title": "feat(map): independent charts in split view, with optional sync" },
+  { "feature": "waypoints", "pr": 1525, "kind": "enhanced", "date": "2026-12-07", "title": "feat(waypoints): show how many notes a waypoint has on its notes buttons" },
+  { "feature": "route-following", "pr": 1345, "kind": "enhanced", "date": "2026-12-10", "title": "feat(course): set the server's route advance in Course settings" },
+  { "feature": null, "pr": 1546, "kind": "skip", "reason": "adds the map's rotation to the Plotter Extensions API's map.view for extension overlays; nothing visible in Freeboard itself" },
+  { "feature": null, "pr": 1549, "kind": "skip", "reason": "reports a chart's display zoom range in the Plotter Extensions API's chart.list for extensions; nothing visible in Freeboard itself" }
 ]

@@ -116,8 +116,9 @@ here** (the chequered flag) beside each point the route can end at. They're
 unavailable there while the route has unsaved edits.
 
 **Arriving at a point.** When you reach a point, an alert offers **Next
-point**. To move on without touching anything, turn on **Auto-advance to next
-point on arrival** in Settings → Course, then choose which notification
+point**, unless your server moves the route on for you (see below). To move on
+without touching anything, turn on **Auto-advance to next point on arrival**
+in Settings → Course, then choose which notification
 triggers it (passing the perpendicular, or entering the arrival circle) and
 how long to wait: **Immediately**, or 1 to 30 seconds. While it waits, the
 alert counts down ("Next point in 5 secs", or "End Route in 5 secs" at the
@@ -127,6 +128,16 @@ is no countdown: the next point is selected, or the route ended, as soon as
 the alert arrives. Advancing on arrival, by hand or automatically, follows the
 planned leg rather than steering straight from the boat. The **Arrival
 Circle** size is set in the same place.
+
+**Letting the server advance.** Signal K servers newer than 2.38 can move the
+route on to its next point by themselves, and do so unless you turn it off.
+There's then no alert at the points along the way, only at the last one. If
+your server can do this, **Server advances the route** appears in Settings →
+Course: choose **Arrival circle or perpendicular** (whichever comes first, the
+default), **Arrival circle**, **Perpendicular passed** or **Off**. It's a
+server setting, so it applies to every chartplotter and app connected to that
+server. While the server advances the route, Freeboard's own **Auto-advance to
+next point on arrival** matters only at the last point.
 
 **Stopping.** **Stop Navigating** ends navigation. It's in the course data
 panel, beside the active route in the Routes list and its info panel, in the
