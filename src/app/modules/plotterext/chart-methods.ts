@@ -6,6 +6,7 @@ import {
   type MethodHandler
 } from 'signalk-plotterext-bus/host';
 import { FBChart, FBCharts } from 'src/app/types';
+import type { ChartDisplayZoom } from '../map/ol/lib/charts/chart-utils';
 import { parseParams } from './method-params';
 
 // The schemas load with the validator on the first call, keeping TypeBox out
@@ -47,6 +48,11 @@ export interface ChartMethodsDeps {
    */
   isTemporal: (chart: FBChart) => boolean;
   /**
+   * The bounds of the zoom range the host draws a chart at that differ from the
+   * chart's own. Backs `displayMinZoom` / `displayMaxZoom` on `chart.list`.
+   */
+  displayZoom: (chart: FBChart) => ChartDisplayZoom;
+  /**
    * Show each named chart at an ISO 8601 instant, or its live frame for
    * `null`. The instant is passed through unchanged — no snapping or clamping.
    */
@@ -80,7 +86,11 @@ export function toChartTime(fb: FBChart): ChartTime {
  * `temporal` says whether the chart is time-addressable (see
  * {@link ChartMethodsDeps.isTemporal}); only then does the layer carry `time`.
  */
-export function toChartLayer(fb: FBChart, temporal = false): ChartLayer {
+export function toChartLayer(
+  fb: FBChart,
+  temporal = false,
+  displayZoom: ChartDisplayZoom = {}
+): ChartLayer {
   const [id, chart, visible] = fb;
   const layer: ChartLayer = {
     id,
@@ -103,6 +113,12 @@ export function toChartLayer(fb: FBChart, temporal = false): ChartLayer {
   }
   if (typeof chart?.maxZoom === 'number') {
     layer.maxZoom = chart.maxZoom;
+  }
+  if (typeof displayZoom.min === 'number') {
+    layer.displayMinZoom = displayZoom.min;
+  }
+  if (typeof displayZoom.max === 'number') {
+    layer.displayMaxZoom = displayZoom.max;
   }
   if (temporal) {
     layer.time = toChartTime(fb);
@@ -130,7 +146,9 @@ export function createChartMethods(
     'chart.list': async () => {
       const available = await deps.listAvailableOrdered();
       return {
-        charts: available.map((c) => toChartLayer(c, deps.isTemporal(c)))
+        charts: available.map((c) =>
+          toChartLayer(c, deps.isTemporal(c), deps.displayZoom(c))
+        )
       };
     },
 

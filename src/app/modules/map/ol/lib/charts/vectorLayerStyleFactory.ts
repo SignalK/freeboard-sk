@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { SKChart } from 'src/app/modules';
 import { S57Service } from './s57.service';
 import { S57Style } from './s57Style';
+import { S57_LAYER_MAX_ZOOM } from './chart-utils';
 import VectorTileLayer from 'ol/layer/VectorTile';
 import VectorTileSource from 'ol/source/VectorTile';
 import { Extent } from 'ol/extent';
@@ -55,7 +56,7 @@ class S57LayerStyler extends VectorLayerStyler {
     vectorLayer.setPreload(0);
     vectorLayer.setStyle(style.getStyle);
     vectorLayer.setMinZoom(this.chart.minZoom);
-    vectorLayer.setMaxZoom(23);
+    vectorLayer.setMaxZoom(S57_LAYER_MAX_ZOOM);
     vectorLayer.setRenderOrder(style.renderOrder);
 
     // The service refreshes when the symbols load, when their image loads and

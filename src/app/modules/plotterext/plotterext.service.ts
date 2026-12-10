@@ -124,6 +124,7 @@ import {
 import { RouteBufferRegistry } from './route-buffer.registry';
 import { createRouteMethods } from './route-methods';
 import { createChartMethods } from './chart-methods';
+import { chartDisplayZoom } from '../map/ol/lib/charts/chart-utils';
 import { createOverlayMethods } from './overlay-methods';
 import {
   OverlayRegistry,
@@ -1934,6 +1935,12 @@ export class PlotterExtensionService {
       setOpacity: (ids, opacity) => this.skres.setChartsOpacity(ids, opacity),
       setOrder: (order) => this.skres.setChartsOrder(order),
       isTemporal: (chart) => this.skres.chartIsTemporal(chart),
+      displayZoom: (chart) =>
+        chartDisplayZoom(
+          chart,
+          this.app.MAP_ZOOM_EXTENT.max,
+          this.app.config.map.overZoomTiles
+        ),
       setTime: (ids, time) => this.skres.setChartsTime(ids, time)
     });
   }
