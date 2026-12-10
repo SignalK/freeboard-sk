@@ -200,6 +200,73 @@ export function resolveLayerMaxZoom(
   return chartMax;
 }
 
+/**
+ * True when a chart renders as a raster image layer (raster tiles, tileJSON,
+ * WMS, WMTS) -- the layers that take the brightness / contrast adjustment and
+ * honour a display minimum zoom. Vector charts (S-57, mapstyleJSON, MVT/PBF
+ * tiles) are excluded.
+ */
+export function isImageLayer(chart: FBChart): boolean {
+  if (chart[0] === 'openstreetmap') {
+    return true;
+  }
+  const type = chart[1]?.type?.toLowerCase();
+  if (!type) {
+    return true;
+  }
+  if (type === 'tilelayer') {
+    return !isVectorTileLayer(chart);
+  }
+  return ['tilejson', 'wms', 'wmts'].includes(type);
+}
+
+function isVectorTileLayer(chart: FBChart): boolean {
+  const format = chart[1]?.format?.toLowerCase();
+  return (
+    chart[1]?.type?.toLowerCase() === 'tilelayer' &&
+    (format === 'pbf' || format === 'mvt')
+  );
+}
+
+/** The highest zoom S-57 charts are drawn at, whatever their own maximum. */
+export const S57_LAYER_MAX_ZOOM = 23;
+
+/**
+ * Where the zoom range Freeboard draws a chart at differs from the chart's own:
+ * `min` / `max` are present only for a bound that differs. Each chart type
+ * honours different settings, so a stored display minimum counts only where the
+ * layer applies it. The style of a mapstyleJSON chart and the S-1xx layers
+ * decide their own range, so nothing is claimed for those.
+ */
+export function chartDisplayZoom(
+  chart: FBChart,
+  mapMaxZoom?: number,
+  overZoomTiles = false
+): { min?: number; max?: number } {
+  const { minZoom, maxZoom, displayMinZoom } = chart[1];
+  const imageLayer = isImageLayer(chart);
+  const zoom: { min?: number; max?: number } = {};
+
+  if (
+    imageLayer &&
+    typeof displayMinZoom === 'number' &&
+    (typeof minZoom !== 'number' || displayMinZoom > minZoom)
+  ) {
+    zoom.min = displayMinZoom;
+  }
+
+  let max: number | undefined = maxZoom;
+  if (imageLayer || isVectorTileLayer(chart)) {
+    max = resolveLayerMaxZoom(maxZoom, mapMaxZoom, overZoomTiles);
+  } else if (chart[1].type?.toLowerCase() === 's-57') {
+    max = S57_LAYER_MAX_ZOOM;
+  }
+  if (typeof max === 'number' && max !== maxZoom) {
+    zoom.max = max;
+  }
+  return zoom;
+}
+
 const WORLD_WIDTH = getWidth(
   (getProjection('EPSG:3857') as Projection).getExtent()
 );

@@ -6,12 +6,14 @@ import {
   applyChartTimeToWms,
   applyChartTimeToWmts,
   CHART_TIME_LIVE_KEY,
+  chartDisplayZoom,
   extentFromBounds,
   followChartExtents,
   createTileRecoveryScheduler,
   startChartTileRecovery,
   fetchArrayBufferWithRetry,
   isChartInView,
+  isImageLayer,
   isUnevaluableByOl,
   isZoomWithinLayerRange,
   makeChartTilesResilient,
@@ -21,6 +23,7 @@ import {
   resolveLayerMaxZoom,
   placeChartExtent,
   resolveLayerZoomRange,
+  S57_LAYER_MAX_ZOOM,
   setChartExtent,
   startChartTileRefresh,
   cacheBustTileUrl,
@@ -44,6 +47,7 @@ import WMTS from 'ol/source/WMTS';
 import WMTSTileGrid from 'ol/tilegrid/WMTS';
 import MVT from 'ol/format/MVT';
 import TileState from 'ol/TileState';
+import { FBChart } from 'src/app/types';
 
 describe('resolveLayerZoomRange', () => {
   // A chart declaring tiles for z5-z15, the shape the Traficom raster sets have.
@@ -178,6 +182,130 @@ describe('resolveLayerMaxZoom', () => {
   it('uses the larger of chart and map max when over-zoom enabled', () => {
     expect(resolveLayerMaxZoom(12, 20, true)).toBe(20);
     expect(resolveLayerMaxZoom(24, 20, true)).toBe(24);
+  });
+});
+
+describe('isImageLayer', () => {
+  const chart = (type?: string, format?: string, id = 'c1') =>
+    [id, { type, format }, true] as unknown as FBChart;
+
+  it('takes raster tiles, tileJSON, WMS, WMTS and untyped charts', () => {
+    for (const type of ['tilelayer', 'tileJSON', 'WMS', 'wmts', undefined]) {
+      expect(isImageLayer(chart(type)), `${type}`).toBe(true);
+    }
+    expect(isImageLayer(chart('tilelayer', 'png'))).toBe(true);
+    expect(isImageLayer(chart('s-57', undefined, 'openstreetmap'))).toBe(true);
+  });
+
+  it('excludes vector charts', () => {
+    expect(isImageLayer(chart('tilelayer', 'pbf'))).toBe(false);
+    expect(isImageLayer(chart('tilelayer', 'MVT'))).toBe(false);
+    for (const type of ['S-57', 's-101', 'mapstyleJSON']) {
+      expect(isImageLayer(chart(type)), type).toBe(false);
+    }
+  });
+});
+
+describe('chartDisplayZoom', () => {
+  const MAP_MAX = 28;
+  const chart = (props: Record<string, unknown> = {}) =>
+    [
+      'c1',
+      { type: 'tilelayer', format: 'png', minZoom: 5, maxZoom: 15, ...props },
+      true
+    ] as unknown as FBChart;
+
+  it('reports nothing for a chart drawn at its own range', () => {
+    expect(chartDisplayZoom(chart(), MAP_MAX, false)).toEqual({});
+  });
+
+  describe('display minimum', () => {
+    it('is the value the user set, without the layer offset', () => {
+      expect(
+        chartDisplayZoom(chart({ displayMinZoom: 12 }), MAP_MAX, false)
+      ).toEqual({ min: 12 });
+    });
+
+    it('is not reported where it changes nothing', () => {
+      for (const displayMinZoom of [0, 3, 5]) {
+        expect(
+          chartDisplayZoom(chart({ displayMinZoom }), MAP_MAX, false)
+        ).toEqual({});
+      }
+    });
+
+    it('is not reported for a chart type that ignores it', () => {
+      for (const props of [
+        { format: 'pbf' },
+        { format: 'mvt' },
+        { type: 'S-57', maxZoom: S57_LAYER_MAX_ZOOM },
+        { type: 's-101' },
+        { type: 'mapstyleJSON' }
+      ]) {
+        expect(
+          chartDisplayZoom(
+            chart({ ...props, displayMinZoom: 12 }),
+            MAP_MAX,
+            false
+          ),
+          JSON.stringify(props)
+        ).toEqual({});
+      }
+    });
+  });
+
+  describe('display maximum', () => {
+    it('is the map maximum for a chart over-zoomed past its tiles', () => {
+      for (const props of [
+        {},
+        { type: 'WMS' },
+        { type: 'wmts' },
+        { type: 'tileJSON' },
+        { format: 'pbf' }
+      ]) {
+        expect(
+          chartDisplayZoom(chart(props), MAP_MAX, true),
+          JSON.stringify(props)
+        ).toEqual({ max: MAP_MAX });
+      }
+    });
+
+    it('is not reported for a chart that already reaches the map maximum', () => {
+      expect(
+        chartDisplayZoom(chart({ maxZoom: MAP_MAX }), MAP_MAX, true)
+      ).toEqual({});
+      expect(chartDisplayZoom(chart({ maxZoom: 30 }), MAP_MAX, true)).toEqual(
+        {}
+      );
+    });
+
+    it('is fixed for an S-57 chart, whatever the over-zoom setting', () => {
+      for (const overZoom of [true, false]) {
+        expect(
+          chartDisplayZoom(chart({ type: 'S-57' }), MAP_MAX, overZoom)
+        ).toEqual({ max: S57_LAYER_MAX_ZOOM });
+      }
+    });
+
+    it('is not claimed for a chart whose layer decides its own range', () => {
+      for (const type of ['mapstyleJSON', 's-101', 's-102']) {
+        expect(chartDisplayZoom(chart({ type }), MAP_MAX, true), type).toEqual(
+          {}
+        );
+      }
+    });
+  });
+
+  // The reported range is a claim about the map, so hold it to what the image
+  // layers are given.
+  it('agrees with the range the layer is drawn at', () => {
+    const c = chart({ displayMinZoom: 12 });
+    const reported = chartDisplayZoom(c, MAP_MAX, true);
+    const drawn = resolveLayerZoomRange(c[1], MAP_MAX, true);
+    expect(isZoomWithinLayerRange(drawn, reported.min!)).toBe(true);
+    expect(isZoomWithinLayerRange(drawn, reported.min! - 0.1)).toBe(false);
+    expect(isZoomWithinLayerRange(drawn, reported.max!)).toBe(true);
+    expect(isZoomWithinLayerRange(drawn, reported.max! + 0.1)).toBe(false);
   });
 });
 

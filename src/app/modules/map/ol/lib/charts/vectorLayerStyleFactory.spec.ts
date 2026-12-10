@@ -5,6 +5,7 @@ import { SKChart } from 'src/app/modules';
 import { VectorLayerStyleFactory } from './vectorLayerStyleFactory';
 import { S57Service } from './s57.service';
 import { S57Style } from './s57Style';
+import { chartDisplayZoom } from './chart-utils';
 
 /*
  * The S-57 service announces a refresh when the symbols, then their image,
@@ -19,6 +20,22 @@ const chart = {
   maxZoom: 16,
   bounds: [165, -23, 169, -17]
 } as unknown as SKChart;
+
+describe('S-57 chart zoom range', () => {
+  it('is drawn up to the zoom reported to extensions', () => {
+    const service = {
+      refresh: new Subject<void>(),
+      fetchSymbols: () => undefined
+    } as unknown as S57Service;
+    const styler = new VectorLayerStyleFactory(service).CreateVectorLayerStyler(
+      chart
+    )!;
+    const layer = styler.CreateLayer();
+    styler.ApplyStyle(layer);
+
+    expect(chartDisplayZoom(['enc', chart, true]).max).toBe(layer.getMaxZoom());
+  });
+});
 
 describe('S-57 chart refresh', () => {
   it('draws the loaded tiles again instead of fetching them again', () => {

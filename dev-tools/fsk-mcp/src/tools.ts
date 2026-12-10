@@ -322,7 +322,7 @@ export const TOOLS: ToolDef[] = [
   tool({
     name: 'fsk_list_charts',
     description:
-      'List the chart layers Freeboard-SK manages, in display order (topmost first). Each entry has an opaque id, name, visible flag, opacity (0..1) and best-effort type/bounds/zoom range. A time-varying chart (weather radar, satellite) also carries `time`: { value (ISO instant shown, or null = live), current, from?, to?, step?, values? }. This is also how you read the current stacking order.',
+      'List the chart layers Freeboard-SK manages, in display order (topmost first). Each entry has an opaque id, name, visible flag, opacity (0..1) and best-effort type/bounds/zoom range. `visible` means selected, not necessarily drawn at the current zoom: a chart is drawn from `displayMinZoom` (else `minZoom`) to `displayMaxZoom` (else `maxZoom`). A time-varying chart (weather radar, satellite) also carries `time`: { value (ISO instant shown, or null = live), current, from?, to?, step?, values? }. This is also how you read the current stacking order.',
     inputSchema: withSession(),
     run: (hub, a: Session) => hub.call('chart.list', {}, { session: a.session })
   }),

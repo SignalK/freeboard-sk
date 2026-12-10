@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createChartMethods, toChartLayer, toChartTime } from './chart-methods';
+import {
+  ChartDisplayZoom,
+  createChartMethods,
+  toChartLayer,
+  toChartTime
+} from './chart-methods';
 import { FBChart, FBCharts } from 'src/app/types';
 
 /** Build an FBChart tuple from a partial SKChart-shaped object. */
@@ -19,6 +24,7 @@ function setup(available: FBCharts = []) {
     setOrder: vi.fn(),
     // A chart is temporal when its (stub) SKChart carries a `time` block.
     isTemporal: vi.fn((c: FBChart) => !!(c?.[1] as { time?: unknown })?.time),
+    displayZoom: vi.fn((_c: FBChart): ChartDisplayZoom => ({})),
     setTime: vi.fn()
   };
   const methods = createChartMethods(deps);
@@ -66,6 +72,26 @@ describe('toChartLayer', () => {
     });
   });
 
+  it('carries a display zoom bound only where one is given', () => {
+    const c = chart('c1', true, { name: 'C', minZoom: 4, maxZoom: 18 });
+    expect(toChartLayer(c, false, { min: 12 })).toMatchObject({
+      minZoom: 4,
+      maxZoom: 18,
+      displayMinZoom: 12
+    });
+    expect(toChartLayer(c, false, { min: 12 })).not.toHaveProperty(
+      'displayMaxZoom'
+    );
+    expect(toChartLayer(c, false, { max: 28 })).toMatchObject({
+      minZoom: 4,
+      maxZoom: 18,
+      displayMaxZoom: 28
+    });
+    expect(toChartLayer(c, false, { max: 28 })).not.toHaveProperty(
+      'displayMinZoom'
+    );
+  });
+
   it('omits malformed bounds', () => {
     const layer = toChartLayer(
       chart('c1', true, { name: 'C', bounds: [1, 2, 3] })
@@ -104,6 +130,23 @@ describe('chart.list', () => {
     };
     expect(res.charts.map((c) => c.id)).toEqual(['top', 'bottom']);
     expect(res.charts[1].visible).toBe(false);
+  });
+
+  it('reports the display zoom range of shown and hidden charts', async () => {
+    const { call, deps } = setup([
+      chart('shown', true, { name: 'Shown' }),
+      chart('hidden', false, { name: 'Hidden' }),
+      chart('plain', true, { name: 'Plain' })
+    ]);
+    deps.displayZoom.mockImplementation((c) =>
+      c[0] === 'plain' ? {} : { min: 12, max: 28 }
+    );
+    const res = (await call('chart.list')) as { charts: unknown[] };
+    const range = { displayMinZoom: 12, displayMaxZoom: 28 };
+    expect(res.charts[0]).toMatchObject({ id: 'shown', ...range });
+    expect(res.charts[1]).toMatchObject({ id: 'hidden', ...range });
+    expect(res.charts[2]).not.toHaveProperty('displayMinZoom');
+    expect(res.charts[2]).not.toHaveProperty('displayMaxZoom');
   });
 });
 

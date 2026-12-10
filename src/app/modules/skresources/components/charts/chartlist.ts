@@ -45,6 +45,7 @@ import {
 } from 'src/app/lib/components';
 import {
   isChartInView,
+  isImageLayer,
   isZoomWithinLayerRange,
   resolveLayerZoomRange
 } from 'src/app/modules/map/ol/lib/charts/chart-utils';
@@ -217,26 +218,7 @@ export class ChartListComponent extends ResourceListBase {
     }
   }
 
-  /**
-   * @description True when a chart renders as a raster image layer (raster tiles,
-   * tileJSON, WMS, WMTS) — the layers brightness/contrast adjustment applies to.
-   * Vector charts (S-57, mapstyleJSON, MVT/PBF tiles) are excluded.
-   * @param chart Chart entry
-   */
-  protected isImageLayer(chart: FBChart): boolean {
-    if (chart[0] === 'openstreetmap') {
-      return true;
-    }
-    const type = chart[1]?.type?.toLowerCase();
-    const format = chart[1]?.format?.toLowerCase();
-    if (!type) {
-      return true;
-    }
-    if (type === 'tilelayer') {
-      return !(format === 'pbf' || format === 'mvt');
-    }
-    return ['tilejson', 'wms', 'wmts'].includes(type);
-  }
+  protected readonly isImageLayer = isImageLayer;
 
   /**
    * @description Returns icon to display to indicate chart is served from local server.

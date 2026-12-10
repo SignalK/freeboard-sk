@@ -431,6 +431,19 @@ re-read `chart.list` for the full snapshot.
   matching the native chart list's behaviour so extension and user stay in sync.
 - **Opacity persists.** `chart.setOpacity` writes `selections.chartOpacity` so the
   value survives a refresh and applies when a currently-hidden chart is shown.
+- **Display zoom range.** `chart.list` reports `displayMinZoom` / `displayMaxZoom`
+  where Freeboard draws a chart at a range other than its own `minZoom` /
+  `maxZoom` (`chartDisplayZoom` in `chart-utils.ts`). `displayMinZoom` is the
+  user's minimum zoom for the chart, when above the chart's own. `displayMaxZoom`
+  is the map's maximum zoom while the over-zoom setting stretches a chart past its
+  own. Which apply depends on the chart type:
+
+  | Chart | `displayMinZoom` | `displayMaxZoom` |
+  |---|---|---|
+  | raster tiles, tileJSON, WMS, WMTS | user's minimum | over-zoom |
+  | vector tiles (PBF / MVT) | never | over-zoom |
+  | S-57 | never | always 23, unless that is the chart's own maximum |
+  | S-1xx, mapstyleJSON | never | never: the layer or its style decides |
 
 ### Error reasons
 
@@ -489,6 +502,7 @@ parseable instant is `charts.badRequest`.
 |------|------|
 | `src/app/modules/plotterext/chart-methods.ts` | the `chart.*` handlers + param validation + `FBChart`→`ChartLayer` mapping |
 | `src/app/modules/plotterext/plotterext.service.ts` | binds the handlers to the service and emits `chart.*` events (`emitChartChanges`) |
+| `src/app/modules/map/ol/lib/charts/chart-utils.ts` | `chartDisplayZoom`: the zoom range a chart is drawn at |
 | `src/app/modules/skresources/resources.service.ts` | `chartsForHostApi` / `setChartsVisibility` / `setChartsOpacity` / `setChartsOrder` / `setChartsTime` / `chartIsTemporal` |
 | `src/app/lib/chart-time.ts`, `src/app/modules/map/ol/lib/charts/chart-utils.ts` | the time model (timeline, instants) and how an instant is applied to each OpenLayers source |
 
