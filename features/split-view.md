@@ -6,10 +6,11 @@ category: Display
 
 ![Fig 1. Split view — the main chart close in, the second chart zoomed out. Arrows mark the divider handle and the Split view button](split-view-1.jpg)
 
-See the water right around you and the bigger picture at the same time. Split view
-divides the chart area into two charts, each with its own pan and zoom. A typical setup is
-the main chart zoomed in and following the boat, with the second chart zoomed out and
-north-up as an overview.
+See the water right around you and the bigger picture at the same time, or compare two
+charts of the same place. Split view divides the chart area into two charts, each with its
+own pan and zoom. A typical setup is the main chart zoomed in and following the boat, with
+the second chart zoomed out and north-up as an overview. You can also give each side
+different charts, and sync the two so they move as one.
 
 ## Turning it on
 
@@ -25,9 +26,10 @@ a menu instead (see below). Split view isn't available in kiosk mode.
 The second chart sits beside the main one, or below it when the screen is taller than it
 is wide, such as a tablet held upright. You can put it on the other side instead (see
 *Swapping sides*). It shows everything the main chart shows: charts, routes, waypoints,
-notes, regions, tracks, AIS targets, weather, radar, and the map layers extensions add. A
-dashed box on it outlines the area the main chart is showing, so you can see where your
-close-up view sits in the overview.
+notes, regions, tracks, AIS targets, weather, radar, and the map layers extensions add.
+You can choose other charts for it (see *Different charts on each side*). A dashed box on
+it outlines the area the main chart is showing, so you can see where your close-up view
+sits in the overview.
 
 The main chart stays where it was and works exactly as before.
 
@@ -45,7 +47,8 @@ When a plugin offers one, the **Split view** button opens a menu:
 
 - **Second chart**: the overview chart described above.
 - Each offered picture, by name.
-- **Swap sides** and **Close split view**, while it is open.
+- **Swap sides** and **Close split view**, while it is open, and **Sync charts** when the
+  second pane is a chart.
 
 The picture runs as it does on its own page, with its own controls, such as the radar's
 range, gain and power. Its buttons along the edge stay clear of Freeboard's toolbars. The
@@ -69,6 +72,37 @@ the active chart's zoom.
 
 Center from a list zooms the active chart in just far enough to show the item.
 
+## Different charts on each side
+
+![Fig 5. The chart list set to the right side, with the Match left side button under its title](split-view-5.jpg)
+
+Each side can show its own charts, such as a satellite image beside a vector chart. Tap
+the side you want to change, open the **Chart List**, and tick the charts you want there.
+The list's title tells you which side it's changing: **Charts - left side** or **Charts -
+right side**, or **top** and **bottom** when the charts are stacked.
+
+The second chart shows the main chart's charts until you change them there. After that it
+keeps its own selection, whatever you change on the main chart. To go back, tap the second
+chart and press **Match left side** under the list's title. The button names the side the
+main chart is on.
+
+Only the choice of charts is separate. Chart order, opacity, image adjustment, minimum
+zoom and the Time control apply to both sides. Plugin layers are the same on both, too.
+
+## Syncing the charts
+
+![Fig 6. Two different charts synced on the same place. The link button on the divider is dark while sync is on](split-view-6.jpg)
+
+To look at the same place on both charts, tap the round link button on the divider, next
+to the ⇄ button. Pan, zoom or rotate either chart and the other moves with it, including
+when the chart follows the boat or turns heading-up. Tap the button again and the second
+chart goes back to the view it had before.
+
+While the charts are synced, the map buttons move both of them, and the dashed box is
+hidden. The blue outline and the status bar stay on the main chart. You can still tap the
+second chart to choose its charts; the chart list's title tells you which side you're
+changing.
+
 ## Working on the second chart
 
 Tap a feature on the second chart and its popover opens there. Right-click or long-press
@@ -89,7 +123,8 @@ keyboard, Tab to the divider and use the arrow keys, or Home and End to jump to 
 end.
 
 Each device remembers whether split view is open, where the divider is, which side the
-second pane is on, and how the second chart was set up: its view, Follow and orientation.
+second pane is on, and how the second chart was set up: its view, Follow, orientation, its
+own charts, and whether it's synced.
 
 ## Swapping sides
 
@@ -113,5 +148,6 @@ The zoom buttons and the north arrow stay with the main chart, whichever side it
 - The dashed box catches up when you finish dragging the divider, not during the drag.
 - On a phone held upright, the main chart's toolbar buttons can sit over the second chart.
 - A second chart takes about as much work to draw as a chart on its own, and a zoomed-out
-  one full of AIS targets takes more. On a slower device, such as a Raspberry Pi or an older
-  tablet, close the split or zoom the second chart in if the display gets sluggish.
+  one full of AIS targets takes more. Syncing adds to that, because both charts redraw as
+  you pan and zoom. On a slower device, such as a Raspberry Pi or an older tablet, turn off
+  sync, zoom the second chart in, or close the split if the display gets sluggish.
