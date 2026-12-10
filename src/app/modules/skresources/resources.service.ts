@@ -56,6 +56,7 @@ import {
   SKTrack,
   SKVessel
 } from './resource-classes';
+import { isNoteLinkedTo } from './linked-notes';
 import {
   Routes,
   Waypoints,
@@ -413,6 +414,16 @@ export class SKResourceService {
   // ******** Resource cache operations ********************
 
   /**
+   * The notes whose `href` links them to the resource at the supplied path.
+   * Every lookup of a resource's notes goes through here: a delete acts on
+   * the result, so a note that isn't linked must never be in it.
+   */
+  private async listLinkedNotes(href: string): Promise<FBNotes> {
+    const notes = await this.listFromServer<FBNote>('notes', `href=${href}`);
+    return notes.filter((note) => isNoteLinkedTo(note[1].href, href));
+  }
+
+  /**
    * @description Fetch relatated notes for the supplied resource identifier
    * @param collection Signal K resource type
    * @param id Resource identifier
@@ -423,10 +434,7 @@ export class SKResourceService {
     id: string
   ): Promise<FBNotes> {
     try {
-      return await this.listFromServer<FBNote>(
-        'notes',
-        `href=/resources/${collection}/${id}`
-      );
+      return await this.listLinkedNotes(`/resources/${collection}/${id}`);
     } catch {
       return [];
     }
@@ -4769,10 +4777,7 @@ export class SKResourceService {
     id: string
   ): Promise<FBNotes> {
     try {
-      return await this.listFromServer<FBNote>(
-        'notes',
-        `href=/resources/${collection}/${id}`
-      );
+      return await this.listLinkedNotes(`/resources/${collection}/${id}`);
     } catch {
       return [];
     }
@@ -4786,10 +4791,7 @@ export class SKResourceService {
     collection: SKResourceType,
     id: string
   ): Promise<number> {
-    const notes = await this.listFromServer<FBNote>(
-      'notes',
-      `href=/resources/${collection}/${id}`
-    );
+    const notes = await this.listLinkedNotes(`/resources/${collection}/${id}`);
     return notes.length;
   }
 
@@ -4813,10 +4815,10 @@ export class SKResourceService {
     }
     this.app.sIsFetching.set(true);
     try {
-      const notes = await this.listFromServer<FBNote>(
-        'notes',
-        `${paramName}=${id}`
-      );
+      const notes =
+        paramName === 'href'
+          ? await this.listLinkedNotes(id)
+          : await this.listFromServer<FBNote>('notes', `${paramName}=${id}`);
       this.app.sIsFetching.set(false);
       this.dialog
         .open(RelatedNotesDialog, {

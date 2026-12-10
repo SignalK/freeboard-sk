@@ -12,7 +12,8 @@ import { RelatedNotesDialog } from './components/notes/relatednotes-dialog';
 function svc(closeWith: unknown) {
   const opened: Array<{ component: unknown; config: Record<string, unknown> }> =
     [];
-  const notes = [['n1', { name: 'Fuel dock', properties: {} }]];
+  const href = '/resources/waypoints/w1';
+  const notes = [['n1', { name: 'Fuel dock', href, properties: {} }]];
   const s = Object.create(SKResourceService.prototype) as SKResourceService;
   const showNoteEditor = vi.fn();
   Object.assign(s as unknown as Record<string, unknown>, {
