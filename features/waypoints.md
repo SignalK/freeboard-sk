@@ -92,7 +92,8 @@ From the details:
   destination moves with it.
 - **Go To** makes it your destination; while you're heading there, **Stop**
   stops navigating.
-- **Notes**, **Edit** and **Delete**. A read-only waypoint has no Edit.
+- **Notes**, **Edit** and **Delete**. A number with **Notes** is how many notes the
+  waypoint has. A read-only waypoint has no Edit.
 
 If a waypoint provider on your server puts pictures in its waypoints'
 descriptions, tap one to see it enlarged, as large as the screen allows. Tap the
@@ -113,6 +114,9 @@ line. Each has buttons to show its notes, navigate to it (or stop), center the
 chart on it, add it to a resource group, open its details, and delete it. Deleting
 a waypoint asks first, and offers to delete the notes attached to it as well. A
 waypoint can be part of a route, so take care.
+
+A number on a row's notes button is how many notes that waypoint has. The numbers
+appear a couple of seconds after the list stops moving.
 
 **Which waypoints are on the chart** is set by **Include**:
 
