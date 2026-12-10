@@ -1638,14 +1638,38 @@ topmost first** (index 0 is drawn on top). Each entry is:
   "opacity": 1.0,            // 0..1
   "type": "raster",          // best-effort: raster | vector | S-57 | WMS | …
   "bounds": [-80.5, 25.5, -80.0, 26.0],  // [west,south,east,north], optional
-  "minZoom": 4, "maxZoom": 18            // optional
+  "minZoom": 4, "maxZoom": 18,           // optional: the chart's own zoom range
+  "displayMinZoom": 12                   // optional: the zoom range the host draws it at
+  // "displayMaxZoom": 22
 }
 ```
 
 `id`, `name`, `visible` and `opacity` are always present; `type`, `bounds`,
-`minZoom` and `maxZoom` are best-effort and omitted when the host does not know
-them. `bounds` follows the convention in *Bounding boxes* (under *Map view*). Because the array is ordered, `chart.list` also *is* the way to read the
-current stacking order — there is no separate `getOrder`.
+`minZoom`, `maxZoom`, `displayMinZoom` and `displayMaxZoom` are best-effort and
+omitted when the host does not know them. `bounds` follows the convention in
+*Bounding boxes* (under *Map view*). Because the array is ordered, `chart.list`
+also *is* the way to read the current stacking order — there is no separate
+`getOrder`.
+
+**`visible` means selected, not drawn.** `visible: true` says the chart is
+selected for display — on in the host's chart controls. It does not promise the
+chart is on screen: a selected chart is not drawn at a zoom outside its display
+range, nor where the view does not reach its `bounds`.
+
+**Two zoom ranges.** `minZoom` and `maxZoom` are the chart's **own** range — the
+zooms its source declares tiles or data for. `displayMinZoom` and
+`displayMaxZoom` are the range the host **draws** the chart at, when that
+differs from the chart's own. A host may raise the bottom of it (a user
+preference to show a harbour-scale chart only once zoomed in, so overlapping
+scale bands appear in turn rather than all at once) or extend the top (stretching
+the deepest tiles when the user zooms past them). A host reports a display bound
+only where it differs from the chart's own; otherwise the chart's own bound is
+the display bound. So an extension asking whether a selected chart is drawn at
+zoom `z` checks `z` against `displayMinZoom ?? minZoom` and
+`displayMaxZoom ?? maxZoom`, reading the current zoom from `map.getView()`.
+
+Both ranges describe the chart **as of the `chart.list` call**. No event follows
+a change to either; re-read `chart.list` when an up-to-date range matters.
 
 **Mutating — all batch.** Every mutator takes a set, so an extension turns
 several charts on or off (or retints or restacks them) in one call:
