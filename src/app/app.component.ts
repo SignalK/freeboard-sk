@@ -1235,15 +1235,13 @@ export class AppComponent {
           // the client accepts no token, though its setter is typed string
           this.signalk.authToken = this.app.getFBToken() as string;
           this.app.watchSKLogin();
-          this.userConfigLoaded = this.app
-            .loadUserConfigfromServer()
-            .finally(() => {
-              this.loadSymbolsThenFetchResources();
-              // after user config is final so persisted widget placements
-              // reflect the server-stored layout, not a stale local copy;
-              // the screen's layout is settled before the widgets are placed
-              void this.layouts.init().finally(() => this.plotterExt.init());
-            });
+          this.userConfigLoaded = this.loadUserConfig().finally(() => {
+            this.loadSymbolsThenFetchResources();
+            // after user config is final so persisted widget placements
+            // reflect the server-stored layout, not a stale local copy;
+            // the screen's layout is settled before the widgets are placed
+            void this.layouts.init().finally(() => this.plotterExt.init());
+          });
           this.getFeatures();
           this.app.data.server = this.signalk.server.info;
           this.openSKStream();
@@ -1875,7 +1873,7 @@ export class AppComponent {
             next: (r) => {
               // ** authenticated
               this.app.setAuthToken((r as { token: string }).token);
-              void this.app.loadUserConfigfromServer().finally(() => {
+              void this.loadUserConfig().finally(() => {
                 // also when the settings stay as they were: signed in, the
                 // server may hand out resources it withheld before
                 this.loadSymbolsThenFetchResources();
@@ -2001,6 +1999,21 @@ export class AppComponent {
     // requested view isn't immediately re-centered on the vessel.
     this.app.uiConfig.update((c) => (c.mapMove ? { ...c, mapMove: false } : c));
     this.centerMainChart(req.center, req.zoom);
+  }
+
+  /**
+   * Load the user's config from the server. When it replaces this browser's
+   * config, move the map to the new centre. The zoom follows the config
+   * already; without this the view stays put while the stored centre changes,
+   * so a screen nobody touches keeps saving a centre it never showed.
+   */
+  private loadUserConfig(): Promise<boolean> {
+    return this.app.loadUserConfigfromServer().then((applied) => {
+      if (applied) {
+        this.mapCenter.update(() => this.app.config.map.center);
+      }
+      return applied;
+    });
   }
 
   private centerMainChart(position: Position, zoomTo?: number) {
