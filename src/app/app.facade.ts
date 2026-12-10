@@ -330,7 +330,7 @@ export class AppFacade extends InfoService {
   mapExtent = signal<Extent>([]); // map viewport extent
   mapViewTopCenter = signal<Position>([0, 0]); // top-centre of viewport (rotation-aware)
   mapViewRightCenter = signal<Position>([0, 0]); // right-centre of viewport (rotation-aware)
-  mapViewRotation = signal<number>(0); // OL view rotation in radians (CCW positive)
+  mapViewRotation = signal<number>(0); // OL view rotation in radians, clockwise positive, 0 = north up
   // Current map zoom, mirroring config.map.zoomLevel for consumers that need to
   // react to it (chart display zoom ranges). Seeded from the restored config so
   // it is correct before the first map move.

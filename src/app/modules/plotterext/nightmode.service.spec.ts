@@ -23,6 +23,7 @@ describe('PlotterExtensionService nightMode capability', () => {
       plotterExtensions: { widgets: [] };
     };
     mapExtent: WritableSignal<number[]>;
+    mapViewRotation: WritableSignal<number>;
     uiCtrl: WritableSignal<{ forceNightMode: boolean }>;
     uiConfig: WritableSignal<{ autoNightMode: boolean }>;
     debug: () => void;
@@ -51,6 +52,7 @@ describe('PlotterExtensionService nightMode capability', () => {
       // The service's map.view effect reads these once the handler's
       // validator has loaded.
       mapExtent: signal<number[]>([]),
+      mapViewRotation: signal(0),
       uiCtrl: signal({ forceNightMode: false }),
       uiConfig: signal({ autoNightMode: false }),
       debug: () => {}

@@ -13,7 +13,7 @@ import { SKStreamFacade } from '../skstream/skstream.facade';
 
 // The `map` capability's change event: every settled viewport move (an OL
 // moveend, whatever caused it) publishes one `map.view` carrying the same
-// { center, zoom, bounds } shape `map.getView` returns.
+// { center, zoom, bounds, rotation } shape `map.getView` returns.
 describe('PlotterExtensionService map.view event', () => {
   let appStub: {
     config: {
@@ -22,6 +22,7 @@ describe('PlotterExtensionService map.view event', () => {
       plotterExtensions: { widgets: [] };
     };
     mapExtent: WritableSignal<number[]>;
+    mapViewRotation: WritableSignal<number>;
     uiCtrl: WritableSignal<{ forceNightMode: boolean }>;
     uiConfig: WritableSignal<{ autoNightMode: boolean }>;
     debug: () => void;
@@ -33,10 +34,12 @@ describe('PlotterExtensionService map.view event', () => {
   const moveEnd = (
     center: [number, number],
     zoom: number,
-    bounds: number[]
+    bounds: number[],
+    rotation = 0
   ) => {
     appStub.config.map.center = center;
     appStub.config.map.zoomLevel = zoom;
+    appStub.mapViewRotation.set(rotation);
     appStub.mapExtent.set(bounds);
     TestBed.tick();
   };
@@ -62,6 +65,7 @@ describe('PlotterExtensionService map.view event', () => {
         plotterExtensions: { widgets: [] }
       },
       mapExtent: signal<number[]>([]),
+      mapViewRotation: signal(0),
       uiCtrl: signal({ forceNightMode: false }),
       uiConfig: signal({ autoNightMode: false }),
       debug: () => {}
@@ -111,7 +115,8 @@ describe('PlotterExtensionService map.view event', () => {
     expect(views[0].params).toEqual({
       center: [-80.0, 25.5],
       zoom: 12,
-      bounds: [-80.5, 25.0, -79.5, 26.0]
+      bounds: [-80.5, 25.0, -79.5, 26.0],
+      rotation: 0
     });
   });
 
@@ -162,5 +167,16 @@ describe('PlotterExtensionService map.view event', () => {
     const views = published.filter((p) => p.event === 'map.view');
     expect(views).toHaveLength(2);
     expect(views[1].params).toMatchObject({ zoom: 13 });
+  });
+
+  it('reports the rotation, and publishes for a turn alone', () => {
+    moveEnd([-80.0, 25.5], 12, [-80.5, 25.0, -79.5, 26.0]);
+    // A heading-up map turning 3°: under the overlay threshold, so the
+    // overlay is not asked for a new frame and follows the turn from here.
+    // Bounds held identical to prove the rotation alone is event-worthy.
+    moveEnd([-80.0, 25.5], 12, [-80.5, 25.0, -79.5, 26.0], -0.05);
+    const views = published.filter((p) => p.event === 'map.view');
+    expect(views).toHaveLength(2);
+    expect(views[1].params).toMatchObject({ rotation: -0.05 });
   });
 });

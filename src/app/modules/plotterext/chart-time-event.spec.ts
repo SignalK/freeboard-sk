@@ -63,6 +63,7 @@ describe('PlotterExtensionService chart.time event', () => {
               plotterExtensions: { widgets: [] }
             },
             mapExtent: signal<number[]>([]),
+            mapViewRotation: signal(0),
             uiCtrl: signal({ forceNightMode: false }),
             uiConfig: signal({ autoNightMode: false }),
             debug: () => {}

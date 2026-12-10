@@ -264,6 +264,13 @@ interface SkValueEvent {
   $source?: string;
 }
 
+/**
+ * The view Freeboard reports: `MapView` with the map's `rotation` always set.
+ * `rotation` is optional in the bus (older hosts leave it out); this host
+ * always knows it.
+ */
+type HostMapView = MapView & { rotation: number };
+
 @Injectable({ providedIn: 'root' })
 export class PlotterExtensionService {
   // id -> manifest, as discovered from the resources API
@@ -3921,7 +3928,7 @@ export class PlotterExtensionService {
    * identical data. Reads mapExtent() reactively; the effect that emits
    * `map.view` depends on it.
    */
-  private mapView(): MapView {
+  private mapView(): HostMapView {
     const extent = this.app.mapExtent();
     return {
       center: this.app.config.map.center as [number, number],
@@ -3931,12 +3938,15 @@ export class PlotterExtensionService {
       // west > east across the antimeridian. Only the empty extent before the
       // map's first moveend is not a box; it passes through as before.
       bounds:
-        normalizeBounds(extent) ?? (extent as [number, number, number, number])
+        normalizeBounds(extent) ?? (extent as [number, number, number, number]),
+      // Radians clockwise, as in overlay.request: an overlay is asked for a new
+      // frame only past a 5° turn, so this is how it follows the turns between.
+      rotation: this.app.mapViewRotation()
     };
   }
 
   /** Last viewport broadcast, for de-duping `map.view`. */
-  private prevMapView: MapView | null = null;
+  private prevMapView: HostMapView | null = null;
 
   /**
    * Broadcast `map.view` when the viewport actually moved. Seeds silently on the
@@ -3944,7 +3954,7 @@ export class PlotterExtensionService {
    * re-assigned on every OL moveend even when the view came back to where it
    * started, so compare values rather than trusting the signal to have changed.
    */
-  private emitMapViewChange(view: MapView): void {
+  private emitMapViewChange(view: HostMapView): void {
     const prev = this.prevMapView;
     this.prevMapView = view;
     if (prev === null) {
@@ -3952,6 +3962,7 @@ export class PlotterExtensionService {
     }
     const same =
       prev.zoom === view.zoom &&
+      prev.rotation === view.rotation &&
       prev.center[0] === view.center[0] &&
       prev.center[1] === view.center[1] &&
       prev.bounds.length === view.bounds.length &&

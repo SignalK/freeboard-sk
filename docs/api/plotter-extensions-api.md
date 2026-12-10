@@ -984,7 +984,7 @@ not match and the handshake is refused — a deliberate limitation, not a bug.)
 | `chart.setOrder`        | `{ order: string[] }`                          | `{}`                       |
 | `chart.setTime`         | `{ ids: string[], time: string \| null }`      | `{}`                       |
 | `resourceGroup.apply`   | `{ id }`                                       | `{ applied }`              |
-| `map.getView`           | —                                              | `{ center, zoom, bounds }` |
+| `map.getView`           | —                                              | `{ center, zoom, bounds, rotation }` |
 | `map.center`            | `{ position: [lon, lat], zoom? }`              | `{}`                       |
 | `map.fitBounds`         | `{ bounds: [west, south, east, north] }`       | `{}`                       |
 | `map.pick`              | `{ prompt?, targets? }`                        | `{ pickId }`               |
@@ -1085,8 +1085,8 @@ handled by the protocol layer, not subscribed to.
   whether by an extension's `resourceGroup.apply` or by the user choosing a group
   in the host's own UI (origin-transparent). `applied` is the same list the
   method returns. See *Resource groups*.
-- `map.view` — `{ center, zoom, bounds }`: the chart viewport was panned and/or
-  zoomed. The payload is the same shape `map.getView` returns. Emitted once per
+- `map.view` — `{ center, zoom, bounds, rotation }`: the chart viewport was
+  panned, zoomed and/or turned. The payload is the same shape `map.getView` returns. Emitted once per
   **settled** view change, not continuously during the gesture. See *Map view*.
 - `map.picked` — `{ pickId, target }` or `{ pickId, cancelled, reason }`: a pick
   the context asked for with `map.pick` ended. Delivered only to that context.
@@ -1910,16 +1910,29 @@ The `map` capability covers the chart viewport — where the map is looking. An
 extension **reads** it with `map.getView`, **drives** it with `map.center` /
 `map.fitBounds`, and **follows** it with the `map.view` event.
 
-The view is three values, and `map.getView` and `map.view` carry exactly the same
+The view is four values, and `map.getView` and `map.view` carry exactly the same
 shape:
 
 ```jsonc
 {
   "center": [-80.19, 25.77],              // [lon, lat] of the viewport centre
   "zoom": 13.4,                           // may be fractional
-  "bounds": [-80.5, 25.5, -80.0, 26.0]    // [west,south,east,north]
+  "bounds": [-80.5, 25.5, -80.0, 26.0],   // [west,south,east,north]
+  "rotation": -0.52                       // radians clockwise, 0 = north up
 }
 ```
+
+`rotation` is the same value an `overlay.request` carries. The host asks for a
+new overlay frame only once the map has turned past a threshold (see *Map
+overlays*), so an overlay that keeps something upright, or in a screen corner,
+on a heading-up map follows the turns in between from `map.view`. A host built
+before `rotation` was added leaves it out; read a missing `rotation` as
+"unknown", not as north up.
+
+Freeboard-SK reports a settled view change, and checks whether an overlay needs
+a new frame, when the rendered `bounds` change. A turn that leaves them exactly
+as they were, such as from +θ to −θ about a centre that has not moved, reaches
+neither `map.view` nor `overlay.request` until the next change that moves them.
 
 `bounds` is the axis-aligned lon/lat box covering what is currently rendered — on
 a host whose map can be rotated, the box that contains the rotated view, not the

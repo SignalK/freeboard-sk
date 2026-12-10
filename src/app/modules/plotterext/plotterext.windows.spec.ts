@@ -66,6 +66,7 @@ describe('PlotterExtensionService windows', () => {
               map: { center: [0, 0], zoomLevel: 10 }
             },
             mapExtent: signal([]),
+            mapViewRotation: signal(0),
             debug: () => {},
             isTopWindow: () => true,
             uiCtrl: signal({ forceNightMode: false })
