@@ -231,21 +231,28 @@ function isVectorTileLayer(chart: FBChart): boolean {
 /** The highest zoom S-57 charts are drawn at, whatever their own maximum. */
 export const S57_LAYER_MAX_ZOOM = 23;
 
+/** The zoom bounds a chart is drawn at, where they are not its own. */
+export interface ChartDisplayZoom {
+  min?: number;
+  max?: number;
+}
+
 /**
  * Where the zoom range Freeboard draws a chart at differs from the chart's own:
  * `min` / `max` are present only for a bound that differs. Each chart type
  * honours different settings, so a stored display minimum counts only where the
- * layer applies it. The style of a mapstyleJSON chart and the S-1xx layers
- * decide their own range, so nothing is claimed for those.
+ * layer applies it. The S-1xx and mapstyleJSON layers are given no zoom bound
+ * (S-101 goes by each cell's scale, mapstyleJSON by its style), so nothing is
+ * claimed for those.
  */
 export function chartDisplayZoom(
   chart: FBChart,
   mapMaxZoom?: number,
   overZoomTiles = false
-): { min?: number; max?: number } {
+): ChartDisplayZoom {
   const { minZoom, maxZoom, displayMinZoom } = chart[1];
   const imageLayer = isImageLayer(chart);
-  const zoom: { min?: number; max?: number } = {};
+  const zoom: ChartDisplayZoom = {};
 
   if (
     imageLayer &&
@@ -261,7 +268,11 @@ export function chartDisplayZoom(
   } else if (chart[1].type?.toLowerCase() === 's-57') {
     max = S57_LAYER_MAX_ZOOM;
   }
-  if (typeof max === 'number' && max !== maxZoom) {
+  if (
+    typeof maxZoom === 'number' &&
+    typeof max === 'number' &&
+    max !== maxZoom
+  ) {
     zoom.max = max;
   }
   return zoom;

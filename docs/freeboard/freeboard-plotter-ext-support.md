@@ -443,7 +443,7 @@ re-read `chart.list` for the full snapshot.
   | raster tiles, tileJSON, WMS, WMTS | user's minimum | over-zoom |
   | vector tiles (PBF / MVT) | never | over-zoom |
   | S-57 | never | always 23, unless that is the chart's own maximum |
-  | S-1xx, mapstyleJSON | never | never: the layer or its style decides |
+  | S-1xx, mapstyleJSON | never | never: their layers have no zoom bound to report |
 
 ### Error reasons
 

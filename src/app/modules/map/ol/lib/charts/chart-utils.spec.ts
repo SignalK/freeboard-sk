@@ -279,6 +279,15 @@ describe('chartDisplayZoom', () => {
       );
     });
 
+    it('is not reported for a chart that declares no maximum', () => {
+      for (const type of ['tilelayer', 'S-57']) {
+        expect(
+          chartDisplayZoom(chart({ type, maxZoom: undefined }), MAP_MAX, true),
+          type
+        ).toEqual({});
+      }
+    });
+
     it('is fixed for an S-57 chart, whatever the over-zoom setting', () => {
       for (const overZoom of [true, false]) {
         expect(
@@ -287,7 +296,7 @@ describe('chartDisplayZoom', () => {
       }
     });
 
-    it('is not claimed for a chart whose layer decides its own range', () => {
+    it('is not claimed for a chart whose layer has no zoom bound', () => {
       for (const type of ['mapstyleJSON', 's-101', 's-102']) {
         expect(chartDisplayZoom(chart({ type }), MAP_MAX, true), type).toEqual(
           {}

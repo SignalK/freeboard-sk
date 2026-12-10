@@ -1,10 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  ChartDisplayZoom,
-  createChartMethods,
-  toChartLayer,
-  toChartTime
-} from './chart-methods';
+import { createChartMethods, toChartLayer, toChartTime } from './chart-methods';
+import type { ChartDisplayZoom } from '../map/ol/lib/charts/chart-utils';
 import { FBChart, FBCharts } from 'src/app/types';
 
 /** Build an FBChart tuple from a partial SKChart-shaped object. */

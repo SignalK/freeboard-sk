@@ -6,6 +6,7 @@ import {
   type MethodHandler
 } from 'signalk-plotterext-bus/host';
 import { FBChart, FBCharts } from 'src/app/types';
+import type { ChartDisplayZoom } from '../map/ol/lib/charts/chart-utils';
 import { parseParams } from './method-params';
 
 // The schemas load with the validator on the first call, keeping TypeBox out
@@ -56,12 +57,6 @@ export interface ChartMethodsDeps {
    * `null`. The instant is passed through unchanged — no snapping or clamping.
    */
   setTime: (ids: string[], time: string | null) => void | Promise<void>;
-}
-
-/** The zoom bounds a host draws a chart at, where not the chart's own. */
-export interface ChartDisplayZoom {
-  min?: number;
-  max?: number;
 }
 
 /** The `time` object of a `chart.list` entry for a time-varying chart. */
