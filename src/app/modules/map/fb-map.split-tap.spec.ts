@@ -39,7 +39,8 @@ const bareComponent = (secondPane: OlMap | null) => {
   cmp.splitView = {
     secondaryMap: signal(secondPane),
     activate: vi.fn(),
-    zoom: (): null => null
+    zoom: (): null => null,
+    synced: () => false
   };
   cmp.mapZoomLevel = signal(10);
   // Stands in for a tap on a feature: it opens that feature's popover.
@@ -358,6 +359,18 @@ describe('FBMapComponent: Modify picked on the second pane', () => {
     expect(cmp.splitView.activate).toHaveBeenCalledWith('main');
     expect(cmp.mapZoomLevel()).toBe(15);
     expect(cmp.app.config.map.zoomLevel).toBe(15);
+  });
+
+  it("keeps the main chart's zoom while synced, whatever the pane had set aside", () => {
+    const { cmp } = editable(new OlMap(), 0);
+    cmp.app.config.map.zoomLevel = 10;
+    cmp.splitView.zoom = () => 15;
+    cmp.splitView.synced = () => true;
+
+    cmp.modifyFeature();
+
+    expect(cmp.mapZoomLevel()).toBe(10);
+    expect(cmp.app.config.map.zoomLevel).toBe(10);
   });
 
   it('makes the main chart active before it stops following, so keys go to it', () => {

@@ -37,6 +37,11 @@ const cachedCharts = (): FBCharts => [
 
 function svcWithCache() {
   const svc = Object.create(SKResourceService.prototype) as SKResourceService;
+  // The split view's second chart shows the main chart's charts.
+  Object.assign(svc as unknown as Record<string, unknown>, {
+    splitView: { secondaryCharts: () => undefined },
+    secondaryChartList: signal([])
+  });
   Object.assign(svc as unknown as Record<string, unknown>, {
     chartCacheSignal: signal(cachedCharts()),
     // Field initialisers do not run on a bare prototype instance.
@@ -358,6 +363,16 @@ describe('a chart that is not shown', () => {
 describe('transformChart', () => {
   const transform = (chart: Record<string, unknown>) => {
     const svc = Object.create(SKResourceService.prototype) as SKResourceService;
+    // The split view's second chart shows the main chart's charts.
+    Object.assign(svc as unknown as Record<string, unknown>, {
+      splitView: { secondaryCharts: () => undefined },
+      secondaryChartList: signal([])
+    });
+    // The split view's second chart shows the main chart's charts.
+    Object.assign(svc as unknown as Record<string, unknown>, {
+      splitView: { secondaryCharts: () => undefined },
+      secondaryChartList: signal([])
+    });
     (svc as unknown as { app: unknown }).app = {
       hostDef: { url: 'http://sk.local:3000' },
       config: { selections: { chartOpacity: {}, chartImageAdjustment: {} } }
@@ -541,6 +556,16 @@ describe('time dimension refresh', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(NOW));
     const svc = Object.create(SKResourceService.prototype) as SKResourceService;
+    // The split view's second chart shows the main chart's charts.
+    Object.assign(svc as unknown as Record<string, unknown>, {
+      splitView: { secondaryCharts: () => undefined },
+      secondaryChartList: signal([])
+    });
+    // The split view's second chart shows the main chart's charts.
+    Object.assign(svc as unknown as Record<string, unknown>, {
+      splitView: { secondaryCharts: () => undefined },
+      secondaryChartList: signal([])
+    });
     const internals = svc as unknown as Internals;
     internals.chartCacheSignal = signal(charts());
     internals.chartTimeRefreshers = new Map();

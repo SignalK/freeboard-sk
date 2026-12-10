@@ -53,6 +53,10 @@ export type FollowsVessel = boolean | (() => boolean);
 export const SHIFT_VESSEL_END = 'shiftVesselEnd';
 export type ShiftVesselEnd = (shift: MercatorCoordinate) => void;
 const NO_SHIFT: MercatorCoordinate = [0, 0];
+// View property: the centre a follow glide is heading for, while one runs.
+// Kept on the view, so a second map showing the same view (the split view's
+// synced second chart) keeps the vessel still the same way.
+const GLIDE_TARGET = 'glideTarget';
 
 interface ViewTarget {
   center?: MercatorCoordinate;
@@ -80,8 +84,6 @@ export class ViewDirective
   // keeps the others on their way.
   private pending: ViewTarget = {};
   private animationId = 0;
-  // The centre a follow glide is heading for, while one runs.
-  private glideTarget?: MercatorCoordinate;
   private readonly followLayers = new WeakSet<BaseLayer>();
   private precomposeKey?: EventsKey;
   // Changes that arrived while an OpenLayers gesture animation ran, applied
@@ -267,7 +269,7 @@ export class ViewDirective
     // The gesture cancelled any animation of ours; its target is gone.
     if (view.getInteracting()) {
       this.pending = {};
-      this.glideTarget = undefined;
+      this.setGlideTarget(undefined);
       ++this.animationId;
       this.setTarget(view, target);
       return;
@@ -297,13 +299,13 @@ export class ViewDirective
     const animationId = ++this.animationId;
     view.cancelAnimations();
     this.pending = pending;
-    this.glideTarget = easing === linear ? pending.center : undefined;
+    this.setGlideTarget(easing === linear ? pending.center : undefined);
     view.animate({ ...pending, duration, easing }, () => {
       // OpenLayers runs the callback in a later task, so one for an animation
       // replaced in the meantime must leave the newer target alone.
       if (animationId === this.animationId) {
         this.pending = {};
-        this.glideTarget = undefined;
+        this.setGlideTarget(undefined);
       }
     });
   }
@@ -330,7 +332,7 @@ export class ViewDirective
   private finishAnimation(view: View) {
     const pending = this.pending;
     this.pending = {};
-    this.glideTarget = undefined;
+    this.setGlideTarget(undefined);
     ++this.animationId;
     view.cancelAnimations();
     this.setTarget(view, pending);
@@ -351,14 +353,24 @@ export class ViewDirective
     return typeof follows === 'function' ? follows() : !!follows;
   }
 
+  private setGlideTarget(center: MercatorCoordinate | undefined) {
+    this.view?.set(GLIDE_TARGET, center, true);
+  }
+
+  /** Where the glide of the view this map shows is heading, if one runs. */
+  private shownGlide(): MercatorCoordinate | undefined {
+    return this.mapComponent.getMap()?.getView().get(GLIDE_TARGET);
+  }
+
   // The rest of the glide in Mercator metres, for a layer drawn at the vessel
   // the view follows.
   private glideShift(e: RenderEvent, layer: BaseLayer): MercatorCoordinate {
     const center = e.frameState?.viewState.center;
-    if (!this.glideTarget || !center || !this.follows(layer)) {
+    const target = this.shownGlide();
+    if (!target || !center || !this.follows(layer)) {
       return NO_SHIFT;
     }
-    return [center[0] - this.glideTarget[0], center[1] - this.glideTarget[1]];
+    return [center[0] - target[0], center[1] - target[1]];
   }
 
   // The vessel moves once per fix while the chart glides towards it, so a
@@ -372,7 +384,8 @@ export class ViewDirective
       return;
     }
     context.save();
-    if (!this.glideTarget || !this.follows(e.target as BaseLayer)) {
+    const target = this.shownGlide();
+    if (!target || !this.follows(e.target as BaseLayer)) {
       return;
     }
     const toPixel = frameState.coordinateToPixelTransform;
@@ -382,7 +395,7 @@ export class ViewDirective
     );
     const to = applyTransform(
       toCanvas,
-      applyTransform(toPixel, this.glideTarget.slice())
+      applyTransform(toPixel, target.slice())
     );
     context.translate(now[0] - to[0], now[1] - to[1]);
   };

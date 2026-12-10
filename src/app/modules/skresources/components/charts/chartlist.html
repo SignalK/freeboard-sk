@@ -19,8 +19,20 @@
             <mat-icon>arrow_back</mat-icon>
           </button>
         </div>
-        <div style="flex: 1 1 auto; padding-top: 7px">Charts</div>
+        <div style="flex: 1 1 auto; padding-top: 7px">{{ title() }}</div>
       </div>
+      @if (onSecondary() && ownSecondaryCharts()) {
+      <div class="pane-match">
+        <button
+          mat-stroked-button
+          (click)="sameChartsAsMain()"
+          [matTooltip]="'Show the same charts as the ' + mainPlace()"
+          matTooltipPosition="below"
+        >
+          Match {{ mainPlace() }}
+        </button>
+      </div>
+      }
     </mat-card-title>
     <mat-card-content>
       <div style="display: flex">
@@ -102,7 +114,10 @@
     </mat-card-actions>
   </mat-card>
 
-  <div class="resources charts">
+  <div
+    class="resources charts"
+    [class.with-match]="onSecondary() && ownSecondaryCharts()"
+  >
     @if(this.app.sIsFetching()) {
     <mat-progress-bar mode="query"></mat-progress-bar>
     }

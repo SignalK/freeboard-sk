@@ -154,6 +154,14 @@ export const ON_TWIN = 'onTwin';
 export type OnTwin = (twin: Layer) => () => void;
 
 /**
+ * Layer property: whether the layer's copies on another map (the split view's
+ * second pane) are shown, when that differs from the layer's own visibility: a
+ * chart the second pane shows and the main chart does not, or the other way
+ * round. Unset, the copies are shown as the layer is.
+ */
+export const TWIN_VISIBLE = 'twinVisible';
+
+/**
  * Map property, true while the map is drawn larger than it shows (the split
  * view's divider being dragged). Its view changes then are not settled ones:
  * the move-end that follows when it is drawn at its real size again is.

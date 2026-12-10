@@ -86,8 +86,10 @@ describe('chart display minimum zoom', () => {
       const svc = Object.create(
         SKResourceService.prototype
       ) as SKResourceService;
-      (svc as unknown as { chartCacheSignal: unknown }).chartCacheSignal =
-        signal(cachedCharts());
+      Object.assign(svc as unknown as Record<string, unknown>, {
+        chartCacheSignal: signal(cachedCharts()),
+        secondaryChartList: signal<FBCharts>([])
+      });
       return svc;
     }
 

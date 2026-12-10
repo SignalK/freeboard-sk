@@ -215,6 +215,17 @@
           <mat-icon>swap_horiz</mat-icon>
           <span>Swap sides</span>
         </button>
+        @if (isSplitPane(null)) {
+          <button
+            mat-menu-item
+            role="menuitemcheckbox"
+            [attr.aria-checked]="splitView.synced()"
+            (click)="splitView.toggleSync()"
+          >
+            <mat-icon>{{ splitView.synced() ? 'link' : 'link_off' }}</mat-icon>
+            <span>Sync charts</span>
+          </button>
+        }
         <button mat-menu-item (click)="splitView.close()">
           <mat-icon>close</mat-icon>
           <span>Close split view</span>

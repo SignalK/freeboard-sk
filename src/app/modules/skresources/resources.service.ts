@@ -22,6 +22,8 @@ import { SignalKClient } from 'signalk-client-angular';
 import { AppFacade } from 'src/app/app.facade';
 import { GeoUtils } from 'src/app/lib/geoutils';
 import { FBMapInteractService } from '../map/fbmap-interact.service';
+import { SplitViewService } from '../map/split-view/split-view.service';
+import { withSecondaryCharts } from '../map/split-view/pane-charts';
 
 import {
   NoteDialog,
@@ -292,6 +294,7 @@ export class SKResourceService {
   private signalk = inject(SignalKClient);
   private worker = inject(SKWorkerService);
   private mapInteract = inject(FBMapInteractService);
+  private splitView = inject(SplitViewService);
 
   constructor() {
     this.worker
@@ -300,8 +303,12 @@ export class SKResourceService {
     // The displayed-chart set is the trigger; the refresh timers are the side
     // effect (see the lessons log on effects that write and read one signal).
     effect(() => {
-      const charts = this.chartCacheSignal();
+      const charts = this.mapCharts();
       untracked(() => this.syncChartTimeRefreshers(charts));
+    });
+    effect(() => {
+      this.splitView.secondaryCharts();
+      untracked(() => this.refreshSecondaryCharts());
     });
   }
 
@@ -733,7 +740,7 @@ export class SKResourceService {
    * @returns true when the delta was absorbed
    */
   private absorbChartDelta(id: string, value: unknown): boolean {
-    const entry = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const entry = this.shownChart(id);
     if (!entry || !value || typeof value !== 'object') {
       return false;
     }
@@ -785,6 +792,130 @@ export class SKResourceService {
 
   private chartCacheSignal = signal<FBCharts>([]);
   readonly charts = this.chartCacheSignal.asReadonly();
+
+  // The charts the split view's second chart shows while it has its own.
+  private secondaryChartList = signal<FBCharts>([]);
+  private secondaryChartsFetch = 0;
+
+  /**
+   * The ids of the charts the second chart shows, or null while it shows the
+   * main chart's.
+   */
+  readonly secondaryChartIds = computed<Set<string> | null>(() =>
+    this.splitView.secondaryCharts() === undefined
+      ? null
+      : new Set(this.secondaryChartList().map((c: FBChart) => c[0]))
+  );
+
+  /**
+   * Every chart drawn on the map: the main chart's, then any only the second
+   * chart shows, each in its place in the chart order. The main chart hides
+   * the latter, and the second chart the charts it does not show.
+   */
+  readonly mapCharts = computed<FBCharts>(() =>
+    this.splitView.secondaryCharts() === undefined
+      ? this.charts()
+      : withSecondaryCharts(
+          this.charts(),
+          this.secondaryChartList(),
+          untracked(() => this.app.config.selections.chartOrder) ?? []
+        )
+  );
+
+  /**
+   * @description Fetch the charts the second chart shows while it has charts
+   * of its own; with it showing the main chart's, there are none to fetch.
+   */
+  private async refreshSecondaryCharts() {
+    const fetch = ++this.secondaryChartsFetch;
+    const ids = this.splitView.secondaryCharts();
+    if (ids === undefined) {
+      this.holdSecondaryInstants([]);
+      this.secondaryChartList.set([]);
+      return;
+    }
+    let available: FBCharts;
+    try {
+      available = this.appendOSM(await this.listChartsFromServer());
+    } catch (err) {
+      this.app.debug('** refreshSecondaryCharts:', err);
+      available = this.appendOSM([]);
+    }
+    if (fetch !== this.secondaryChartsFetch) {
+      return;
+    }
+    const list =
+      ids === null
+        ? available
+        : available.filter((c: FBChart) => ids.includes(c[0]));
+    // The instant each of its charts was showing, as the main chart's keep
+    // theirs across a listing (see withShownInstants). Both charts draw the
+    // same layer, so a chart the main chart shows too takes its instant.
+    const shown = new Map(
+      this.secondaryChartList().map((c: FBChart) => [c[0], c[1].timeValue])
+    );
+    this.chartCacheSignal().forEach((c: FBChart) =>
+      shown.set(c[0], c[1]?.timeValue)
+    );
+    this.holdSecondaryInstants(list);
+    this.secondaryChartList.set(
+      this.arrangeChartLayers(this.sortByScaleDesc(list)).map((c: FBChart) => {
+        if (!shown.has(c[0])) {
+          return this.withHiddenInstant(c, true);
+        }
+        const instant = shown.get(c[0]);
+        return typeof instant === 'string' && c[1].time
+          ? this.chartAtInstant(c, instant)
+          : c;
+      })
+    );
+  }
+
+  /**
+   * @description Hold the instant of each chart leaving the second chart's
+   * list that neither chart shows any more, as `holdInstants` does for the
+   * main chart's.
+   * @param next The second chart's charts from now on
+   */
+  private holdSecondaryInstants(next: FBCharts) {
+    const kept = new Set(
+      next.concat(this.chartCacheSignal()).map((c: FBChart) => c[0])
+    );
+    this.secondaryChartList().forEach((c: FBChart) => {
+      if (typeof c[1]?.timeValue === 'string' && !kept.has(c[0])) {
+        this.hiddenChartInstants.set(c[0], c[1].timeValue);
+      }
+    });
+  }
+
+  /**
+   * @description A chart on the map: the main chart's entry, else the one
+   * the second chart shows on its own.
+   * @param id Chart identifier
+   */
+  private shownChart(id: string): FBChart | undefined {
+    return (
+      this.chartCacheSignal().find((c: FBChart) => c[0] === id) ??
+      this.secondaryChartList().find((c: FBChart) => c[0] === id)
+    );
+  }
+
+  /**
+   * @description Replace a chart on the map with what `change` makes of it,
+   * in each chart list that holds it, so its layer follows on whichever
+   * pane shows it.
+   * @param id Chart identifier
+   * @param change Makes the new entry from the old
+   */
+  private updateShownChart(id: string, change: (chart: FBChart) => FBChart) {
+    [this.chartCacheSignal, this.secondaryChartList].forEach((list) => {
+      if (list().some((c: FBChart) => c[0] === id)) {
+        list.update((current: FBCharts) =>
+          current.map((c: FBChart) => (c[0] === id ? change(c) : c))
+        );
+      }
+    });
+  }
 
   // One re-read of the time dimension per displayed time-varying chart with
   // a refresh interval (see chartRefreshTimeDimension).
@@ -890,6 +1021,9 @@ export class SKResourceService {
       this.setMapZoomRange();
     }
     this.migrateAdoptedOverlays();
+    // Its own list too: one fetched before the server connection is made
+    // never returns, and this is where the charts are first listed after it.
+    this.refreshSecondaryCharts();
   }
 
   // **** CHARTS: Overlays adopted as charts (#784) ****
@@ -1142,11 +1276,15 @@ export class SKResourceService {
    */
   private withShownInstants(charts: FBCharts): FBCharts {
     const shown = new Map<string, string>();
-    this.chartCacheSignal().forEach((c: FBChart) => {
-      if (typeof c[1]?.timeValue === 'string') {
-        shown.set(c[0], c[1].timeValue);
-      }
-    });
+    // The second chart's first, so the main chart's own win: a chart the
+    // second chart shows keeps its instant as the main chart takes it up.
+    [this.secondaryChartList(), this.chartCacheSignal()].forEach((list) =>
+      list.forEach((c: FBChart) => {
+        if (typeof c[1]?.timeValue === 'string') {
+          shown.set(c[0], c[1].timeValue);
+        }
+      })
+    );
     const listed = new Set(charts.map((c: FBChart) => c[0]));
     this.holdInstants(
       this.chartCacheSignal().filter((c: FBChart) => !listed.has(c[0]))
@@ -1169,8 +1307,12 @@ export class SKResourceService {
    * @param charts Chart entries no longer shown
    */
   private holdInstants(charts: FBCharts) {
+    // One the second chart still shows keeps its instant there.
+    const stillShown = new Set(
+      this.secondaryChartList().map((c: FBChart) => c[0])
+    );
     charts.forEach((c: FBChart) => {
-      if (typeof c[1]?.timeValue === 'string') {
+      if (typeof c[1]?.timeValue === 'string' && !stillShown.has(c[0])) {
         this.hiddenChartInstants.set(c[0], c[1].timeValue);
       }
     });
@@ -1457,7 +1599,17 @@ export class SKResourceService {
    * @param charts FBChart array
    */
   public chartAdd(charts: FBCharts) {
-    charts = charts.map((c: FBChart) => this.withHiddenInstant(c, true));
+    // A chart the second chart shows already keeps the instant it shows
+    // there: both draw the one layer.
+    const shown = new Map(
+      this.secondaryChartList().map((c: FBChart) => [c[0], c[1]?.timeValue])
+    );
+    charts = charts.map((c: FBChart) => {
+      const instant = shown.get(c[0]);
+      return typeof instant === 'string' && this.chartIsTemporal(c)
+        ? this.chartAtInstant(c, instant)
+        : this.withHiddenInstant(c, true);
+    });
     this.chartCacheSignal.update((current: FBCharts) => {
       if (this.selectionIsFiltered('charts')) {
         this.selectionAdd(
@@ -1501,19 +1653,11 @@ export class SKResourceService {
     if (!id || !Number.isFinite(value)) {
       return;
     }
-    const idx = this.chartCacheSignal().findIndex((c: FBChart) => c[0] === id);
-    if (idx !== -1) {
-      this.chartCacheSignal.update((current: FBCharts) => {
-        return current.map((c: FBChart) => {
-          if (c[0] !== id) {
-            return c;
-          }
-          const updated = new SKChart(c[1]);
-          updated.defaultOpacity = value;
-          return [c[0], updated, c[2]];
-        });
-      });
-    }
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.defaultOpacity = value;
+      return [c[0], updated, c[2]];
+    });
   }
 
   /**
@@ -1526,19 +1670,11 @@ export class SKResourceService {
     if (!id || !value) {
       return;
     }
-    const idx = this.chartCacheSignal().findIndex((c: FBChart) => c[0] === id);
-    if (idx !== -1) {
-      this.chartCacheSignal.update((current: FBCharts) => {
-        return current.map((c: FBChart) => {
-          if (c[0] !== id) {
-            return c;
-          }
-          const updated = new SKChart(c[1]);
-          updated.imageAdjustment = value;
-          return [c[0], updated, c[2]];
-        });
-      });
-    }
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.imageAdjustment = value;
+      return [c[0], updated, c[2]];
+    });
   }
 
   /**
@@ -1551,19 +1687,11 @@ export class SKResourceService {
     if (!id) {
       return;
     }
-    const idx = this.chartCacheSignal().findIndex((c: FBChart) => c[0] === id);
-    if (idx !== -1) {
-      this.chartCacheSignal.update((current: FBCharts) => {
-        return current.map((c: FBChart) => {
-          if (c[0] !== id) {
-            return c;
-          }
-          const updated = new SKChart(c[1]);
-          updated.displayMinZoom = value;
-          return [c[0], updated, c[2]];
-        });
-      });
-    }
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.displayMinZoom = value;
+      return [c[0], updated, c[2]];
+    });
   }
 
   /**
@@ -1587,7 +1715,7 @@ export class SKResourceService {
     if (!id || (time !== null && !isChartTimeInstant(time))) {
       return;
     }
-    const entry = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const entry = this.shownChart(id);
     if (!entry) {
       if (time === null) {
         this.hiddenChartInstants.delete(id);
@@ -1599,11 +1727,7 @@ export class SKResourceService {
     if (!this.chartIsTemporal(entry) || entry[1].timeValue === time) {
       return;
     }
-    this.chartCacheSignal.update((current: FBCharts) => {
-      return current.map((c: FBChart) =>
-        c[0] === id ? this.chartAtInstant(c, time) : c
-      );
-    });
+    this.updateShownChart(id, (c: FBChart) => this.chartAtInstant(c, time));
   }
 
   /**
@@ -1672,7 +1796,7 @@ export class SKResourceService {
    */
   public async chartRefreshTimeDimension(id: string) {
     const refresher = this.chartTimeRefreshers.get(id);
-    const chart = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const chart = this.shownChart(id);
     if (!refresher || !chart) {
       return;
     }
@@ -1708,9 +1832,7 @@ export class SKResourceService {
         // absorbed in place by every client (absorbChartDelta). An adopted
         // Overlay has no chart resource to keep current -- writing one would
         // be half a migration -- so it is only ever refreshed in memory.
-        const updated = this.chartCacheSignal().find(
-          (c: FBChart) => c[0] === id
-        );
+        const updated = this.shownChart(id);
         if (updated) {
           this.putToServer(
             'charts',
@@ -1785,19 +1907,14 @@ export class SKResourceService {
     id: string,
     time?: ChartTimeDimension
   ): boolean {
-    const entry = this.chartCacheSignal().find((c: FBChart) => c[0] === id);
+    const entry = this.shownChart(id);
     if (!entry || JSON.stringify(entry[1].time) === JSON.stringify(time)) {
       return false;
     }
-    this.chartCacheSignal.update((current: FBCharts) => {
-      return current.map((c: FBChart) => {
-        if (c[0] !== id) {
-          return c;
-        }
-        const updated = new SKChart(c[1]);
-        updated.time = time;
-        return [c[0], updated, c[2]];
-      });
+    this.updateShownChart(id, (c: FBChart) => {
+      const updated = new SKChart(c[1]);
+      updated.time = time;
+      return [c[0], updated, c[2]];
     });
     return true;
   }
@@ -1873,16 +1990,8 @@ export class SKResourceService {
           // refresh tick (the frames a provider offers move on), and the
           // value can move under the palette (an extension retargeting the
           // chart) -- the bar must follow both.
-          dimension: computed(
-            () =>
-              this.chartCacheSignal().find((c: FBChart) => c[0] === id)?.[1]
-                ?.time
-          ),
-          value: computed(
-            () =>
-              this.chartCacheSignal().find((c: FBChart) => c[0] === id)?.[1]
-                ?.timeValue ?? null
-          ),
+          dimension: computed(() => this.shownChart(id)?.[1]?.time),
+          value: computed(() => this.shownChart(id)?.[1]?.timeValue ?? null),
           onChange: (value: string | null) => {
             this.chartSetTime(id, value);
           },
@@ -2141,6 +2250,47 @@ export class SKResourceService {
         window.innerWidth - DIALOG_WIDTH - GAP * 2
       )
     );
+  }
+
+  /**
+   * @description The second chart's chart selection to start from: its own,
+   * or the main chart's while it shows those.
+   * @returns Chart ids, or null for every chart
+   */
+  public secondaryChartSelection(): string[] | null {
+    const own = this.splitView.secondaryCharts();
+    if (own !== undefined) {
+      return own;
+    }
+    const main = this.app.config.selections.charts;
+    return Array.isArray(main) ? [...main] : null;
+  }
+
+  /**
+   * @description Show or hide charts on the split view's second chart, as
+   * chartSelected does on the main chart.
+   * @param ids Chart identifiers
+   */
+  public async secondaryChartSelected(ids: string | string[]) {
+    ids = !Array.isArray(ids) ? [ids] : ids;
+    let selected = this.secondaryChartSelection();
+    if (selected === null) {
+      try {
+        const all = this.appendOSM(await this.listChartsFromServer());
+        // Another toggle may have given it a selection while this listed.
+        selected =
+          this.secondaryChartSelection() ?? all.map((c: FBChart) => c[0]);
+      } catch (err) {
+        this.app.debug('** secondaryChartSelected:', err);
+        return;
+      }
+    }
+    for (const id of ids) {
+      selected = selected.includes(id)
+        ? selected.filter((s: string) => s !== id)
+        : selected.concat(id);
+    }
+    this.splitView.setCharts(selected);
   }
 
   /**

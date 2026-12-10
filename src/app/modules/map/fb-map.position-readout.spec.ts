@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Collection } from 'ol';
 import { fromLonLat } from 'ol/proj';
 
 import { FBMapComponent } from './fb-map.component';
@@ -92,6 +93,7 @@ describe('FBMapComponent: position readout', () => {
     const cmp = bareComponent();
     cmp.olMap = {
       getMap: () => ({
+        getLayers: () => new Collection(),
         getView: () => ({
           getZoom: () => 10,
           getCenter: () => fromLonLat([178.4, -18.1])

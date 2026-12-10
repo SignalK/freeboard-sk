@@ -201,6 +201,13 @@ import {
 } from './fbmap-interact.service';
 import { ScaleLine } from 'ol/control';
 import { DragBoxEvent } from 'ol/interaction/DragBox';
+import { EventsKey } from 'ol/events';
+import { unByKey } from 'ol/Observable';
+import {
+  ChartPlacement,
+  chartPlacement,
+  placeChartLayers
+} from './split-view/pane-charts';
 import { MapService } from './ol/lib/map.service';
 import { FOLLOWS_VESSEL, FollowsVessel } from './ol/lib/view.directive';
 import { InteractionDrawComponent } from './ol/lib/interactions/interaction-draw.component';
@@ -493,7 +500,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
   protected paneZoomMax = computed(() =>
     gateZoom(
       this.mapZoomLevel(),
-      this.splitView.secondaryMap() ? this.splitView.zoom() : null
+      this.splitView.secondaryMap() && !this.splitView.synced()
+        ? this.splitView.zoom()
+        : null
     )
   );
   /** Zoom the chart menu was opened at, on whichever pane. */
@@ -720,6 +729,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
   > = null;
 
   private obsList: Subscription[] = [];
+  private chartsPlaced: ChartPlacement | undefined;
+  private chartLayersAdded: EventsKey | undefined;
 
   private http = inject(HttpClient);
   protected app = inject(AppFacade);
@@ -874,6 +885,17 @@ export class FBMapComponent implements OnInit, OnDestroy {
       untracked(() => this.onPaneChanged(pane));
     });
     effect(() => {
+      const placement = chartPlacement(
+        this.skres.mapCharts(),
+        this.skres.charts(),
+        this.skres.secondaryChartIds()
+      );
+      untracked(() => {
+        this.chartsPlaced = placement;
+        this.placeCharts();
+      });
+    });
+    effect(() => {
       const id = this.popoverNotesFor();
       this.skres.notesChanged();
       untracked(() => this.countPopoverNotes(id));
@@ -911,7 +933,10 @@ export class FBMapComponent implements OnInit, OnDestroy {
       this.splitView.taps$.subscribe((tap) => this.onSecondaryTap(tap)),
       this.splitView.pointer$.subscribe(({ lonlat, pointerType }) =>
         this.onSecondaryPointer(lonlat, pointerType)
-      )
+      ),
+      // Synced, the second pane moves this chart's view: a pan there is ours.
+      this.splitView.syncedPans$.subscribe(() => this.onUserPan()),
+      this.splitView.syncedZooms$.subscribe((step) => this.zoomMap(step > 0))
     );
     // SETTINGS settings.change$ event
     this.obsList.push(
@@ -935,6 +960,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
     this.cursorPin.release();
     clearTimeout(this.pointerRestTimer);
     this.obsList.forEach((i) => i.unsubscribe());
+    unByKey(this.chartLayersAdded ?? []);
   }
 
   ngOnChanges(changes: SimpleChanges) {
@@ -1451,6 +1477,13 @@ export class FBMapComponent implements OnInit, OnDestroy {
   /** Tell the stream worker the initial view: a fresh map emits no move-end
    * until the user moves it, and the AIS tracks request is scoped to the view. */
   protected onMapReady() {
+    unByKey(this.chartLayersAdded ?? []);
+    // A chart's layer is added once its source is set up, after the cache.
+    this.chartLayersAdded = this.olMap
+      ?.getMap()
+      ?.getLayers()
+      .on('add', () => this.placeCharts());
+    this.placeCharts();
     const view = this.olMap?.getMap()?.getView();
     const zoom = view?.getZoom();
     if (typeof zoom === 'number') {
@@ -1460,6 +1493,14 @@ export class FBMapComponent implements OnInit, OnDestroy {
     const center = view?.getCenter();
     if (center) {
       this.showIdlePosition(toLonLat(center) as Position);
+    }
+  }
+
+  /** Shows each chart on the panes of the split view that show it. */
+  private placeCharts() {
+    const layers = this.olMap?.getMap()?.getLayers().getArray();
+    if (layers && this.chartsPlaced) {
+      placeChartLayers(layers, this.chartsPlaced);
     }
   }
 
@@ -1975,7 +2016,11 @@ export class FBMapComponent implements OnInit, OnDestroy {
   /** Toggle display of chart feature  */
   protected toggleFeatureSelection(id: string | string[], resType: 'charts') {
     if (resType === 'charts') {
-      this.skres.chartSelected(id);
+      if (this.splitView.chartListOnSecondary()) {
+        this.skres.secondaryChartSelected(id);
+      } else {
+        this.skres.chartSelected(id);
+      }
     }
   }
 
@@ -2286,7 +2331,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
       if (this.movingMap) {
         this.exitMovingMap.emit(true);
       }
-      const paneZoom = this.splitView.zoom();
+      // A synced pane already shows this chart's zoom; its own is set aside.
+      const paneZoom = this.splitView.synced() ? null : this.splitView.zoom();
       if (typeof paneZoom === 'number' && paneZoom > this.mapZoomLevel()) {
         this.mapZoomLevel.set(paneZoom);
         this.app.config.map.zoomLevel = paneZoom;

@@ -32,6 +32,25 @@
   <mat-icon>{{ split.stacked() ? 'swap_vert' : 'swap_horiz' }}</mat-icon>
 </button>
 
+@if (!pane()) {
+  <button
+    type="button"
+    class="split-sync"
+    [class.on]="split.synced()"
+    [attr.aria-pressed]="split.synced()"
+    aria-label="Sync charts"
+    [matTooltip]="
+      split.synced()
+        ? 'Move the charts separately'
+        : 'Move both charts together'
+    "
+    (pointerdown)="$event.stopPropagation()"
+    (click)="split.toggleSync()"
+  >
+    <mat-icon>{{ split.synced() ? 'link' : 'link_off' }}</mat-icon>
+  </button>
+}
+
 @if (pane(); as choice) {
   @for (shown of [choice]; track paneFrameKey(shown)) {
     <fb-split-pane-frame

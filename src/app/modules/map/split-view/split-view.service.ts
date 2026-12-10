@@ -1,6 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { Map as OlMap } from 'ol';
 import { Coordinate } from 'ol/coordinate';
+import { Extent } from 'ol/extent';
 import { FeatureLike } from 'ol/Feature';
 import { Subject } from 'rxjs';
 import { FBClickEvent } from 'src/app/modules/map/ol/lib/map.component';
@@ -8,6 +9,7 @@ import type { OverlayHit } from 'src/app/modules/map/ol/lib/data-overlay/overlay
 import { Position } from 'src/app/types';
 import {
   clampRatio,
+  sameCharts,
   samePane,
   fitRatio,
   PaneRef,
@@ -68,10 +70,13 @@ export type PaneCommand =
 export class SplitViewService {
   private state = signal<SplitViewState>(this.read());
   private secondary = signal<OlMap | null>(null);
+  private secondaryView = signal<Extent>([]);
   private taps = new Subject<SecondaryTap>();
   private pointer = new Subject<SecondaryPointer>();
   private active = signal<SplitPane>('main');
   private commands = new Subject<PaneCommand>();
+  private syncedPans = new Subject<void>();
+  private syncedZooms = new Subject<number>();
   private panel = signal<{ width: number; height: number } | null>(null);
   private dividerHeld = false;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -84,10 +89,25 @@ export class SplitViewService {
 
   /** The second pane's map while the pane is open. */
   readonly secondaryMap = this.secondary.asReadonly();
+  /**
+   * The area the second chart shows of its own, in lon/lat as the main
+   * chart's `mapExtent`; it is not kept up while synced.
+   */
+  readonly secondaryExtent = this.secondaryView.asReadonly();
   readonly taps$ = this.taps.asObservable();
   /** Where the pointer is over the second pane, for the position readout. */
   readonly pointer$ = this.pointer.asObservable();
   readonly commands$ = this.commands.asObservable();
+  /**
+   * The user panned the second chart while it shows the main chart's view:
+   * the main chart takes it as a pan of its own (it stops following).
+   */
+  readonly syncedPans$ = this.syncedPans.asObservable();
+  /**
+   * A zoom step asked of the second chart while synced, for the main chart's
+   * own zoom: it keeps the vessel where follow mode places it.
+   */
+  readonly syncedZooms$ = this.syncedZooms.asObservable();
 
   readonly enabled = computed(() => this.state().enabled);
   readonly ratio = computed(() => this.state().ratio);
@@ -99,6 +119,34 @@ export class SplitViewService {
   readonly swapped = computed(() => this.state().swapped);
   /** The second pane's zoom as last reported by its map. */
   readonly zoom = computed(() => this.state().zoom);
+  /** Whether the second chart shows the main chart's view. */
+  readonly synced = computed(() => this.state().synced);
+  readonly ownCharts = computed(() => this.state().ownCharts);
+
+  /**
+   * The charts the second chart shows when they are its own: their ids, or
+   * null for every chart. Undefined while it shows the main chart's, or no
+   * second chart is open.
+   */
+  readonly secondaryCharts = computed(
+    () => {
+      const s = this.state();
+      // A chosen extension panel that is no longer offered gives way to a
+      // second chart, which has a map although a panel is still chosen.
+      const chart = s.pane === null || this.secondary() !== null;
+      return s.enabled && chart && s.ownCharts ? s.charts : undefined;
+    },
+    { equal: sameCharts }
+  );
+
+  /**
+   * True while the chart list acts on the second chart: the last chart
+   * pressed. Synced or not, as comparing charts means showing another chart
+   * of the same place.
+   */
+  readonly chartListOnSecondary = computed(
+    () => this.active() === 'secondary' && this.secondary() !== null
+  );
 
   /**
    * Whether the panes are stacked: when the map panel is taller than it is
@@ -134,9 +182,16 @@ export class SplitViewService {
     };
   });
 
-  /** True while the shared map buttons act on the second pane. */
+  /**
+   * True while the shared map buttons act on the second pane. Never while the
+   * charts are synced: then they share the main chart's view, and the buttons
+   * act on that.
+   */
   readonly secondaryActive = computed(
-    () => this.active() === 'secondary' && this.secondary() !== null
+    () =>
+      this.active() === 'secondary' &&
+      this.secondary() !== null &&
+      !this.state().synced
   );
 
   /** The second pane's last view, for reopening it where it was left. */
@@ -171,6 +226,31 @@ export class SplitViewService {
     if (!this.dividerHeld) {
       this.update({ swapped: !this.state().swapped });
     }
+  }
+
+  /** Lets the second chart show the main chart's view, or its own again. */
+  toggleSync() {
+    this.update({ synced: !this.state().synced });
+  }
+
+  /** Gives the second chart charts of its own: their ids, or null for all. */
+  setCharts(ids: string[] | null) {
+    this.update({ ownCharts: true, charts: ids ? [...ids] : null });
+  }
+
+  /** Lets the second chart show the main chart's charts again. */
+  sameChartsAsMain() {
+    this.update({ ownCharts: false, charts: null });
+  }
+
+  /** Called by the second chart when the user pans it while synced. */
+  panSynced() {
+    this.syncedPans.next();
+  }
+
+  /** Called by the second chart for a zoom key while synced. */
+  zoomSynced(step: number) {
+    this.syncedZooms.next(step);
   }
 
   /** Set by the second pane while its divider is being dragged. */
@@ -221,6 +301,10 @@ export class SplitViewService {
 
   setSecondaryMap(map: OlMap | null) {
     this.secondary.set(map);
+  }
+
+  setSecondaryExtent(extent: Extent) {
+    this.secondaryView.set(extent);
   }
 
   forwardTap(tap: SecondaryTap) {

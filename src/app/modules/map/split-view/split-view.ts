@@ -19,6 +19,18 @@ export interface SplitViewState {
   pane: PaneRef | null;
   /** The second pane goes left of the main chart (above it when stacked). */
   swapped: boolean;
+  /**
+   * The second chart shows the main chart's view: panning, zooming or turning
+   * either one moves both. Its own view is kept for when this is turned off.
+   */
+  synced: boolean;
+  /**
+   * The second chart shows charts of its own choosing, `charts`, instead of
+   * the main chart's.
+   */
+  ownCharts: boolean;
+  /** The ids of the charts it shows; null for every chart, as in the config. */
+  charts: string[] | null;
 }
 
 /** An extension's panel, by the extension's id and the panel's. */
@@ -29,6 +41,17 @@ export interface PaneRef {
 
 export function samePane(a: PaneRef | null, b: PaneRef | null): boolean {
   return a?.extension === b?.extension && a?.panel === b?.panel;
+}
+
+/** Whether two chart choices of the second chart are the same. */
+export function sameCharts(
+  a: string[] | null | undefined,
+  b: string[] | null | undefined
+): boolean {
+  if (!Array.isArray(a) || !Array.isArray(b)) {
+    return a === b;
+  }
+  return a.length === b.length && a.every((id, i) => id === b[i]);
 }
 
 export function paneRef(choice: PaneChoice): PaneRef {
@@ -124,8 +147,30 @@ export const DEFAULT_SPLIT_VIEW: SplitViewState = {
   zoom: null,
   center: null,
   pane: null,
-  swapped: false
+  swapped: false,
+  synced: false,
+  ownCharts: false,
+  charts: null
 };
+
+/** Where a pane of the split view sits on screen, as the user sees it. */
+export type PanePlace = 'left side' | 'right side' | 'top' | 'bottom';
+
+/**
+ * Where the main chart (`second` false) or the second pane sits: the main
+ * chart is the left (top) one unless the sides are swapped.
+ */
+export function panePlace(
+  second: boolean,
+  stacked: boolean,
+  swapped: boolean
+): PanePlace {
+  const first = second === swapped;
+  if (stacked) {
+    return first ? 'top' : 'bottom';
+  }
+  return first ? 'left side' : 'right side';
+}
 
 export function clampRatio(ratio: number): number {
   if (!Number.isFinite(ratio)) {
@@ -222,7 +267,12 @@ export function parseSplitViewState(raw: string | null): SplitViewState {
     pane: isPaneRef(v.pane)
       ? { extension: v.pane.extension, panel: v.pane.panel }
       : null,
-    swapped: flag(v.swapped, DEFAULT_SPLIT_VIEW.swapped)
+    swapped: flag(v.swapped, DEFAULT_SPLIT_VIEW.swapped),
+    synced: flag(v.synced, DEFAULT_SPLIT_VIEW.synced),
+    ownCharts: flag(v.ownCharts, DEFAULT_SPLIT_VIEW.ownCharts),
+    charts: Array.isArray(v.charts)
+      ? v.charts.filter((id): id is string => typeof id === 'string')
+      : null
   };
 }
 

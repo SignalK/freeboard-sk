@@ -693,11 +693,31 @@ describe("SplitMapComponent: the pane's own view", () => {
     const cmp = bareComponent(follow);
     cmp.split.zoom = () => 12;
     cmp.split.rememberView = vi.fn();
+    cmp.split.setSecondaryExtent = vi.fn();
     const map = new OlMap();
     map.set(RESIZING, resizing);
-    cmp.onMoveEnd({ map, zoom, lonlat: [23.5, 60.1] });
+    cmp.onMoveEnd({
+      map,
+      zoom,
+      lonlat: [23.5, 60.1],
+      extent: [23, 60, 24, 61]
+    });
     return cmp.split.rememberView;
   };
+
+  it('reports the area it shows, for the chart list', () => {
+    const cmp = bareComponent();
+    cmp.split.zoom = () => 12;
+    cmp.split.rememberView = vi.fn();
+    cmp.split.setSecondaryExtent = vi.fn();
+    cmp.onMoveEnd({
+      map: new OlMap(),
+      zoom: 12,
+      lonlat: [23.5, 60.1],
+      extent: [23, 60, 24, 61]
+    });
+    expect(cmp.split.setSecondaryExtent).toHaveBeenCalledWith([23, 60, 24, 61]);
+  });
 
   it('remembers where the pane was left', () => {
     expect(moved(false, 12)).toHaveBeenCalledWith(12, [23.5, 60.1], true);
@@ -782,6 +802,70 @@ describe('SplitMapComponent: the main chart outline', () => {
 
     expect(cmp.footprint()[0]).toEqual([10, 20]);
     expect(cmp.footprint()[2]).toEqual([110, -30]);
+  });
+});
+
+describe('SplitMapComponent: synced with the main chart', () => {
+  // The pane showing the main chart's view, its own put aside.
+  const synced = (follow = false) => {
+    const cmp = bareComponent(follow);
+    cmp.footprint = signal(null);
+    cmp.split.panSynced = vi.fn();
+    cmp.split.zoomSynced = vi.fn();
+    cmp.split.rememberView = vi.fn();
+    cmp.mainMap = new OlMap({ view: new View({ center: [0, 0], zoom: 12 }) });
+    cmp.map = new OlMap({ view: new View({ center: [5, 5], zoom: 6 }) });
+    cmp.showMainView(true);
+    return cmp;
+  };
+
+  it('keeps its own view as it was while the main chart moves', () => {
+    const cmp = synced();
+
+    cmp.onMoveEnd({ map: cmp.map, zoom: 12, lonlat: [23.5, 60.1] });
+
+    expect(cmp.zoom()).toBe(10);
+    expect(cmp.split.rememberView).not.toHaveBeenCalled();
+  });
+
+  it('hands a pan to the main chart, its own following untouched', () => {
+    const cmp = synced(true);
+
+    cmp.onDrag();
+    cmp.onKeydown({
+      key: 'ArrowLeft',
+      preventDefault: vi.fn()
+    } as unknown as KeyboardEvent);
+
+    expect(cmp.split.panSynced).toHaveBeenCalledTimes(2);
+    expect(cmp.split.setFollow).not.toHaveBeenCalled();
+  });
+
+  it('hands + and - to the main chart, its own zoom untouched', () => {
+    const cmp = synced();
+    const key = (k: string) =>
+      ({ key: k, preventDefault: vi.fn() }) as unknown as KeyboardEvent;
+
+    cmp.onKeydown(key('+'));
+    cmp.onKeydown(key('-'));
+
+    expect(cmp.split.zoomSynced.mock.calls).toEqual([[1], [-1]]);
+    expect(cmp.mainMap.getView().getZoom()).toBe(12);
+    expect(cmp.zoom()).toBe(10);
+  });
+
+  it('drops the outline of the main chart, and draws it again after', () => {
+    const cmp = synced();
+    expect(cmp.footprint()).toBeNull();
+    // The real outline needs a rendered map; any ring will do here.
+    cmp.mainMap.getSize = () => [100, 50];
+    cmp.mainMap.getCoordinateFromPixel = ([x, y]: number[]) => [x, y];
+
+    cmp.updateFootprint();
+    expect(cmp.footprint()).toBeNull();
+
+    cmp.showMainView(false);
+    expect(cmp.footprint()).toHaveLength(5);
   });
 });
 
@@ -950,6 +1034,20 @@ describe('SplitMapComponent: what it follows and tells', () => {
     expect(announce).toHaveBeenLastCalledWith('Main chart active');
   });
 
+  it("lets go of the second chart's map when an extension panel takes its place", () => {
+    const { fixture, split } = open();
+    split.setSecondaryMap(new OlMap());
+
+    fixture.componentRef.setInput('pane', {
+      extension: 'radar-plugin',
+      extensionName: 'Radar',
+      panel: { id: 'ppi', title: 'Radar', url: 'ppi.html' }
+    });
+    fixture.detectChanges();
+
+    expect(split.secondaryMap()).toBeNull();
+  });
+
   it('centres on the vessel when set to follow it', () => {
     const { fixture, pane, split } = open();
     vessel.positionReceived = true;
@@ -961,6 +1059,43 @@ describe('SplitMapComponent: what it follows and tells', () => {
     fixture.detectChanges();
 
     expect(pane.center()).toEqual([23.5, 60.1]);
+  });
+
+  it("shows the main chart's view while synced, and its own again after", () => {
+    const { fixture, pane, split } = open();
+    const own = new View({ center: [0, 0], zoom: 5 });
+    const main = new OlMap({ view: new View({ center: [1, 1], zoom: 12 }) });
+    pane.map = new OlMap({ view: own });
+    (pane as unknown as { mainMap: OlMap }).mainMap = main;
+    split.setSecondaryMap(pane.map);
+    fixture.detectChanges();
+    expect(pane.map.getView()).toBe(own);
+
+    split.toggleSync();
+    fixture.detectChanges();
+    expect(pane.map.getView()).toBe(main.getView());
+
+    split.toggleSync();
+    fixture.detectChanges();
+    expect(pane.map.getView()).toBe(own);
+    expect(own.getZoom()).toBe(5);
+  });
+
+  it("gives the main chart's view back as the pane closes", () => {
+    const { fixture, pane, split } = open();
+    const own = new View({ center: [0, 0], zoom: 5 });
+    pane.map = new OlMap({ view: own });
+    (pane as unknown as { mainMap: OlMap }).mainMap = new OlMap({
+      view: new View({ center: [1, 1], zoom: 12 })
+    });
+    split.setSecondaryMap(pane.map);
+    split.toggleSync();
+    fixture.detectChanges();
+    const map = pane.map;
+
+    fixture.destroy();
+
+    expect(map.getView()).toBe(own);
   });
 
   it("draws the scale bar in the user's distance unit", () => {
@@ -1056,5 +1191,18 @@ describe('SplitMapComponent: the status bar', () => {
     split.activate('secondary');
     fixture.detectChanges();
     expect(shown(fixture)).toBe(true);
+  });
+
+  // Without extension panels the split view has no menu, so the divider's
+  // button is the only way to sync.
+  it('lets the keyboard reach the sync button', () => {
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    const sync = (fixture.nativeElement as HTMLElement).querySelector(
+      'button.split-sync'
+    ) as HTMLButtonElement;
+
+    expect(sync.tabIndex).toBe(0);
   });
 });

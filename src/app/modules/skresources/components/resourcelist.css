@@ -9,6 +9,12 @@
     display: flex;
 }
 
+/* Below the title: the chart list's button to show the other pane's charts. */
+.resourcelist .pane-match {
+    padding: 4px 8px 4px 55px;
+    font-weight: normal;
+}
+
 .resourcelist .title-block .title-text {
     font-family: roboto;
     font-size: 14pt;
@@ -28,6 +34,11 @@
 .resourcelist .resources.charts
  {
     top: 160px;
+}
+
+/* Charts: the Match button's row under the title moves the list down. */
+.resourcelist .resources.charts.with-match {
+    top: 204px;
 }
 
 /* Vessel filter: inline "Filter: [Ship Type] [IMO Only]" by default. When the

@@ -80,7 +80,8 @@ fb-split-pane-frame {
 
 /* The swap button sits on the divider below the grip, with a gap between
    their touch targets so a wet finger dragging the grip cannot reach it. */
-.split-swap {
+.split-swap,
+.split-sync {
   position: absolute;
   top: calc(50% + 74px);
   left: -4px;
@@ -99,14 +100,27 @@ fb-split-pane-frame {
   cursor: pointer;
 }
 
-.split-swap::before {
+/* A whole touch target (48px) below the swap button, so a tap between the
+   two reaches neither by mistake. */
+.split-sync {
+  top: calc(50% + 122px);
+}
+
+.split-sync.on {
+  background-color: #2b3846;
+  color: #e0e0ff;
+}
+
+.split-swap::before,
+.split-sync::before {
   content: '';
   position: absolute;
   inset: -6px;
   border-radius: 50%;
 }
 
-.split-swap mat-icon {
+.split-swap mat-icon,
+.split-sync mat-icon {
   font-size: 20px;
   width: 20px;
   height: 20px;
@@ -133,6 +147,11 @@ fb-split-pane-frame {
   left: calc(75% - 74px);
 }
 
+:host(.stacked) .split-sync {
+  top: -4px;
+  left: calc(75% - 122px);
+}
+
 :host(.stacked) .split-grip mat-icon {
   transform: rotate(90deg);
 }
@@ -145,7 +164,8 @@ fb-split-pane-frame {
 }
 
 :host(.swapped) .split-grip,
-:host(.swapped) .split-swap {
+:host(.swapped) .split-swap,
+:host(.swapped) .split-sync {
   left: calc(100% + 4px);
 }
 
@@ -163,4 +183,9 @@ fb-split-pane-frame {
 :host(.stacked.swapped) .split-swap {
   top: calc(100% + 4px);
   left: calc(75% - 74px);
+}
+
+:host(.stacked.swapped) .split-sync {
+  top: calc(100% + 4px);
+  left: calc(75% - 122px);
 }

@@ -19,7 +19,7 @@ import {
   followChartExtents,
   followImageFilter
 } from '../ol/lib/charts/chart-utils';
-import { ON_TWIN, OnTwin, releaseTiles } from '../ol/lib/util';
+import { ON_TWIN, OnTwin, releaseTiles, TWIN_VISIBLE } from '../ol/lib/util';
 
 /*
  * The split view's second pane shows the main chart's layers through twins:
@@ -32,10 +32,17 @@ import { ON_TWIN, OnTwin, releaseTiles } from '../ol/lib/util';
  */
 
 /**
- * Not copied: an unmanaged layer's own map, a group's child collection, and a
- * layer's request to be told about its twins.
+ * Not copied: an unmanaged layer's own map, a group's child collection, a
+ * layer's request to be told about its twins, and what it says of their
+ * visibility (see twinVisible).
  */
-const NOT_COPIED = new Set(['map', 'layers', ON_TWIN]);
+const NOT_COPIED = new Set(['map', 'layers', ON_TWIN, TWIN_VISIBLE]);
+
+/** Whether a layer's twins are shown: as it says, else as it is. */
+function twinVisible(layer: BaseLayer): boolean {
+  const own = layer.get(TWIN_VISIBLE);
+  return typeof own === 'boolean' ? own : layer.getVisible();
+}
 
 interface Twin {
   layer: BaseLayer;
@@ -154,6 +161,7 @@ function copyProperties(from: BaseLayer, to: BaseLayer) {
   const properties = { ...from.getProperties() };
   NOT_COPIED.forEach((key) => delete properties[key]);
   to.setProperties(properties);
+  to.setVisible(twinVisible(from));
 }
 
 function twinOf(layer: BaseLayer): Twin | null {
@@ -185,7 +193,9 @@ function twinOf(layer: BaseLayer): Twin | null {
     }
     keys.push(
       layer.on('propertychange', (e: ObjectEvent) => {
-        if (!NOT_COPIED.has(e.key)) {
+        if (e.key === 'visible' || e.key === TWIN_VISIBLE) {
+          twin.setVisible(twinVisible(layer));
+        } else if (!NOT_COPIED.has(e.key)) {
           twin.set(e.key, layer.get(e.key));
         }
       })

@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { signal, WritableSignal } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { CdkDrag, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { Map as OlMap } from 'ol';
 import { MatDialog } from '@angular/material/dialog';
 
 import { ChartListComponent } from './chartlist';
@@ -13,6 +14,8 @@ import { SKResourceGroupService } from '../groups/groups.service';
 import { FBMapInteractService } from 'src/app/modules/map/fbmap-interact.service';
 import type { FBChart, FBCharts } from 'src/app/types';
 import { OverlayRegistry } from 'src/app/modules/plotterext/overlay-registry';
+import { SplitViewService } from 'src/app/modules/map/split-view/split-view.service';
+import { SPLIT_VIEW_STORAGE_KEY } from 'src/app/modules/map/split-view/split-view';
 
 /**
  * The main chart list presents charts in the user-chosen layer order — top layer
@@ -258,9 +261,9 @@ describe('ChartListComponent — drag wiring in the rendered list', () => {
           useValue: {
             arrangeChartLayers: (list: FBCharts) => [...list],
             setChartsOrder: vi.fn(),
-            // The rendered row reads the chart cache for its not-live marker
+            // The rendered row reads the charts drawn for its not-live marker
             // and asks whether each chart has a time dimension.
-            charts: signal([]),
+            mapCharts: signal([]),
             chartIsTemporal: () => false
           }
         },
@@ -446,7 +449,7 @@ describe('ChartListComponent — Time control on temporal rows', () => {
           useValue: {
             arrangeChartLayers: (list: FBCharts) => [...list],
             setChartsOrder: vi.fn(),
-            charts: cached,
+            mapCharts: cached,
             chartIsTemporal: (c: FBChart) =>
               !!(c[1] as unknown as { time?: unknown })?.time,
             openChartTime
@@ -699,7 +702,7 @@ describe('ChartListComponent — plugin layer settings button', () => {
           provide: SKResourceService,
           useValue: {
             arrangeChartLayers: (list: FBCharts) => [...list],
-            charts: signal([]),
+            mapCharts: signal([]),
             chartIsTemporal: () => false
           }
         },
@@ -778,5 +781,230 @@ describe('ChartListComponent — plugin layer settings button', () => {
     expect(opener).toHaveBeenCalledWith(
       expect.objectContaining({ key: 'ext-a/with', configPanel: 'cfg' })
     );
+  });
+});
+
+/**
+ * With the split view's second chart pressed last and not synced, the list
+ * acts on a chart with a view of its own: "In view" and the hidden-at-zoom
+ * notice go by that view, not the main chart's.
+ */
+describe("ChartListComponent — the second chart's own view", () => {
+  const bounded = (id: string, bounds: number[]): FBChart =>
+    [id, { name: id, bounds, displayMinZoom: 9 } as never, true] as FBChart;
+  const mapExtent = signal<number[]>([0, 0, 1, 1]);
+  const mapZoom = signal(5);
+
+  const open = () => {
+    const split = TestBed.inject(SplitViewService);
+    split.toggle();
+    split.setSecondaryMap(new OlMap());
+    split.rememberView(12, [20.5, 20.5], false);
+    split.setSecondaryExtent([20, 20, 21, 21]);
+    const fixture = TestBed.createComponent(ChartListComponent);
+    fixture.componentRef.setInput('selectedCharts', ['near', 'far']);
+    const comp = fixture.componentInstance;
+    fullListOf(comp).push(
+      bounded('near', [0.2, 0.2, 0.8, 0.8]),
+      bounded('far', [20.2, 20.2, 20.8, 20.8])
+    );
+    (comp as unknown as { inViewOnly: boolean }).inViewOnly = true;
+    fixture.detectChanges();
+    doFilterOf(comp);
+    return { fixture, comp, split };
+  };
+  const boundedOut = (comp: ChartListComponent, c: FBChart) =>
+    (comp as unknown as { isBoundedOut: (c: FBChart) => boolean }).isBoundedOut(
+      c
+    );
+
+  beforeEach(() => {
+    localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY);
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SKResourceService,
+          useValue: {
+            arrangeChartLayers: (list: FBCharts) => [...list],
+            secondaryChartSelection: (): null => null
+          }
+        },
+        {
+          provide: SKWorkerService,
+          useValue: { resourceUpdate: signal({ path: '' }) }
+        },
+        {
+          provide: AppFacade,
+          useValue: {
+            mapExtent,
+            mapZoom,
+            MAP_ZOOM_EXTENT: { min: 2, max: 24 },
+            sIsFetching: signal(true),
+            debug: vi.fn(),
+            data: { chartBounds: { show: false, charts: [] } },
+            config: {
+              map: { overZoomTiles: true },
+              selections: { chartsInViewOnly: true, charts: ['near', 'far'] }
+            },
+            saveConfig: vi.fn()
+          }
+        },
+        { provide: MatDialog, useValue: {} },
+        { provide: SKResourceGroupService, useValue: {} },
+        { provide: FBMapInteractService, useValue: {} }
+      ]
+    });
+    TestBed.overrideComponent(ChartListComponent, { set: { template: '' } });
+  });
+
+  afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+  it("lists the charts in the second chart's view", () => {
+    const { comp } = open();
+    expect(idsOf(filteredSignalOf(comp)())).toEqual(['far']);
+  });
+
+  it("lists the main chart's again while synced", () => {
+    const { fixture, comp, split } = open();
+    split.toggleSync();
+    fixture.detectChanges();
+    expect(idsOf(filteredSignalOf(comp)())).toEqual(['near']);
+  });
+
+  it('marks a chart hidden by the zoom of the chart it acts on', () => {
+    const { comp, split } = open();
+    const far = fullListOf(comp)[1];
+    expect(boundedOut(comp, far)).toBe(false);
+
+    split.toggleSync();
+    expect(boundedOut(comp, far)).toBe(true);
+  });
+});
+
+/**
+ * In the split view the list's title names the pane it acts on by where it
+ * is on screen, and a second chart with charts of its own can match the
+ * main chart's again.
+ */
+describe('ChartListComponent — which pane the list acts on', () => {
+  const display = { splitView: true };
+
+  const open = () => {
+    const fixture = TestBed.createComponent(ChartListComponent);
+    fixture.detectChanges();
+    return fixture;
+  };
+  const text = (fixture: { nativeElement: HTMLElement }, css: string) =>
+    fixture.nativeElement.querySelector(css)?.textContent?.trim();
+  const title = (fixture: { nativeElement: HTMLElement }) =>
+    text(fixture, '.title-block div:nth-child(2)');
+  const match = (fixture: { nativeElement: HTMLElement }) =>
+    text(fixture, '.pane-match button');
+  const secondPressed = () => {
+    const split = TestBed.inject(SplitViewService);
+    split.toggle();
+    split.setSecondaryMap(new OlMap());
+    split.activate('secondary');
+    return split;
+  };
+
+  beforeEach(() => {
+    localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY);
+    display.splitView = true;
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: SKResourceService,
+          useValue: {
+            arrangeChartLayers: (list: FBCharts) => [...list],
+            secondaryChartSelection: (): null => null,
+            mapCharts: signal([]),
+            chartIsTemporal: () => false
+          }
+        },
+        {
+          provide: SKWorkerService,
+          useValue: { resourceUpdate: signal({ path: '' }) }
+        },
+        {
+          provide: AppFacade,
+          useValue: {
+            mapExtent: signal(null),
+            mapZoom: signal(10),
+            sIsFetching: signal(true),
+            featureFlags: signal({ resourceGroups: false }),
+            debug: vi.fn(),
+            hostDef: { name: 'localhost' },
+            data: { chartBounds: { show: false, charts: [] } },
+            config: { display, selections: { chartsInViewOnly: false } },
+            saveConfig: vi.fn()
+          }
+        },
+        { provide: MatDialog, useValue: {} },
+        { provide: SKResourceGroupService, useValue: {} },
+        { provide: FBMapInteractService, useValue: {} }
+      ]
+    });
+  });
+
+  afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+  it('is plain Charts without the split view', () => {
+    expect(title(open())).toBe('Charts');
+  });
+
+  it('names the main chart by its side', () => {
+    TestBed.inject(SplitViewService).toggle();
+    expect(title(open())).toBe('Charts - left side');
+  });
+
+  it('names the second chart by its side, and offers to match the other', () => {
+    const split = secondPressed();
+    split.setCharts(['a']);
+    const fixture = open();
+
+    expect(title(fixture)).toBe('Charts - right side');
+    expect(match(fixture)).toBe('Match left side');
+
+    (
+      fixture.nativeElement.querySelector(
+        '.pane-match button'
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    expect(split.ownCharts()).toBe(false);
+    expect(match(fixture)).toBeUndefined();
+  });
+
+  it('follows a swap of the sides and stacked panes', () => {
+    const split = secondPressed();
+    split.setCharts(['a']);
+    split.swapSides();
+    const fixture = open();
+    expect(title(fixture)).toBe('Charts - left side');
+    expect(match(fixture)).toBe('Match right side');
+
+    split.setPanelSize(400, 800);
+    fixture.detectChanges();
+    expect(title(fixture)).toBe('Charts - top');
+    expect(match(fixture)).toBe('Match bottom');
+  });
+
+  it('starts the list below the match row while it shows', () => {
+    const split = secondPressed();
+    split.setCharts(['a']);
+    const fixture = open();
+    const list = () =>
+      fixture.nativeElement.querySelector('.resources.charts') as HTMLElement;
+    expect(list().classList).toContain('with-match');
+
+    split.sameChartsAsMain();
+    fixture.detectChanges();
+    expect(list().classList).not.toContain('with-match');
+  });
+
+  it("offers no match while the second chart shows the main chart's", () => {
+    secondPressed();
+    expect(match(open())).toBeUndefined();
   });
 });
