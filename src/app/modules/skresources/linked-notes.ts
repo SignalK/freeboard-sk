@@ -1,6 +1,6 @@
-/** The resource an href points at, e.g. `waypoints/<id>`. Read the way the
- * server's own notes provider does: by the last two parts of the path, with a
- * bare id meaning a region. */
+/** The resource an href points at, e.g. `waypoints/<id>`: the last two parts
+ * of the path. A bare id means a region, as it does to the server's own notes
+ * provider. */
 function linkTarget(href: unknown): string | undefined {
   if (typeof href !== 'string') {
     return undefined;

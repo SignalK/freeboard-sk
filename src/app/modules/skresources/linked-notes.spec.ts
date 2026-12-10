@@ -83,6 +83,14 @@ describe('Notes linked to a resource, from a provider that ignores href (#1553)'
     expect(ids(data.notes)).toEqual(['n1']);
   });
 
+  it('lists a group of notes as the server sends it, linked or not', async () => {
+    const { s, get, open } = svc(UNLINKED);
+    await s.showRelatedNotes('g1', 'group');
+    expect(get).toHaveBeenCalledExactlyOnceWith(2, '/resources/notes?group=g1');
+    const { data } = open.mock.calls[0][1] as { data: { notes: unknown } };
+    expect(ids(data.notes)).toEqual(Object.keys(UNLINKED));
+  });
+
   const deletes: Array<[string, (s: SKResourceService) => Promise<unknown>]> = [
     ['waypoints', (s) => s.deleteWaypoint('x1')],
     ['routes', (s) => s.deleteRoute('x1')],
