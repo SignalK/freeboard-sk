@@ -12,7 +12,7 @@ describe('AppComponent — map centre after loading the server config', () => {
     const cmp = Object.create(AppComponent.prototype);
     cmp.mapCenter = signal<Position>([-63.5, 44.6]);
     cmp.app = {
-      config: { map: { center: [-63.5, 44.6] } },
+      config: { map: { center: [10, 20] } },
       loadUserConfigfromServer: async () => {
         if (applied) {
           cmp.app.config = { map: { center: [0, 0] } };
