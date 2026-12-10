@@ -263,5 +263,6 @@
   { "feature": "s100-charts", "pr": 1522, "kind": "enhanced", "date": "2026-12-09", "title": "feat(charts): draw S-102 depths, S-104 water levels and S-111 currents" },
   { "feature": "route-following", "pr": 1474, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): give the route bar full, simple and hidden modes" },
   { "feature": "route-planning", "pr": 1475, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): let the route editing card go compact and be moved" },
-  { "feature": "route-following", "pr": 1539, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): show the autopilot toggle and Stop in the route bar's simple view" }
+  { "feature": "route-following", "pr": 1539, "kind": "enhanced", "date": "2026-12-09", "title": "feat(routes): show the autopilot toggle and Stop in the route bar's simple view" },
+  { "feature": "split-view", "pr": 1544, "kind": "enhanced", "date": "2026-12-10", "title": "feat(map): independent charts in split view, with optional sync" }
 ]

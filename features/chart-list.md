@@ -17,6 +17,9 @@ the internet — worth a glance before you rely on a chart offshore.
 panel switches every chart on or off at once, and **refresh** re-reads the list from the
 server if you've just installed new charts.
 
+**In split view**, the list changes the chart you tapped last, and its title says which
+side that is, such as **Charts - right side**. See *Split View*.
+
 ## Finding a chart in a long list
 
 A boat carrying a full regional ENC set can have hundreds of charts, so there are three
