@@ -23,6 +23,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
+import { AppFacade } from 'src/app/app.facade';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import {
@@ -423,6 +424,7 @@ const MOVE_SLOP_PX = 15;
 })
 export class WidgetPanelComponent implements OnInit, OnDestroy {
   protected service = inject(PlotterExtensionService);
+  private app = inject(AppFacade);
 
   @ViewChild('body', { static: true })
   private body!: ElementRef<HTMLElement>;
@@ -566,8 +568,22 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
   protected pickWidget(placed: PlacedWidget) {
     const action = this.pick();
     this.pick.set(null);
-    if (action === 'remove') this.service.removeWidget(placed.instanceId);
+    if (action === 'remove') this.confirmRemove(placed);
     else if (action === 'move') this.service.startMove(placed.instanceId);
+  }
+
+  /** Remove a widget once the user confirms: it cannot be undone. */
+  private confirmRemove(placed: PlacedWidget) {
+    this.app
+      .showConfirm(
+        `Remove "${this.widgetTitle(placed)}" from this page?`,
+        'Remove widget',
+        'Remove',
+        'Cancel'
+      )
+      .subscribe((result) => {
+        if (result?.ok) this.service.removeWidget(placed.instanceId);
+      });
   }
 
   protected widgetTitle(placed: PlacedWidget): string {

@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, input, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetPanelComponent } from './widget-panel.component';
+import { of } from 'rxjs';
+import { AppFacade } from 'src/app/app.facade';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import { PlacedWidget, WIDGET_CELL_GAP, WidgetPanelPage } from './types';
@@ -59,6 +61,7 @@ describe('WidgetPanelComponent moving a widget', () => {
   const openPanelWidgetPicker = vi.fn();
   const removeWidget = vi.fn();
   const startMove = vi.fn();
+  const showConfirm = vi.fn();
 
   const el = () => fixture.nativeElement as HTMLElement;
   const bar = () =>
@@ -79,9 +82,11 @@ describe('WidgetPanelComponent moving a widget', () => {
     openPanelWidgetPicker.mockReset();
     removeWidget.mockReset();
     startMove.mockReset();
+    showConfirm.mockReset().mockReturnValue(of({ ok: true, checked: false }));
     TestBed.configureTestingModule({
       imports: [WidgetPanelComponent],
       providers: [
+        { provide: AppFacade, useValue: { showConfirm } },
         {
           provide: PlotterExtensionService,
           useValue: {
@@ -237,15 +242,29 @@ describe('WidgetPanelComponent moving a widget', () => {
       fixture.detectChanges();
     };
 
-    it('removes the widget tapped after Remove widget', () => {
+    it('removes the widget tapped after Remove widget, once confirmed', () => {
       pickFromSettings('Remove widget');
       expect(bar()).toBe('Tap the widget to remove');
       expect(pickShields().length).toBe(1);
       pickShields()[0].click();
       fixture.detectChanges();
+      expect(showConfirm).toHaveBeenCalledWith(
+        'Remove "gauge" from this page?',
+        'Remove widget',
+        'Remove',
+        'Cancel'
+      );
       expect(removeWidget).toHaveBeenCalledWith('g1');
       expect(pickShields().length).toBe(0);
       expect(bar()).toBeUndefined();
+    });
+
+    it('keeps the widget when the removal is not confirmed', () => {
+      showConfirm.mockReturnValue(of(null));
+      pickFromSettings('Remove widget');
+      pickShields()[0].click();
+      expect(showConfirm).toHaveBeenCalled();
+      expect(removeWidget).not.toHaveBeenCalled();
     });
 
     it('starts moving the widget tapped after Move widget', () => {
@@ -253,6 +272,7 @@ describe('WidgetPanelComponent moving a widget', () => {
       expect(bar()).toBe('Tap the widget to move');
       pickShields()[0].click();
       expect(startMove).toHaveBeenCalledWith('g1');
+      expect(showConfirm).not.toHaveBeenCalled();
       expect(removeWidget).not.toHaveBeenCalled();
     });
 
