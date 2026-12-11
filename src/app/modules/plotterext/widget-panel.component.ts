@@ -3,6 +3,9 @@
 // the page on screen is loaded; the drawer destroys the panel when it closes.
 // A widget is moved the way it is on the map: its settings dialog starts the
 // move, then it is dragged or a highlighted cell tapped, on any page.
+// The page settings can also pick a widget to move or remove: a widget's
+// iframe takes every press, so one that never opens its own settings dialog
+// could otherwise be neither moved nor removed.
 
 import {
   Component,
@@ -122,6 +125,22 @@ const MOVE_SLOP_PX = 15;
           </mat-select>
         </mat-form-field>
       </div>
+      <div class="wp-settings wp-pick-actions">
+        <button
+          mat-stroked-button
+          (click)="startPick('move')"
+          [disabled]="!pageWidgets().length"
+        >
+          <mat-icon>open_with</mat-icon> Move widget
+        </button>
+        <button
+          mat-stroked-button
+          (click)="startPick('remove')"
+          [disabled]="!pageWidgets().length"
+        >
+          <mat-icon>delete</mat-icon> Remove widget
+        </button>
+      </div>
     }
     <div class="wp-body" #body>
       <div
@@ -147,6 +166,19 @@ const MOVE_SLOP_PX = 15;
                 (pointermove)="dragMove($event)"
                 (pointerup)="dragEnd($event)"
                 (pointercancel)="pointerCancel($event)"
+              ></div>
+            } @else if (pick()) {
+              <div
+                class="wp-pick-shield"
+                role="button"
+                tabindex="0"
+                [attr.aria-label]="
+                  (pick() === 'remove' ? 'Remove ' : 'Move ') +
+                  widgetTitle(placed)
+                "
+                (click)="pickWidget(placed)"
+                (keydown.enter)="pickWidget(placed)"
+                (keydown.space)="$event.preventDefault(); pickWidget(placed)"
               ></div>
             }
           </div>
@@ -207,6 +239,20 @@ const MOVE_SLOP_PX = 15;
         </span>
         <button mat-button (click)="cancelMove()">Cancel</button>
       </div>
+    } @else if (pick(); as action) {
+      <div class="wp-move-bar">
+        <mat-icon>{{ action === 'remove' ? 'delete' : 'open_with' }}</mat-icon>
+        <span>
+          @if (!pageWidgets().length) {
+            No widgets on this page
+          } @else if (action === 'remove') {
+            Tap the widget to remove
+          } @else {
+            Tap the widget to move
+          }
+        </span>
+        <button mat-button (click)="pick.set(null)">Cancel</button>
+      </div>
     }
   `,
   styles: [
@@ -257,6 +303,7 @@ const MOVE_SLOP_PX = 15;
         gap: ${WIDGET_CELL_GAP}px;
       }
       .wp-cell {
+        position: relative;
         overflow: hidden;
         border-radius: 10px;
         box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
@@ -283,6 +330,23 @@ const MOVE_SLOP_PX = 15;
         inset: 0;
         cursor: grab;
         touch-action: none;
+      }
+      .wp-pick-actions button {
+        flex: 1;
+      }
+      .wp-pick-shield {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-radius: 10px;
+        border: 2px dashed #29b6f6;
+        background: rgba(41, 182, 246, 0.12);
+        cursor: pointer;
+      }
+      .wp-pick-shield:hover,
+      .wp-pick-shield:focus-visible {
+        background: rgba(41, 182, 246, 0.35);
+        outline: none;
       }
       .wp-slot {
         z-index: 1;
@@ -366,6 +430,8 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
   private grid!: ElementRef<HTMLElement>;
 
   protected settingsOpen = signal(false);
+  /** Set while the next tap on a widget moves or removes it. */
+  protected pick = signal<'move' | 'remove' | null>(null);
   private bodySize = signal({ width: 0, height: 0 });
   private resizeObserver?: ResizeObserver;
 
@@ -491,10 +557,30 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
     this.service.setPanelPage({ ...this.page(), cols });
   }
 
+  protected startPick(action: 'move' | 'remove') {
+    this.service.cancelPanelMove();
+    this.settingsOpen.set(false);
+    this.pick.set(action);
+  }
+
+  protected pickWidget(placed: PlacedWidget) {
+    const action = this.pick();
+    this.pick.set(null);
+    if (action === 'remove') this.service.removeWidget(placed.instanceId);
+    else if (action === 'move') this.service.startMove(placed.instanceId);
+  }
+
+  protected widgetTitle(placed: PlacedWidget): string {
+    return (
+      this.service.widgetDef(placed.extension, placed.widget)?.title ??
+      placed.widget
+    );
+  }
+
   /** Offer the widgets that fit at a cell, and place the one chosen. */
   protected addAt(cell: Cell) {
     this.holdCancel();
-    if (this.service.movingPanelWidget()) return;
+    if (this.service.movingPanelWidget() || this.pick()) return;
     const candidates: WidgetCandidate[] = [];
     for (const choice of this.service.widgetChoices()) {
       const origin = originAt(
