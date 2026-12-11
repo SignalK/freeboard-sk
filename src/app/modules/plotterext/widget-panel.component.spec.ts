@@ -2,6 +2,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, input, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetPanelComponent } from './widget-panel.component';
+import { of } from 'rxjs';
+import { AppFacade } from 'src/app/app.facade';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import { PlacedWidget, WIDGET_CELL_GAP, WidgetPanelPage } from './types';
@@ -57,6 +59,9 @@ describe('WidgetPanelComponent moving a widget', () => {
   const dropPanelWidget = vi.fn();
   const cancelPanelMove = vi.fn();
   const openPanelWidgetPicker = vi.fn();
+  const removeWidget = vi.fn();
+  const startMove = vi.fn();
+  const showConfirm = vi.fn();
 
   const el = () => fixture.nativeElement as HTMLElement;
   const bar = () =>
@@ -75,9 +80,13 @@ describe('WidgetPanelComponent moving a widget', () => {
     dropPanelWidget.mockReset();
     cancelPanelMove.mockReset().mockImplementation(() => moving.set(null));
     openPanelWidgetPicker.mockReset();
+    removeWidget.mockReset();
+    startMove.mockReset();
+    showConfirm.mockReset().mockReturnValue(of({ ok: true, checked: false }));
     TestBed.configureTestingModule({
       imports: [WidgetPanelComponent],
       providers: [
+        { provide: AppFacade, useValue: { showConfirm } },
         {
           provide: PlotterExtensionService,
           useValue: {
@@ -91,6 +100,8 @@ describe('WidgetPanelComponent moving a widget', () => {
             cancelPanelMove,
             dropPanelWidget,
             openPanelWidgetPicker,
+            removeWidget,
+            startMove,
             setPanelPage: () => undefined
           }
         }
@@ -114,7 +125,7 @@ describe('WidgetPanelComponent moving a widget', () => {
     TestBed.resetTestingModule();
   });
 
-  const startMove = () => {
+  const beginMove = () => {
     moving.set(gauge);
     fixture.detectChanges();
   };
@@ -122,7 +133,7 @@ describe('WidgetPanelComponent moving a widget', () => {
   const shield = () => el().querySelector('.wp-move-shield') as HTMLElement;
 
   it('drops the widget at the cell it is dragged to', () => {
-    startMove();
+    beginMove();
     const from = centre(0, 0);
     const to = centre(2, 1);
     shield().dispatchEvent(pointerEvent('pointerdown', from));
@@ -135,7 +146,7 @@ describe('WidgetPanelComponent moving a widget', () => {
   });
 
   it('keeps the drag when a second finger lifts', () => {
-    startMove();
+    beginMove();
     const from = centre(0, 0);
     const to = centre(2, 1);
     shield().dispatchEvent(pointerEvent('pointerdown', from));
@@ -156,7 +167,7 @@ describe('WidgetPanelComponent moving a widget', () => {
   });
 
   it('ends the move when the widget itself is tapped', () => {
-    startMove();
+    beginMove();
     const at = centre(0, 0);
     shield().dispatchEvent(pointerEvent('pointerdown', at));
     shield().dispatchEvent(pointerEvent('pointerup', at));
@@ -165,7 +176,7 @@ describe('WidgetPanelComponent moving a widget', () => {
   });
 
   it('offers every cell of another page, and drops on the one tapped', () => {
-    startMove();
+    beginMove();
     expect(bar()).toBe('Drag the widget, or tap where it should go');
     page.set(1);
     fixture.detectChanges();
@@ -188,7 +199,7 @@ describe('WidgetPanelComponent moving a widget', () => {
     size = '2x2';
     widgets = [gauge, { ...gauge, instanceId: 'g2', anchor: 'p2', col: 1 }];
     StubResizeObserver.last?.resize(WIDTH, 200);
-    startMove();
+    beginMove();
     page.set(1);
     fixture.detectChanges();
     expect(el().querySelectorAll('.wp-slot').length).toBe(0);
@@ -197,7 +208,7 @@ describe('WidgetPanelComponent moving a widget', () => {
 
   it('does not add a widget while one is being moved', () => {
     const empty = () => el().querySelector('.wp-empty') as HTMLElement;
-    startMove();
+    beginMove();
     empty().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
     expect(openPanelWidgetPicker).not.toHaveBeenCalled();
 
@@ -211,7 +222,85 @@ describe('WidgetPanelComponent moving a widget', () => {
     page.set(1);
     fixture.detectChanges();
     expect(el().querySelector('.wp-hint')).not.toBeNull();
-    startMove();
+    beginMove();
     expect(el().querySelector('.wp-hint')).toBeNull();
+  });
+
+  describe('picking a widget from the page settings', () => {
+    const button = (label: string) =>
+      Array.from(el().querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes(label)
+      );
+    const pickShields = () =>
+      el().querySelectorAll<HTMLElement>('.wp-pick-shield');
+    const pickFromSettings = (label: string) => {
+      (
+        el().querySelector('[aria-label="Page settings"]') as HTMLElement
+      ).click();
+      fixture.detectChanges();
+      button(label)?.click();
+      fixture.detectChanges();
+    };
+
+    it('removes the widget tapped after Remove widget, once confirmed', () => {
+      pickFromSettings('Remove widget');
+      expect(bar()).toBe('Tap the widget to remove');
+      expect(pickShields().length).toBe(1);
+      pickShields()[0].click();
+      fixture.detectChanges();
+      expect(showConfirm).toHaveBeenCalledWith(
+        'Remove "gauge" from this page?',
+        'Remove widget',
+        'Remove',
+        'Cancel'
+      );
+      expect(removeWidget).toHaveBeenCalledWith('g1');
+      expect(pickShields().length).toBe(0);
+      expect(bar()).toBeUndefined();
+    });
+
+    it('keeps the widget when the removal is not confirmed', () => {
+      showConfirm.mockReturnValue(of(null));
+      pickFromSettings('Remove widget');
+      pickShields()[0].click();
+      expect(showConfirm).toHaveBeenCalled();
+      expect(removeWidget).not.toHaveBeenCalled();
+    });
+
+    it('starts moving the widget tapped after Move widget', () => {
+      pickFromSettings('Move widget');
+      expect(bar()).toBe('Tap the widget to move');
+      pickShields()[0].click();
+      expect(startMove).toHaveBeenCalledWith('g1');
+      expect(showConfirm).not.toHaveBeenCalled();
+      expect(removeWidget).not.toHaveBeenCalled();
+    });
+
+    it('leaves every widget in place on Cancel', () => {
+      pickFromSettings('Remove widget');
+      button('Cancel')?.click();
+      fixture.detectChanges();
+      expect(pickShields().length).toBe(0);
+      expect(removeWidget).not.toHaveBeenCalled();
+      expect(startMove).not.toHaveBeenCalled();
+    });
+
+    it('offers neither on a page without widgets', () => {
+      page.set(1);
+      fixture.detectChanges();
+      (
+        el().querySelector('[aria-label="Page settings"]') as HTMLElement
+      ).click();
+      fixture.detectChanges();
+      expect(button('Remove widget')?.disabled).toBe(true);
+      expect(button('Move widget')?.disabled).toBe(true);
+    });
+
+    it('does not add a widget while one is being picked', () => {
+      pickFromSettings('Remove widget');
+      const empty = el().querySelector('.wp-empty') as HTMLElement;
+      empty.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      expect(openPanelWidgetPicker).not.toHaveBeenCalled();
+    });
   });
 });
