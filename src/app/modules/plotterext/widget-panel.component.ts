@@ -558,7 +558,7 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
   }
 
   protected startPick(action: 'move' | 'remove') {
-    this.service.cancelPanelMove();
+    this.cancelMove();
     this.settingsOpen.set(false);
     this.pick.set(action);
   }
