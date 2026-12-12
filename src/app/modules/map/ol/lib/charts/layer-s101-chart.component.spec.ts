@@ -1,7 +1,8 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import OlMap from 'ol/Map';
 import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 
 import { AppFacade } from 'src/app/app.facade';
@@ -88,5 +89,71 @@ describe('S-101 chart palette', () => {
     const before = redraws;
     layer.applyPalette();
     expect(redraws).toBe(before);
+  });
+});
+
+describe('S-101 chart depth fills', () => {
+  let map: OlMap;
+  let layer: {
+    chart: () => unknown;
+    zIndex: () => number;
+    depthZIndex: () => number | undefined;
+  };
+  let depthZIndex: ReturnType<typeof signal<number | undefined>>;
+
+  const zIndices = () =>
+    map
+      .getLayers()
+      .getArray()
+      .map((l) => l.getZIndex());
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<never>(() => undefined))
+    );
+    map = new OlMap({});
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: ChangeDetectorRef, useValue: { detach: () => undefined } },
+        { provide: MapComponent, useValue: { getMap: () => map } },
+        { provide: S101Service, useValue: {} },
+        {
+          provide: S57Service,
+          useValue: { options: { ...DefaultOptions }, refresh: new Subject() }
+        },
+        {
+          provide: AppFacade,
+          useValue: { uiCtrl: signal({ forceNightMode: false }) }
+        },
+        { provide: SKStreamFacade, useValue: { selfNightMode: signal(false) } }
+      ]
+    });
+    layer = TestBed.runInInjectionContext(
+      () => new S101ChartLayerComponent()
+    ) as unknown as typeof layer;
+    depthZIndex = signal<number | undefined>(undefined);
+    layer.chart = signal(['noumea', { url: 'http://x/cells' }]);
+    layer.zIndex = signal(12);
+    layer.depthZIndex = depthZIndex;
+    TestBed.tick();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+  });
+
+  it('draws in one layer while no S-102 surface lies between its parts', () => {
+    expect(zIndices()).toEqual([12]);
+  });
+
+  it('gives the depth fills a layer of their own at their place', () => {
+    depthZIndex.set(9.5);
+    TestBed.tick();
+    expect(zIndices()).toEqual([12, 9.5]);
+    depthZIndex.set(undefined);
+    TestBed.tick();
+    expect(zIndices()).toEqual([12]);
   });
 });

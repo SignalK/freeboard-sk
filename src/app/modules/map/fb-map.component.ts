@@ -73,6 +73,7 @@ import { trueWindDirection } from 'src/app/lib/true-bearing';
 import { zoomKeyDirection } from 'src/app/lib/zoom-keys';
 import { isPanKey } from 'src/app/lib/pan-keys';
 import { shownFromZoom } from './ol/lib/charts/chart-utils';
+import { chartZIndices } from './ol/lib/charts/s100-stack';
 import { drawsFlow } from './ol/lib/resources/route-flow';
 import { zoomDisplayText } from 'src/app/lib/zoom-display';
 import { isRefollowActivity, RefollowTimer } from 'src/app/lib/refollow-timer';
@@ -511,6 +512,11 @@ export class FBMapComponent implements OnInit, OnDestroy {
   // Matches the zoom buttons: the active pane's zoom.
   protected mapZoomText = computed(() => zoomDisplayText(this.viewZoom()));
   /** The zoom of the pane the zoom buttons act on. */
+  /** Each chart's place in the layer order (S-102 between S-101's parts). */
+  protected chartZ = computed(() =>
+    chartZIndices(this.skres.mapCharts().map((c) => c[1].type))
+  );
+
   protected viewZoom = computed(() =>
     activeZoom(
       this.mapZoomLevel(),

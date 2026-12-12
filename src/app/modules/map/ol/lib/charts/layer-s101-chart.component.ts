@@ -46,6 +46,7 @@ import {
   type PaneSelection,
   buildInSlices,
   hiddenCellsToDrop,
+  isDepthFill,
   portrayCurrent,
   otherGroupsShown,
   S101Service,
@@ -82,6 +83,9 @@ function outlineFeature(cell: S101CellEntry): Feature {
 // Cells out of every pane's view kept for panning back.
 const KEEP_HIDDEN_CELLS = 4;
 
+/** Which of the chart's draw items a layer draws. */
+type Part = 'all' | 'depthFills' | 'rest';
+
 interface LoadedCell {
   /** Kept to portray the cell again when the settings change. */
   files: Uint8Array[];
@@ -103,6 +107,11 @@ interface LoadedCell {
 export class S101ChartLayerComponent implements OnDestroy {
   protected chart = input.required<FBChart>();
   protected zIndex = input.required<number>();
+  /**
+   * Where the depth area fills go, below the S-102 surfaces (see
+   * `chartZIndices`); unset, the chart's one layer draws them.
+   */
+  protected depthZIndex = input<number | undefined>(undefined);
 
   private mapComponent = inject(MapComponent);
   private s57 = inject(S57Service);
@@ -111,6 +120,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private readonly nightMode = chartNightMode();
 
   private layer?: VectorImageLayer<VectorSource<Feature>>;
+  private depthLayer?: VectorImageLayer<VectorSource<Feature>>;
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
   private stylist?: Stylist;
@@ -141,6 +151,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     effect(() => {
       const chart = this.chart();
       const zIndex = this.zIndex();
+      const depthZIndex = this.depthZIndex();
       const map = this.mapComponent.getMap();
       if (!map) {
         return;
@@ -150,10 +161,17 @@ export class S101ChartLayerComponent implements OnDestroy {
       } else if ((chart[1].url ?? '') !== this.listUrl) {
         this.restart(map, chart);
       }
-      this.layer?.setZIndex(zIndex);
-      this.layer?.setOpacity(chart[1].defaultOpacity ?? 1);
-      if (this.layer) {
-        setChartExtent(this.layer, chart[1].bounds, map);
+      this.placeDepthFills(map, chart, depthZIndex);
+      for (const [layer, z] of [
+        [this.layer, zIndex],
+        [this.depthLayer, depthZIndex]
+      ] as const) {
+        if (!layer || z === undefined) {
+          continue;
+        }
+        layer.setZIndex(z);
+        layer.setOpacity(chart[1].defaultOpacity ?? 1);
+        setChartExtent(layer, chart[1].bounds, map);
       }
     });
     effect(() => {
@@ -169,45 +187,83 @@ export class S101ChartLayerComponent implements OnDestroy {
     }
     this.refreshSub?.unsubscribe();
     const map = this.mapComponent.getMap();
-    if (this.layer && map) {
-      map.removeLayer(this.layer);
+    if (map) {
+      for (const layer of [this.layer, this.depthLayer]) {
+        if (layer) {
+          map.removeLayer(layer);
+        }
+      }
       map.render();
     }
   }
 
   private createLayer(map: Map, chart: FBChart) {
-    this.layer = new VectorImageLayer({
+    this.layer = this.newLayer(map, chart, () =>
+      this.depthLayer ? 'rest' : 'all'
+    );
+    map.addLayer(this.layer);
+    this.load(map, chart);
+  }
+
+  /**
+   * Draws the depth area fills in a layer of their own, so S-102 surfaces
+   * lie between them and the rest of the chart, while the chart has a place
+   * for them.
+   */
+  private placeDepthFills(
+    map: Map,
+    chart: FBChart,
+    depthZIndex: number | undefined
+  ) {
+    if (depthZIndex !== undefined && !this.depthLayer) {
+      this.depthLayer = this.newLayer(map, chart, () => 'depthFills');
+      map.addLayer(this.depthLayer);
+      this.redraw();
+    } else if (depthZIndex === undefined && this.depthLayer) {
+      map.removeLayer(this.depthLayer);
+      this.depthLayer = undefined;
+      this.redraw();
+    }
+  }
+
+  private newLayer(
+    map: Map,
+    chart: FBChart,
+    part: () => Part
+  ): VectorImageLayer<VectorSource<Feature>> {
+    const layer = new VectorImageLayer({
       source: this.source,
-      style: (f, res) => this.style(f, res, map),
+      style: (f, res) => this.style(f, res, map, part()),
       imageRatio: 2,
       // Text gives way where it would overlap; symbols never do (s-100 marks
       // them so), as on S-57 charts.
       declutter: true,
       renderBuffer: AUGMENTED_RENDER_BUFFER,
-      properties: { [ON_TWIN]: ((twin) => this.addTwin(twin)) as OnTwin }
+      properties: {
+        [ON_TWIN]: ((twin) => this.addTwin(twin, part)) as OnTwin
+      }
     });
     if (chart[1].bounds?.length) {
-      this.layer.setExtent(
+      layer.setExtent(
         transformExtent(chart[1].bounds, 'EPSG:4326', 'EPSG:3857')
       );
     }
-    this.layer.set('id', chart[0]);
-    this.layer.set('chartId', chart[0]);
-    this.layer.set('chartType', chart[1].type);
-    this.layer.set('chartFormat', chart[1].format);
-    map.addLayer(this.layer);
-    this.load(map, chart);
+    layer.set('id', chart[0]);
+    layer.set('chartId', chart[0]);
+    layer.set('chartType', chart[1].type);
+    layer.set('chartFormat', chart[1].format);
+    return layer;
   }
 
   /**
    * A copy of the layer in another pane: it draws at that pane's scale, and
    * the cells that pane shows are loaded and kept too.
    */
-  private addTwin(twin: Layer): () => void {
+  private addTwin(twin: Layer, part: () => Part): () => void {
     if (twin instanceof BaseVectorLayer) {
       twin.setStyle((f: FeatureLike, res: number) => {
         const map = twin.getMapInternal();
-        return map ? this.style(f, res, map) : undefined;
+        return map ? this.style(f, res, map, part()) : undefined;
       });
     }
     this.twins.add(twin);
@@ -312,6 +368,7 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   private redraw() {
     this.layer?.changed();
+    this.depthLayer?.changed();
     for (const twin of this.twins) {
       twin.changed();
     }
@@ -553,16 +610,25 @@ export class S101ChartLayerComponent implements OnDestroy {
     }
   }
 
-  private style(f: FeatureLike, resolution: number, map: Map) {
+  private style(f: FeatureLike, resolution: number, map: Map, part: Part) {
     const selection = this.selectionIn(map, resolution);
     const cell = f.get(CELL) as string;
     if (f.get(OUTLINE)) {
-      return selection.outlined.has(cell) ? OUTLINE_STYLE : undefined;
+      return part !== 'depthFills' && selection.outlined.has(cell)
+        ? OUTLINE_STYLE
+        : undefined;
     }
     if (!selection.drawn.has(cell)) {
       return undefined;
     }
     const item = f.get('item') as DrawItem;
+    if (
+      part !== 'all' &&
+      isDepthFill(f.get('code') as string, item.kind) !==
+        (part === 'depthFills')
+    ) {
+      return undefined;
+    }
     if (
       !this.stylist ||
       item.viewingGroups.some((g) => g >= INFORMATION_GROUPS) ||
