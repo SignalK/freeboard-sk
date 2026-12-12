@@ -975,6 +975,18 @@ export class AppComponent {
   }
 
   /**
+   * The frame marks the pane the map buttons act on; kiosk mode hides those
+   * buttons, so it frames nothing there.
+   */
+  protected mainPaneFramed(): boolean {
+    return (
+      this.splitActive() &&
+      !this.app.kioskMode() &&
+      !this.splitView.secondaryActive()
+    );
+  }
+
+  /**
    * The extension panel the second pane shows: the one chosen, while its
    * extension still offers it. Null shows a second chart.
    */

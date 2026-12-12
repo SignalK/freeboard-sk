@@ -980,7 +980,8 @@ describe('SplitMapComponent: what it follows and tells', () => {
           useValue: {
             MAP_ZOOM_EXTENT: { min: 2, max: 24 },
             config: { map: { zoomLevel: 10, center: [24, 60] } },
-            data: { vessels: { active: vessel } }
+            data: { vessels: { active: vessel } },
+            kioskMode: signal(false)
           }
         },
         {
@@ -1231,5 +1232,26 @@ describe('SplitMapComponent: the status bar', () => {
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('.split-grip')
     ).not.toBeNull();
+  });
+
+  const framed = (fixture: { nativeElement: HTMLElement }) =>
+    fixture.nativeElement
+      .querySelector('fb-split-map')!
+      .classList.contains('active-pane');
+
+  it('frames the pane while the map buttons act on it', () => {
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    expect(framed(fixture)).toBe(true);
+  });
+
+  it('frames nothing in kiosk mode, which has no map buttons', () => {
+    kioskMode.set(true);
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    expect(TestBed.inject(SplitViewService).secondaryActive()).toBe(true);
+    expect(framed(fixture)).toBe(false);
   });
 });
