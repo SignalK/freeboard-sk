@@ -73,6 +73,7 @@ export function s101Context(
     | 'colors'
     | 'boundaries'
     | 'graphicsStyle'
+    | 'shallowWaterDangers'
   >
 ): ContextParameter[] {
   const values: Record<string, string> = {
@@ -82,7 +83,8 @@ export function s101Context(
     DeepContour: String(options.deepDepth),
     FourShades: String(options.colors === 4),
     PlainBoundaries: String(options.boundaries === 'Plain'),
-    SimplifiedSymbols: String(options.graphicsStyle === 'Simplified')
+    SimplifiedSymbols: String(options.graphicsStyle === 'Simplified'),
+    ShallowWaterDangers: String(options.shallowWaterDangers)
   };
   return defaults.map((p) =>
     p.name in values ? { ...p, value: values[p.name] } : { ...p }

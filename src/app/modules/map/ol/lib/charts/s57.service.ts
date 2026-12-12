@@ -55,6 +55,11 @@ export interface Options {
   s101Palette: S101PaletteSetting;
   /** S-102 depths drawn as the water stands, from the S-104 water level shown. */
   waterLevelAdjustment: boolean;
+  /**
+   * S-101 isolated danger symbols also on dangers inside the safety
+   * contour, where the area around them is already shallow.
+   */
+  shallowWaterDangers: boolean;
 }
 
 export const DefaultOptions: Options = {
@@ -79,7 +84,8 @@ export const DefaultOptions: Options = {
     'WEDKLP'
   ],
   depthUnit: 'm',
-  waterLevelAdjustment: true
+  waterLevelAdjustment: true,
+  shallowWaterDangers: false
 };
 
 interface ColorTable {
