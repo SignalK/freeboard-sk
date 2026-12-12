@@ -192,7 +192,8 @@ export const AppConfigSchema = Type.Object({
       s101Palette: choice<S57Options['s101Palette']>('auto'),
       otherLayers: strings(DefaultOptions.otherLayers),
       depthUnit: choice<S57Options['depthUnit']>('m'),
-      waterLevelAdjustment: bool(true)
+      waterLevelAdjustment: bool(true),
+      shallowWaterDangers: bool(false)
     }),
     popoverMulti: bool(false) // close popovers using the close button
   }),

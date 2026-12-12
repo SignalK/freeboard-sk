@@ -745,6 +745,16 @@
                       Depths with the S-104 water level
                     </mat-checkbox>
                   </div>
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
+                      [(ngModel)]="facade.settings.map.s57Options.shallowWaterDangers"
+                      (change)="doS57()"
+                      label="after"
+                      matTooltip="S-101 charts mark dangers inside the safety contour as isolated dangers too, though the water around them is already shallower than the safety depth. Dangers in deeper water are always marked."
+                    >
+                      Isolated dangers in shallow water
+                    </mat-checkbox>
+                  </div>
                 </div>
               </mat-card-content>
             </mat-card>
