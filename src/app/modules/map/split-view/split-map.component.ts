@@ -121,7 +121,8 @@ function positioned(el: Element): HTMLElement[] {
   templateUrl: './split-map.component.html',
   styleUrls: ['./split-map.component.css'],
   host: {
-    '[class.active-pane]': 'split.secondaryActive()',
+    // Kiosk mode hides the map buttons the frame points them to.
+    '[class.active-pane]': 'split.secondaryActive() && !app.kioskMode()',
     '[class.stacked]': 'split.stacked()',
     '[class.dragging]': 'dragging()',
     '[class.swapped]': 'split.swapped()'

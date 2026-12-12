@@ -18,37 +18,41 @@
   <mat-icon>drag_indicator</mat-icon>
 </div>
 
-<!-- Clear of the grip, so a drag never reaches it; keyboards and screen
+<!-- Kiosk mode keeps the layout set before it, and the divider; changing the
+     layout means leaving kiosk mode. -->
+@if (!app.kioskMode()) {
+  <!-- Clear of the grip, so a drag never reaches it; keyboards and screen
      readers swap from the map menu. -->
-<button
-  type="button"
-  class="split-swap"
-  tabindex="-1"
-  aria-label="Swap sides"
-  matTooltip="Swap sides"
-  (pointerdown)="$event.stopPropagation()"
-  (click)="split.swapSides()"
->
-  <mat-icon>{{ split.stacked() ? 'swap_vert' : 'swap_horiz' }}</mat-icon>
-</button>
-
-@if (!pane()) {
   <button
     type="button"
-    class="split-sync"
-    [class.on]="split.synced()"
-    [attr.aria-pressed]="split.synced()"
-    aria-label="Sync charts"
-    [matTooltip]="
-      split.synced()
-        ? 'Move the charts separately'
-        : 'Move both charts together'
-    "
+    class="split-swap"
+    tabindex="-1"
+    aria-label="Swap sides"
+    matTooltip="Swap sides"
     (pointerdown)="$event.stopPropagation()"
-    (click)="split.toggleSync()"
+    (click)="split.swapSides()"
   >
-    <mat-icon>{{ split.synced() ? 'link' : 'link_off' }}</mat-icon>
+    <mat-icon>{{ split.stacked() ? 'swap_vert' : 'swap_horiz' }}</mat-icon>
   </button>
+
+  @if (!pane()) {
+    <button
+      type="button"
+      class="split-sync"
+      [class.on]="split.synced()"
+      [attr.aria-pressed]="split.synced()"
+      aria-label="Sync charts"
+      [matTooltip]="
+        split.synced()
+          ? 'Move the charts separately'
+          : 'Move both charts together'
+      "
+      (pointerdown)="$event.stopPropagation()"
+      (click)="split.toggleSync()"
+    >
+      <mat-icon>{{ split.synced() ? 'link' : 'link_off' }}</mat-icon>
+    </button>
+  }
 }
 
 @if (pane(); as choice) {

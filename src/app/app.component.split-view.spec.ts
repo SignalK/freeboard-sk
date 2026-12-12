@@ -183,7 +183,38 @@ describe('AppComponent: when the split shows', () => {
     expect(shown(false, false)).toBe(false);
   });
 
-  it('never shows in kiosk mode, which has no button to close it', () => {
-    expect(shown(true)).toBe(false);
+  it('keeps the layout set before kiosk mode, for a fixed helm display', () => {
+    expect(shown(true)).toBe(true);
+  });
+
+  it('stays closed in kiosk mode when it was closed before', () => {
+    const cmp = Object.create(AppComponent.prototype);
+    cmp.app = {
+      config: { display: { splitView: true } },
+      kioskMode: signal(true)
+    };
+    cmp.splitView = { enabled: () => false };
+    expect(cmp.splitActive()).toBe(false);
+  });
+});
+
+describe('AppComponent: the main chart frame', () => {
+  const framed = (kiosk: boolean, secondary = false) => {
+    const cmp = Object.create(AppComponent.prototype);
+    cmp.app = {
+      config: { display: { splitView: true } },
+      kioskMode: signal(kiosk)
+    };
+    cmp.splitView = { enabled: () => true, secondaryActive: () => secondary };
+    return cmp.mainPaneFramed();
+  };
+
+  it('frames the main chart while the map buttons act on it', () => {
+    expect(framed(false)).toBe(true);
+    expect(framed(false, true)).toBe(false);
+  });
+
+  it('frames nothing in kiosk mode, which has no map buttons', () => {
+    expect(framed(true)).toBe(false);
   });
 });

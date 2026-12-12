@@ -724,9 +724,7 @@
             <div
               id="fb-main-chart"
               class="mapMain"
-              [class.active-pane]="
-                splitActive() && !splitView.secondaryActive()
-              "
+              [class.active-pane]="mainPaneFramed()"
               [style.flex-basis]="splitActive() ? mainShare() : '100%'"
             >
               <!-- MAP -->

@@ -966,14 +966,23 @@ export class AppComponent {
   }
 
   /**
-   * The split view shows only while it is enabled in Settings → Display, and
-   * never in kiosk mode, which hides the button that closes it.
+   * The split view shows only while it is enabled in Settings → Display. Kiosk
+   * mode keeps the layout set before it, as a fixed helm display (chart beside
+   * radar), though its toolbar and so the split view button are hidden.
    */
   protected splitActive(): boolean {
+    return !!this.app.config.display.splitView && this.splitView.enabled();
+  }
+
+  /**
+   * The frame marks the pane the map buttons act on; kiosk mode hides those
+   * buttons, so it frames nothing there.
+   */
+  protected mainPaneFramed(): boolean {
     return (
-      !!this.app.config.display.splitView &&
+      this.splitActive() &&
       !this.app.kioskMode() &&
-      this.splitView.enabled()
+      !this.splitView.secondaryActive()
     );
   }
 

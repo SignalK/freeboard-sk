@@ -980,7 +980,8 @@ describe('SplitMapComponent: what it follows and tells', () => {
           useValue: {
             MAP_ZOOM_EXTENT: { min: 2, max: 24 },
             config: { map: { zoomLevel: 10, center: [24, 60] } },
-            data: { vessels: { active: vessel } }
+            data: { vessels: { active: vessel } },
+            kioskMode: signal(false)
           }
         },
         {
@@ -1122,7 +1123,10 @@ describe('SplitMapComponent: the status bar', () => {
   })
   class HostComponent {}
 
+  let kioskMode = signal(false);
+
   beforeEach(() => {
+    kioskMode = signal(false);
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       imports: [HostComponent],
@@ -1132,7 +1136,8 @@ describe('SplitMapComponent: the status bar', () => {
           useValue: {
             MAP_ZOOM_EXTENT: { min: 2, max: 24 },
             config: { map: { zoomLevel: 10, center: [24, 60] } },
-            data: { vessels: { active: { positionReceived: false } } }
+            data: { vessels: { active: { positionReceived: false } } },
+            kioskMode
           }
         },
         {
@@ -1204,5 +1209,49 @@ describe('SplitMapComponent: the status bar', () => {
     ) as HTMLButtonElement;
 
     expect(sync.tabIndex).toBe(0);
+  });
+
+  const button = (fixture: { nativeElement: HTMLElement }, cls: string) =>
+    fixture.nativeElement.querySelector(`button.${cls}`);
+
+  it('offers swap and sync outside kiosk mode', () => {
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    expect(button(fixture, 'split-swap')).not.toBeNull();
+    expect(button(fixture, 'split-sync')).not.toBeNull();
+  });
+
+  it('keeps the layout in kiosk mode: no swap or sync, the divider stays', () => {
+    kioskMode.set(true);
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    expect(button(fixture, 'split-swap')).toBeNull();
+    expect(button(fixture, 'split-sync')).toBeNull();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('.split-grip')
+    ).not.toBeNull();
+  });
+
+  const framed = (fixture: { nativeElement: HTMLElement }) =>
+    fixture.nativeElement
+      .querySelector('fb-split-map')!
+      .classList.contains('active-pane');
+
+  it('frames the pane while the map buttons act on it', () => {
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    expect(framed(fixture)).toBe(true);
+  });
+
+  it('frames nothing in kiosk mode, which has no map buttons', () => {
+    kioskMode.set(true);
+    TestBed.inject(SplitViewService).toggle();
+    const fixture = open();
+
+    expect(TestBed.inject(SplitViewService).secondaryActive()).toBe(true);
+    expect(framed(fixture)).toBe(false);
   });
 });
