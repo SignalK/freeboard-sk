@@ -513,9 +513,14 @@ export class FBMapComponent implements OnInit, OnDestroy {
   protected mapZoomText = computed(() => zoomDisplayText(this.viewZoom()));
   /** The zoom of the pane the zoom buttons act on. */
   /** Each chart's place in the layer order (S-102 between S-101's parts). */
-  protected chartZ = computed(() =>
-    chartZIndices(this.skres.mapCharts().map((c) => c[1].type))
-  );
+  protected chartZ = computed(() => {
+    const main = new Set(this.skres.charts().map((c) => c[0]));
+    const secondary = this.skres.secondaryChartIds();
+    return chartZIndices(
+      this.skres.mapCharts().map((c) => ({ id: c[0], type: c[1].type })),
+      secondary ? [main, secondary] : [main]
+    );
+  });
 
   protected viewZoom = computed(() =>
     activeZoom(
