@@ -3,6 +3,10 @@ import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OlMap from 'ol/Map';
+import Feature from 'ol/Feature';
+import Point from 'ol/geom/Point';
+import type VectorImageLayer from 'ol/layer/VectorImage';
+import type { DrawItem } from '@dirkwa/s-100/instructions';
 import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 
 import { AppFacade } from 'src/app/app.facade';
@@ -155,5 +159,46 @@ describe('S-101 chart depth fills', () => {
     depthZIndex.set(undefined);
     TestBed.tick();
     expect(zIndices()).toEqual([12]);
+  });
+
+  it('draws a depth fill in the fill layer and its edge in the main layer', () => {
+    const internals = layer as unknown as {
+      stylist: { style(item: DrawItem): string };
+      selectionIn(): { drawn: Set<string>; outlined: Set<string> };
+    };
+    internals.stylist = { style: (item) => item.kind };
+    internals.selectionIn = () => ({
+      drawn: new Set(['cell']),
+      outlined: new Set()
+    });
+    const depthArea = (kind: DrawItem['kind']) => {
+      const f = new Feature(new Point([0, 0]));
+      f.setProperties({
+        item: { kind, viewingGroups: [13030] },
+        code: 'DepthArea',
+        cell: 'cell'
+      });
+      return f;
+    };
+    const fill = depthArea('fill');
+    const edge = depthArea('line');
+    const drawn = () =>
+      map
+        .getLayers()
+        .getArray()
+        .map((l) => {
+          const style = (l as VectorImageLayer).getStyleFunction();
+          return [fill, edge].map((f) => style?.(f, 10) ?? null);
+        });
+
+    depthZIndex.set(9.5);
+    TestBed.tick();
+    expect(drawn()).toEqual([
+      [null, 'line'],
+      ['fill', null]
+    ]);
+    depthZIndex.set(undefined);
+    TestBed.tick();
+    expect(drawn()).toEqual([['fill', 'line']]);
   });
 });
