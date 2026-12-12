@@ -29,7 +29,9 @@ const BAND = 0.25;
  * everything else S-101 draws: the fills and the surfaces go just below the
  * first such chart of the list, the rest of the S-101 charts just above the
  * last. Only charts a pane shows beside one of the other kind stack so;
- * every other chart keeps its place in the list.
+ * every other chart keeps its place in the list. A chart listed between
+ * them thus lies over the water of the S-101 charts and the S-102 surfaces
+ * and under the rest, as an overlay put above an S-101 chart should.
  */
 export function chartZIndices(
   charts: StackedChart[],

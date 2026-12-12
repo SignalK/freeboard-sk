@@ -53,6 +53,15 @@ describe('chartZIndices', () => {
     expect(base.zIndex).toBe(11);
   });
 
+  it('keeps a chart listed between the two above the S-101 water', () => {
+    // A chart the user put above the S-101 chart (an overlay, say) stays
+    // above its depth fills and the S-102 surface, and under its aids.
+    const [s101, between, s102] = zIndices(['S-101', 'tilejson', 'S-102']);
+    expect(between.zIndex).toBeGreaterThan(s101.depthZIndex ?? Infinity);
+    expect(between.zIndex).toBeGreaterThan(s102.zIndex);
+    expect(between.zIndex).toBeLessThan(s101.zIndex);
+  });
+
   it('leaves the charts around the S-100 ones where they were', () => {
     const [below, s101, wms, s102, above] = zIndices([
       'tilejson',
