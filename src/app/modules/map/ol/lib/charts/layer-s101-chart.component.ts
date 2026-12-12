@@ -221,6 +221,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       this.redraw();
     } else if (depthZIndex === undefined && this.depthLayer) {
       map.removeLayer(this.depthLayer);
+      this.depthLayer.dispose();
       this.depthLayer = undefined;
       this.redraw();
     }
