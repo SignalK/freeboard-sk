@@ -183,7 +183,17 @@ describe('AppComponent: when the split shows', () => {
     expect(shown(false, false)).toBe(false);
   });
 
-  it('never shows in kiosk mode, which has no button to close it', () => {
-    expect(shown(true)).toBe(false);
+  it('keeps the layout set before kiosk mode, for a fixed helm display', () => {
+    expect(shown(true)).toBe(true);
+  });
+
+  it('stays closed in kiosk mode when it was closed before', () => {
+    const cmp = Object.create(AppComponent.prototype);
+    cmp.app = {
+      config: { display: { splitView: true } },
+      kioskMode: signal(true)
+    };
+    cmp.splitView = { enabled: () => false };
+    expect(cmp.splitActive()).toBe(false);
   });
 });
