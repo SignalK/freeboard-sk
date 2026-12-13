@@ -1628,11 +1628,14 @@ export class AppFacade extends InfoService {
    */
   parseHttpErrorResponse(err: unknown) {
     const http = err instanceof HttpErrorResponse ? err : undefined;
-    const msg =
-      http?.status && [401, 403].includes(http.status)
-        ? // unauthorised / forbidden
-          'Signal K server requires authentication to update resources.\nPlease login and try again.\n'
-        : 'Operation could not be completed!\n';
+    let msg = 'Operation could not be completed!\n';
+    if (http?.status === 401) {
+      msg =
+        'Signal K server requires authentication to update resources.\nPlease login and try again.\n';
+    } else if (http?.status === 403) {
+      msg =
+        'You do not have permission to make this change.\nUse an account with write access or ask the server administrator for access.\n';
+    }
     this.showAlert(
       `${http?.status ?? 'Error'}`,
       msg + `${http?.error?.message ?? ''}`
