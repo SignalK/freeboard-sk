@@ -568,7 +568,9 @@ describe('cleanConfig() legacy migration', () => {
  * `plotterExtensions.panel`, `selections.waypointDisplay`, `resources.waypoints`,
  * `display.singleClickWaypointDetails`, `display.autopilotConsole`,
  * `map.s57Options.s101Palette`, `map.s57Options.waterLevelAdjustment`,
- * `map.s57Options.shallowWaterDangers`).
+ * `map.s57Options.shallowWaterDangers`, `map.s57Options.fullLightLines`,
+ * `map.s57Options.ignoreScaleMinimum`, `map.s57Options.s101Text`,
+ * `map.s57Options.s101Layers`).
  */
 describe('cleanConfig() on configs saved by earlier releases', () => {
   for (const { savedBy, saved, cleaned } of savedConfigs.configs) {

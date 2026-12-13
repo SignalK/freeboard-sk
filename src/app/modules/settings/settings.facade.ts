@@ -132,7 +132,31 @@ export class SettingsOptions {
         ['LAKARE', 'Lakes'],
         ['BUISGL', 'Buildings'],
         ['LNDELV', 'Land Elevation'],
-        ['WEDKLP', 'Seagrass and Weed']
+        ['WEDKLP', 'Seagrass and Weed'],
+        ['SBDARE', 'Nature of Seabed'],
+        ['VEGATN', 'Vegetation'],
+        ['PRDARE', 'Production Areas'],
+        ['HRBFAC', 'Harbour Facilities'],
+        ['SMCFAC', 'Small Craft Facilities']
+      ]),
+      s101Layers: new Map([
+        ['contourLabels', 'Depth Contour Labels'],
+        ['shallowPattern', 'Shallow Water Pattern'],
+        ['dataQuality', 'Data Quality'],
+        ['infoMarkers', 'Information Markers']
+      ]),
+      s101Text: new Map([
+        ['important', 'Important Text'],
+        ['names', 'Names and Numbers'],
+        ['lights', 'Light Descriptions'],
+        ['supplementary', 'Supplementary Information'],
+        ['seabed', 'Nature of Seabed'],
+        ['geographic', 'Geographic Names'],
+        ['magvar', 'Magnetic Variation and Swept Depth'],
+        ['heights', 'Heights'],
+        ['berths', 'Berth Numbers'],
+        ['currents', 'Current Speeds'],
+        ['otherNames', 'Other Names']
       ])
     }
   };

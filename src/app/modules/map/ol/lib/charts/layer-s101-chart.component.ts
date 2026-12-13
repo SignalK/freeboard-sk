@@ -47,19 +47,18 @@ import {
   buildInSlices,
   hiddenCellsToDrop,
   portrayCurrent,
-  otherGroupsShown,
   S101Service,
   s101Context,
   s101Palette,
   viewingGroupShown,
+  shownGroups,
+  type ShownGroups,
   type PaneView,
   type S101CellEntry,
   type S101CellList
 } from './s101.service';
 import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 
-/** Viewing groups from this one up hold information, not chart objects. */
-const INFORMATION_GROUPS = 90000;
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
 
@@ -114,8 +113,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
   private stylist?: Stylist;
-  /** The viewing groups of the Other display category drawn. */
-  private otherShown = new Set<number>();
+  private shown: ShownGroups = { other: new Set(), text: new Set() };
   private palette?: string;
   private cells: S101CellEntry[] = [];
   private listUrl = '';
@@ -280,10 +278,10 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.palette = undefined;
     this.applyPalette();
     this.moveKey = map.on('moveend', () => this.update());
-    this.otherShown = otherGroupsShown(this.s57.options.otherLayers);
+    this.shown = shownGroups(this.s57.options);
     // The S-57 settings (depths, shades, boundaries, layers) apply to S-101 too.
     this.refreshSub = this.s57.refresh.subscribe(() => {
-      this.otherShown = otherGroupsShown(this.s57.options.otherLayers);
+      this.shown = shownGroups(this.s57.options);
       this.applyPalette();
       this.redraw();
       void this.portrayAgain();
@@ -563,11 +561,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       return undefined;
     }
     const item = f.get('item') as DrawItem;
-    if (
-      !this.stylist ||
-      item.viewingGroups.some((g) => g >= INFORMATION_GROUPS) ||
-      !viewingGroupShown(item.viewingGroups, this.otherShown)
-    ) {
+    if (!this.stylist || !viewingGroupShown(item.viewingGroups, this.shown)) {
       return undefined;
     }
     if (

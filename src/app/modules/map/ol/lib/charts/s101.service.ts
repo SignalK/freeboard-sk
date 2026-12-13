@@ -74,6 +74,8 @@ export function s101Context(
     | 'boundaries'
     | 'graphicsStyle'
     | 'shallowWaterDangers'
+    | 'fullLightLines'
+    | 'ignoreScaleMinimum'
   >
 ): ContextParameter[] {
   const values: Record<string, string> = {
@@ -84,7 +86,9 @@ export function s101Context(
     FourShades: String(options.colors === 4),
     PlainBoundaries: String(options.boundaries === 'Plain'),
     SimplifiedSymbols: String(options.graphicsStyle === 'Simplified'),
-    ShallowWaterDangers: String(options.shallowWaterDangers)
+    ShallowWaterDangers: String(options.shallowWaterDangers),
+    FullLightLines: String(options.fullLightLines),
+    IgnoreScaleMinimum: String(options.ignoreScaleMinimum)
   };
   return defaults.map((p) =>
     p.name in values ? { ...p, value: values[p.name] } : { ...p }
@@ -107,29 +111,85 @@ const OTHER_LAYER_GROUPS: Record<string, number[]> = {
   BUISGL: [32220],
   CURENT: [33060],
   MAGVAR: [31080],
+  RIVERS: [32050],
+  LAKARE: [32050],
   LNDELV: [32010],
-  WEDKLP: [34020]
+  WEDKLP: [34020],
+  SBDARE: [34010],
+  VEGATN: [32030],
+  PRDARE: [32270],
+  HRBFAC: [32410],
+  SMCFAC: [38210]
 };
 
-const OTHER_CATEGORY = { from: 30000, to: 90000 };
-
 /**
- * The viewing groups of the Other display category to draw, from the S-57
- * Layers setting, so S-101 charts show what S-57 charts show. Base and
- * Standard always show, as on S-57 charts.
+ * The S-101 viewing groups that no S-57 layer draws, by the setting that
+ * draws them. The catalogue puts them beyond the Other display category.
  */
-export function otherGroupsShown(otherLayers: string[]): Set<number> {
-  return new Set(otherLayers.flatMap((l) => OTHER_LAYER_GROUPS[l] ?? []));
+export const S101_LAYER_GROUPS: Record<string, number[]> = {
+  contourLabels: [90030, 90031],
+  shallowPattern: [90000],
+  dataQuality: [90010, 90011],
+  infoMarkers: [90020, 90021, 90022]
+};
+
+/** The S-101 text groups (viewing groups below 100), by the setting that draws them. */
+export const S101_TEXT_GROUPS: Record<string, number[]> = {
+  important: [11],
+  names: [21],
+  lights: [23],
+  supplementary: [24],
+  seabed: [25],
+  geographic: [26],
+  magvar: [27],
+  heights: [28],
+  berths: [29],
+  currents: [30],
+  otherNames: [32]
+};
+
+const TEXT_GROUPS_BELOW = 100;
+const OTHER_CATEGORY_FROM = 30000;
+
+/** The viewing groups the settings let an S-101 chart draw beyond Base and Standard. */
+export interface ShownGroups {
+  other: Set<number>;
+  text: Set<number>;
 }
 
-/** Whether an item of these viewing groups shows (see `otherGroupsShown`). */
+const groupsOf = (table: Record<string, number[]>, keys: string[]) =>
+  keys.flatMap((k) => table[k] ?? []);
+
+/**
+ * The Other viewing groups from the S-57 Layers setting, so S-101 charts show
+ * what S-57 charts show, with those only S-101 has, and the text groups.
+ */
+export function shownGroups(
+  options: Pick<S57Options, 'otherLayers' | 's101Layers' | 's101Text'>
+): ShownGroups {
+  return {
+    other: new Set([
+      ...groupsOf(OTHER_LAYER_GROUPS, options.otherLayers),
+      ...groupsOf(S101_LAYER_GROUPS, options.s101Layers)
+    ]),
+    text: new Set(groupsOf(S101_TEXT_GROUPS, options.s101Text))
+  };
+}
+
+/**
+ * Whether an item of these viewing groups shows: Base and Standard always,
+ * as on S-57 charts; a text only with its text group, and every other group
+ * only while a setting draws it. A text carries the group of the object it
+ * names too, so it goes with that object.
+ */
 export function viewingGroupShown(
   groups: number[],
-  otherShown: Set<number>
+  shown: ShownGroups
 ): boolean {
-  return groups.every(
-    (g) =>
-      g < OTHER_CATEGORY.from || g >= OTHER_CATEGORY.to || otherShown.has(g)
+  return groups.every((g) =>
+    g < TEXT_GROUPS_BELOW
+      ? shown.text.has(g)
+      : g < OTHER_CATEGORY_FROM || shown.other.has(g)
   );
 }
 
