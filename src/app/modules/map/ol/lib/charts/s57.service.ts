@@ -60,6 +60,14 @@ export interface Options {
    * contour, where the area around them is already shallow.
    */
   shallowWaterDangers: boolean;
+  /** S-101 light sectors with their limits drawn to the light's range. */
+  fullLightLines: boolean;
+  /** S-101 features drawn at every scale, ignoring their scale minimum. */
+  ignoreScaleMinimum: boolean;
+  /** The S-101 text groups drawn (keys of `S101_TEXT_GROUPS`). */
+  s101Text: string[];
+  /** S-101 viewing groups no S-57 layer covers (keys of `S101_LAYER_GROUPS`). */
+  s101Layers: string[];
 }
 
 export const DefaultOptions: Options = {
@@ -85,7 +93,23 @@ export const DefaultOptions: Options = {
   ],
   depthUnit: 'm',
   waterLevelAdjustment: true,
-  shallowWaterDangers: false
+  shallowWaterDangers: false,
+  fullLightLines: false,
+  ignoreScaleMinimum: false,
+  s101Text: [
+    'important',
+    'names',
+    'lights',
+    'supplementary',
+    'seabed',
+    'geographic',
+    'magvar',
+    'heights',
+    'berths',
+    'currents',
+    'otherNames'
+  ],
+  s101Layers: []
 };
 
 interface ColorTable {

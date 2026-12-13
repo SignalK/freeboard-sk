@@ -756,6 +756,62 @@
                     </mat-checkbox>
                   </div>
                 </div>
+                <div class="setting-card-row" style="padding-bottom: 10px">
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
+                      [(ngModel)]="facade.settings.map.s57Options.fullLightLines"
+                      (change)="doS57()"
+                      label="after"
+                      matTooltip="S-101 charts draw the limits of a light's sectors out to the range of the light, rather than a short distance from it."
+                    >
+                      Full light sector lines
+                    </mat-checkbox>
+                  </div>
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
+                      [(ngModel)]="facade.settings.map.s57Options.ignoreScaleMinimum"
+                      (change)="doS57()"
+                      label="after"
+                      matTooltip="S-101 charts show every feature at every scale, also those the chart leaves out when zoomed out. The chart gets crowded."
+                    >
+                      All S-101 features at every scale
+                    </mat-checkbox>
+                  </div>
+                </div>
+                <div class="setting-card-row" style="padding-bottom: 10px">
+                  <div class="setting-card-row-item">
+                    <mat-form-field style="width: 100%">
+                      <mat-label>S-101 Text</mat-label>
+                      <mat-select
+                        [(ngModel)]="facade.settings.map.s57Options.s101Text"
+                        (selectionChange)="doS57()"
+                        multiple
+                        placeholder="S-101 Text"
+                        matTooltip="The text S-101 charts write beside their features."
+                      >
+                        @for(i of options.map.s57.s101Text; track i[0]) {
+                        <mat-option [value]="i[0]">{{i[1]}}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+                  <div class="setting-card-row-item">
+                    <mat-form-field style="width: 100%">
+                      <mat-label>S-101 Layers</mat-label>
+                      <mat-select
+                        [(ngModel)]="facade.settings.map.s57Options.s101Layers"
+                        (selectionChange)="doS57()"
+                        multiple
+                        placeholder="S-101 Layers"
+                        matTooltip="What S-101 charts can show besides the Layers above, which S-57 charts do not have."
+                      >
+                        @for(i of options.map.s57.s101Layers; track i[0]) {
+                        <mat-option [value]="i[0]">{{i[1]}}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+                </div>
               </mat-card-content>
             </mat-card>
           </div>

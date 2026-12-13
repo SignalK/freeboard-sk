@@ -5,17 +5,18 @@ import {
   cellsInPanes,
   cellsInView,
   hiddenCellsToDrop,
-  otherGroupsShown,
   outlinesInView,
   PaneCells,
   type PaneState,
   portrayCurrent,
   s101Context,
   s101Palette,
+  shownGroups,
   viewingGroupShown,
   isDepthFill,
   type S101CellEntry
 } from './s101.service';
+import { DefaultOptions } from './s57.service';
 
 const cell = (
   name: string,
@@ -94,11 +95,17 @@ describe('cellsInView', () => {
 });
 
 describe('viewingGroupShown', () => {
-  const defaults = otherGroupsShown(['SOUNDG', 'DEPCNT', 'WRECKS']);
+  const allText = DefaultOptions.s101Text;
+  const shown = (
+    otherLayers: string[],
+    s101Text: string[] = allText,
+    s101Layers: string[] = []
+  ) => shownGroups({ otherLayers, s101Text, s101Layers });
+  const defaults = shown(['SOUNDG', 'DEPCNT', 'WRECKS']);
 
   it('draws Display Base and Standard whatever the layers', () => {
-    expect(viewingGroupShown([13030], otherGroupsShown([]))).toBe(true);
-    expect(viewingGroupShown([27010], otherGroupsShown([]))).toBe(true);
+    expect(viewingGroupShown([13030], shown([], [], []))).toBe(true);
+    expect(viewingGroupShown([27010], shown([], [], []))).toBe(true);
   });
 
   it('draws an Other group only while a layer drawing it is on', () => {
@@ -106,14 +113,33 @@ describe('viewingGroupShown', () => {
     expect(viewingGroupShown([34050], defaults)).toBe(true);
     expect(viewingGroupShown([33060], defaults)).toBe(false);
     expect(viewingGroupShown([32250], defaults)).toBe(false);
+    expect(viewingGroupShown([34010], defaults)).toBe(false);
+    expect(viewingGroupShown([34010], shown(['SBDARE']))).toBe(true);
+    expect(viewingGroupShown([32050], shown(['RIVERS']))).toBe(true);
+  });
+
+  it('draws the groups only S-101 has only while their setting is on', () => {
+    expect(viewingGroupShown([33020, 90031], defaults)).toBe(false);
+    expect(viewingGroupShown([90000], defaults)).toBe(false);
+    const labels = shown(['DEPCNT'], allText, ['contourLabels']);
+    expect(viewingGroupShown([33020, 90031], labels)).toBe(true);
+    expect(viewingGroupShown([13010, 90030], labels)).toBe(true);
+    expect(viewingGroupShown([90000], labels)).toBe(false);
+    expect(
+      viewingGroupShown([24020, 90020], shown([], allText, ['infoMarkers']))
+    ).toBe(true);
   });
 
   it('hides a text with the object it names', () => {
-    expect(viewingGroupShown([21, 27010], otherGroupsShown([]))).toBe(true);
-    expect(viewingGroupShown([32, 32220], otherGroupsShown([]))).toBe(false);
-    expect(viewingGroupShown([32, 32220], otherGroupsShown(['BUISGL']))).toBe(
-      true
-    );
+    expect(viewingGroupShown([21, 27010], shown([]))).toBe(true);
+    expect(viewingGroupShown([32, 32220], shown([]))).toBe(false);
+    expect(viewingGroupShown([32, 32220], shown(['BUISGL']))).toBe(true);
+  });
+
+  it('draws a text only while its text group is on', () => {
+    expect(viewingGroupShown([23, 27070], shown([], ['names']))).toBe(false);
+    expect(viewingGroupShown([21, 27010], shown([], ['names']))).toBe(true);
+    expect(viewingGroupShown([27070], shown([], []))).toBe(true);
   });
 });
 
@@ -141,6 +167,8 @@ describe('s101Context', () => {
     { name: 'PlainBoundaries', type: 'Boolean', value: 'false' },
     { name: 'SimplifiedSymbols', type: 'Boolean', value: 'false' },
     { name: 'ShallowWaterDangers', type: 'Boolean', value: 'true' },
+    { name: 'FullLightLines', type: 'Boolean', value: 'false' },
+    { name: 'IgnoreScaleMinimum', type: 'Boolean', value: 'false' },
     { name: 'NationalLanguage', type: 'String', value: 'eng' }
   ];
 
@@ -152,7 +180,9 @@ describe('s101Context', () => {
       colors: 2,
       boundaries: 'Plain',
       graphicsStyle: 'Simplified',
-      shallowWaterDangers: false
+      shallowWaterDangers: false,
+      fullLightLines: true,
+      ignoreScaleMinimum: true
     });
     expect(Object.fromEntries(params.map((p) => [p.name, p.value]))).toEqual({
       SafetyContour: '3',
@@ -163,6 +193,8 @@ describe('s101Context', () => {
       PlainBoundaries: 'true',
       SimplifiedSymbols: 'true',
       ShallowWaterDangers: 'false',
+      FullLightLines: 'true',
+      IgnoreScaleMinimum: 'true',
       NationalLanguage: 'eng'
     });
     expect(defaults[0].value).toBe('30.0');
