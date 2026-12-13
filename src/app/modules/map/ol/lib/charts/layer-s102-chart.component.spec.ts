@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Style } from 'ol/style';
 import type { Catalogue } from '@dirkwa/s-100/render';
 
@@ -93,6 +93,61 @@ describe('S-102 chart palette', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('keeps the charted contour when only one of two panes shows high water', () => {
+    const levels = TestBed.inject(WaterLevelService);
+    const depth = 'quebec-s102';
+    const both = new Set([depth, 'level']);
+    const alone = new Set([depth]);
+    const position = (main: Set<string>, secondary: Set<string> | null) => {
+      levels.setPlacement({ drawn: both, main, secondary });
+      layer.draw(entry);
+    };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      'data:,'
+    );
+    try {
+      entry.grids = [
+        {
+          bounds: [0, 0, 0.01, 0.01],
+          origin: [0, 0],
+          spacing: [0.01, 0.01],
+          columns: 2,
+          rows: 2,
+          depth: Float32Array.of(1, 3, 1, 3),
+          uncertainty: new Float32Array(4)
+        }
+      ];
+      entry.drawn = '';
+      position(alone, both);
+      const tide = {
+        chartId: 'level',
+        bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
+        geometry: {
+          kind: 'grid' as const,
+          origin: [0, 0] as [number, number],
+          spacing: [0.01, 0.01] as [number, number],
+          columns: 2,
+          rows: 2
+        },
+        verticalDatum: 12,
+        time: '2026-01-01T12:00:00Z',
+        height: new Float32Array(4).fill(2)
+      };
+      levels.set({}, tide);
+      changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
+      expect(entry.contour).toHaveLength(1);
+      position(both, both);
+      expect(entry.contour).toHaveLength(0);
+      position(both, alone);
+      expect(entry.contour).toHaveLength(1);
+      position(both, null);
+      expect(entry.contour).toHaveLength(0);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 
   it('draws the safety contour in Day, and in Dusk once night mode is on', () => {
     expect(contourColor()).toBe('#000000');

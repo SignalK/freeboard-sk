@@ -2,9 +2,11 @@ import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
 import type { CoverageGeometry } from '@dirkwa/s-100/coverage';
 import type { S102Grid } from '@dirkwa/s-100/s102';
+import type { ChartPlacement } from '../../../split-view/pane-charts';
 
 /** One S-104 series at the time its chart shows. */
 export interface WaterLevelSurface {
+  chartId: string;
   bounds: [number, number, number, number];
   geometry: CoverageGeometry;
   /** Metres above `verticalDatum`, per node; NaN where there is no data. */
@@ -185,6 +187,7 @@ function adjustFromGrid(
  */
 @Injectable({ providedIn: 'root' })
 export class WaterLevelService {
+  private placement?: ChartPlacement;
   private surfaces = new Map<object, WaterLevelSurface>();
   /** Counts the changes, so a drawing can tell it is out of date. */
   public version = 0;
@@ -200,11 +203,36 @@ export class WaterLevelService {
     } else {
       this.surfaces.delete(key);
     }
+    this.notify();
+  }
+
+  /** A pane can change charts without a new forecast frame arriving. */
+  setPlacement(placement: ChartPlacement) {
+    this.placement = placement;
+    if (this.surfaces.size) this.notify();
+  }
+
+  private notify() {
     this.version++;
     this.changed.next();
   }
 
-  list(): Iterable<WaterLevelSurface> {
-    return this.surfaces.values();
+  /** Shared depths may use only levels visible everywhere the depth chart is shown. */
+  *list(depthId?: string): Iterable<WaterLevelSurface> {
+    for (const surface of this.surfaces.values()) {
+      if (this.placement && depthId !== undefined) {
+        const { main, secondary } = this.placement;
+        const left = main.has(depthId);
+        const right = secondary?.has(depthId);
+        if (
+          (!left && !right) ||
+          (left && !main.has(surface.chartId)) ||
+          (right && !secondary?.has(surface.chartId))
+        ) {
+          continue;
+        }
+      }
+      yield surface;
+    }
   }
 }

@@ -130,6 +130,7 @@ import { rangeRingScale, ringLabel } from 'src/app/modules/radar/range-rings';
 import type { OwnVesselIconType } from 'src/app/modules/icons/vessels';
 import { selfVesselIconType } from './ol/lib/vessel/layer-vessel.component';
 import { MapImageRegistry } from './ol/lib/map-image-registry.service';
+import { WaterLevelService } from './ol/lib/charts/water-level.service';
 import {
   RangeRing,
   radarRingColor,
@@ -745,6 +746,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
 
   private http = inject(HttpClient);
   protected app = inject(AppFacade);
+  private waterLevels = inject(WaterLevelService);
   private mapImages = inject(MapImageRegistry);
   protected drawsFlow = drawsFlow;
   protected skres = inject(SKResourceService);
@@ -903,6 +905,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
       );
       untracked(() => {
         this.chartsPlaced = placement;
+        this.waterLevels.setPlacement(placement);
         this.placeCharts();
       });
     });

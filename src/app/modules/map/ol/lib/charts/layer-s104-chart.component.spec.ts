@@ -11,7 +11,7 @@ import { ForecastService, type ForecastSeries } from './forecast.service';
 import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
-import { WaterLevelService } from './water-level.service';
+import { adjustedDepths, WaterLevelService } from './water-level.service';
 
 const NOON = '2025-11-17T12:00:00Z';
 const ONE = '2025-11-17T13:00:00Z';
@@ -114,6 +114,43 @@ describe('S-104 water levels handed to S-102', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('applies a frame only to depths shown with its chart, even after moving panes', async () => {
+    showAt(NOON);
+    reads[0].resolve(level(2));
+    await settle();
+    const main = new Set(['left', 'shared']);
+    const secondary = new Set(['right', 'shared', 's104']);
+    const drawn = new Set([...main, ...secondary]);
+    const height = (id: string) =>
+      adjustedDepths(
+        {
+          bounds: [0, 0, 0.01, 0],
+          origin: [0, 0],
+          spacing: [0.01, 0.01],
+          columns: 2,
+          rows: 1,
+          depth: Float32Array.of(1, 3),
+          uncertainty: new Float32Array(2)
+        },
+        23,
+        waterLevels.list(id)
+      );
+    let redraws = 0;
+    const subscription = waterLevels.changed.subscribe(() => redraws++);
+    waterLevels.setPlacement({ drawn, main, secondary });
+    expect(height('shared')).toBeUndefined();
+    expect(height('left')).toBeUndefined();
+    expect(height('right')).toEqual(Float32Array.of(3, 5));
+    waterLevels.setPlacement({
+      drawn,
+      main: new Set([...main, 's104']),
+      secondary
+    });
+    expect(height('shared')).toEqual(Float32Array.of(3, 5));
+    expect(redraws).toBe(2);
+    subscription.unsubscribe();
+  });
 
   it('keeps the noon water level until the 13:00 values are read', async () => {
     showAt(NOON);
