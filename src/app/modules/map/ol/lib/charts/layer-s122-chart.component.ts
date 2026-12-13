@@ -21,21 +21,17 @@ import { transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 import type { Subscription } from 'rxjs';
 
-import { gmlXsltFeatures, readGml } from '@dirkwa/s-100/gml';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 import {
-  buildGeometryFeatures,
+  buildGmlFeatures,
   Stylist,
   type Catalogue
 } from '@dirkwa/s-100/render';
-import { xsltDataset } from '@dirkwa/s-100/xslt';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
 import { ON_TWIN, type OnTwin } from '../util';
 import { chartNightMode } from './chart-night-mode';
-import { ForecastService } from './forecast.service';
-import type { ForecastCatalogue } from './layer-forecast-chart';
 import {
   datasetsInViews,
   type S102DatasetEntry as DatasetEntry,
@@ -49,7 +45,12 @@ import { S57Service } from './s57.service';
 /** Marks a feature of an area that restricts fishing alone, hidden when the setting is off. */
 const FISHING_ONLY = 's122FishingOnly';
 
-// ** Freeboard S-122 Chart: marine protected areas, as the S-122 catalogue draws them **
+interface S122Catalogue {
+  key: string;
+  cat: Catalogue;
+}
+
+// ** Freeboard S-122 Chart: marine protected areas, as the S-122 catalogue's Lua rules draw them **
 @Component({
   selector: 'ol-map > fb-s122-chart',
   template: '<ng-content></ng-content>',
@@ -63,13 +64,12 @@ export class S122ChartLayerComponent implements OnDestroy {
   private mapComponent = inject(MapComponent);
   private s101 = inject(S101Service);
   private s57 = inject(S57Service);
-  private forecasts = inject(ForecastService);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
 
   private source = new VectorSource<Feature>();
   private layer?: VectorLayer<VectorSource<Feature>>;
-  private catalogue?: ForecastCatalogue;
+  private catalogue?: S122Catalogue;
   private stylistFor?: { key: string; palette: string; stylist: Stylist };
   private datasets: DatasetEntry[] = [];
   private listUrl = '';
@@ -254,22 +254,17 @@ export class S122ChartLayerComponent implements OnDestroy {
 
   private async draw(
     dataset: DatasetEntry,
-    catalogue: ForecastCatalogue,
+    catalogue: S122Catalogue,
     generation: number
   ) {
     const res = await fetch(new URL(dataset.file, this.listUrl).href);
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
-    const gml = readGml(await res.text());
-    const fresh = featuresToDraw(gml, this.drawn);
-    if (!fresh.length) {
-      return;
-    }
-    const items = await this.forecasts.portray(
+    const { ds: gml, instructions } = await this.s101.portrayGml(
       catalogue.key,
-      catalogue.cat.rules,
-      xsltDataset(gmlXsltFeatures({ ...gml, features: fresh }))
+      catalogue.cat,
+      await res.text()
     );
     if (!this.current(generation)) {
       return;
@@ -277,11 +272,11 @@ export class S122ChartLayerComponent implements OnDestroy {
     const names = (catalogue.cat as Catalogue & { names?: S101Names }).names;
     const features: Feature[] = [];
     // Another dataset may have drawn some of them while this one was portrayed.
-    for (const f of featuresToDraw({ ...gml, features: fresh }, this.drawn)) {
+    for (const f of featuresToDraw(gml, this.drawn)) {
       this.drawn.add(f.id);
       const details = gmlDetails(f, gml, names);
       const fishing = fishingOnly(f);
-      for (const built of buildGeometryFeatures([f], items).features) {
+      for (const built of buildGmlFeatures([f], instructions).features) {
         built.set(S101_DETAILS, details, true);
         built.set(FISHING_ONLY, fishing, true);
         features.push(built);
@@ -291,7 +286,7 @@ export class S122ChartLayerComponent implements OnDestroy {
   }
 
   /** The catalogue's symbols and colours in the palette of the S-101 charts. */
-  private stylist(catalogue: ForecastCatalogue): Stylist {
+  private stylist(catalogue: S122Catalogue): Stylist {
     const palette = s101Palette(
       this.s57.options.s101Palette,
       this.nightMode(),
