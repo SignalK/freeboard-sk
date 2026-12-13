@@ -43,8 +43,11 @@ import {
 } from './s102.service';
 import { S101_DETAILS, type S101Names } from './s101-details';
 import { S101Service, s101Palette } from './s101.service';
-import { featuresToDraw, gmlDetails } from './s122';
+import { featuresToDraw, fishingOnly, gmlDetails } from './s122';
 import { S57Service } from './s57.service';
+
+/** Marks a feature of an area that restricts fishing alone, hidden when the setting is off. */
+const FISHING_ONLY = 's122FishingOnly';
 
 // ** Freeboard S-122 Chart: marine protected areas, as the S-122 catalogue draws them **
 @Component({
@@ -277,8 +280,10 @@ export class S122ChartLayerComponent implements OnDestroy {
     for (const f of featuresToDraw({ ...gml, features: fresh }, this.drawn)) {
       this.drawn.add(f.id);
       const details = gmlDetails(f, gml, names);
+      const fishing = fishingOnly(f);
       for (const built of buildGeometryFeatures([f], items).features) {
         built.set(S101_DETAILS, details, true);
+        built.set(FISHING_ONLY, fishing, true);
         features.push(built);
       }
     }
@@ -305,6 +310,12 @@ export class S122ChartLayerComponent implements OnDestroy {
 
   private style = (feature: FeatureLike) => {
     const item = feature.get('item') as DrawItem | undefined;
+    if (
+      feature.get(FISHING_ONLY) === true &&
+      !this.s57.options.fishingProtectedAreas
+    ) {
+      return undefined;
+    }
     return item && this.catalogue
       ? this.stylist(this.catalogue).style(item)
       : undefined;

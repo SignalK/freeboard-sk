@@ -46,3 +46,14 @@ export function featuresToDraw(
 ): GmlFeature[] {
   return dataset.features.filter((f) => f.geometry && !drawn.has(f.id));
 }
+
+/** S-122 restrictions on fishing and trawling, prohibited or restricted. */
+const FISHING_RESTRICTIONS = new Set(['3', '4', '5', '6']);
+
+/** A feature restricting fishing or trawling and nothing else. */
+export function fishingOnly(feature: GmlFeature): boolean {
+  const codes = (feature.attributes.restriction ?? []).filter(
+    (v): v is string => typeof v === 'string'
+  );
+  return codes.length > 0 && codes.every((c) => FISHING_RESTRICTIONS.has(c));
+}

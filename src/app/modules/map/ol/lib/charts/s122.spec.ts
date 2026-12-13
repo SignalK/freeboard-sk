@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GmlDataset } from '@dirkwa/s-100/gml';
 
-import { attrNodes, featuresToDraw, gmlDetails } from './s122';
+import { attrNodes, featuresToDraw, fishingOnly, gmlDetails } from './s122';
 
 const SQUARE = {
   type: 'Polygon',
@@ -82,5 +82,21 @@ describe('S-122 charts', () => {
     expect(featuresToDraw(ds, new Set(['MPA.1'])).map((f) => f.id)).toEqual([
       'MPA.2'
     ]);
+  });
+});
+
+describe('fishingOnly()', () => {
+  const area = (restriction?: string[]) =>
+    ({
+      ...dataset(['a']).features[0],
+      attributes: restriction ? { restriction } : {}
+    }) as GmlDataset['features'][number];
+
+  it('is true only for areas restricting fishing or trawling alone', () => {
+    expect(fishingOnly(area(['4']))).toBe(true);
+    expect(fishingOnly(area(['3', '6']))).toBe(true);
+    expect(fishingOnly(area(['1', '4']))).toBe(false);
+    expect(fishingOnly(area([]))).toBe(false);
+    expect(fishingOnly(area())).toBe(false);
   });
 });
