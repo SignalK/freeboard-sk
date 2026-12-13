@@ -3,9 +3,9 @@
 // the page on screen is loaded; the drawer destroys the panel when it closes.
 // A widget is moved the way it is on the map: its settings dialog starts the
 // move, then it is dragged or a highlighted cell tapped, on any page.
-// The page settings can also pick a widget to move or remove: a widget's
-// iframe takes every press, so one that never opens its own settings dialog
-// could otherwise be neither moved nor removed.
+// The page settings can also pick a widget to open that dialog for: a
+// widget's iframe takes every press, so one that never opens the dialog
+// itself could otherwise be neither configured, moved nor removed.
 
 import {
   Component,
@@ -23,7 +23,6 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatTooltipModule } from '@angular/material/tooltip';
-import { AppFacade } from 'src/app/app.facade';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import {
@@ -129,17 +128,10 @@ const MOVE_SLOP_PX = 15;
       <div class="wp-settings wp-pick-actions">
         <button
           mat-stroked-button
-          (click)="startPick('move')"
+          (click)="startPick()"
           [disabled]="!pageWidgets().length"
         >
-          <mat-icon>open_with</mat-icon> Move widget
-        </button>
-        <button
-          mat-stroked-button
-          (click)="startPick('remove')"
-          [disabled]="!pageWidgets().length"
-        >
-          <mat-icon>delete</mat-icon> Remove widget
+          <mat-icon>edit</mat-icon> Edit widget
         </button>
       </div>
     }
@@ -173,10 +165,7 @@ const MOVE_SLOP_PX = 15;
                 class="wp-pick-shield"
                 role="button"
                 tabindex="0"
-                [attr.aria-label]="
-                  (pick() === 'remove' ? 'Remove ' : 'Move ') +
-                  widgetTitle(placed)
-                "
+                [attr.aria-label]="'Edit ' + widgetTitle(placed)"
                 (click)="pickWidget(placed)"
                 (keydown.enter)="pickWidget(placed)"
                 (keydown.space)="$event.preventDefault(); pickWidget(placed)"
@@ -240,19 +229,17 @@ const MOVE_SLOP_PX = 15;
         </span>
         <button mat-button (click)="cancelMove()">Cancel</button>
       </div>
-    } @else if (pick(); as action) {
+    } @else if (pick()) {
       <div class="wp-move-bar">
-        <mat-icon>{{ action === 'remove' ? 'delete' : 'open_with' }}</mat-icon>
+        <mat-icon>edit</mat-icon>
         <span>
-          @if (!pageWidgets().length) {
-            No widgets on this page
-          } @else if (action === 'remove') {
-            Tap the widget to remove
+          @if (pageWidgets().length) {
+            Tap the widget to edit
           } @else {
-            Tap the widget to move
+            No widgets on this page
           }
         </span>
-        <button mat-button (click)="pick.set(null)">Cancel</button>
+        <button mat-button (click)="pick.set(false)">Cancel</button>
       </div>
     }
   `,
@@ -331,9 +318,6 @@ const MOVE_SLOP_PX = 15;
         inset: 0;
         cursor: grab;
         touch-action: none;
-      }
-      .wp-pick-actions button {
-        flex: 1;
       }
       .wp-pick-shield {
         position: absolute;
@@ -424,7 +408,6 @@ const MOVE_SLOP_PX = 15;
 })
 export class WidgetPanelComponent implements OnInit, OnDestroy {
   protected service = inject(PlotterExtensionService);
-  private app = inject(AppFacade);
 
   @ViewChild('body', { static: true })
   private body!: ElementRef<HTMLElement>;
@@ -432,8 +415,8 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
   private grid!: ElementRef<HTMLElement>;
 
   protected settingsOpen = signal(false);
-  /** Set while the next tap on a widget moves or removes it. */
-  protected pick = signal<'move' | 'remove' | null>(null);
+  /** Set while the next tap on a widget opens its dialog. */
+  protected pick = signal(false);
   private bodySize = signal({ width: 0, height: 0 });
   private resizeObserver?: ResizeObserver;
 
@@ -559,31 +542,16 @@ export class WidgetPanelComponent implements OnInit, OnDestroy {
     this.service.setPanelPage({ ...this.page(), cols });
   }
 
-  protected startPick(action: 'move' | 'remove') {
+  protected startPick() {
     this.cancelMove();
     this.settingsOpen.set(false);
-    this.pick.set(action);
+    this.pick.set(true);
   }
 
+  /** Open the widget's dialog: its settings, Remove and Move. */
   protected pickWidget(placed: PlacedWidget) {
-    const action = this.pick();
-    this.pick.set(null);
-    if (action === 'remove') this.confirmRemove(placed);
-    else if (action === 'move') this.service.startMove(placed.instanceId);
-  }
-
-  /** Remove a widget once the user confirms: it cannot be undone. */
-  private confirmRemove(placed: PlacedWidget) {
-    this.app
-      .showConfirm(
-        `Remove "${this.widgetTitle(placed)}" from this page?`,
-        'Remove widget',
-        'Remove',
-        'Cancel'
-      )
-      .subscribe((result) => {
-        if (result?.ok) this.service.removeWidget(placed.instanceId);
-      });
+    this.pick.set(false);
+    this.service.openConfigPanel(placed);
   }
 
   protected widgetTitle(placed: PlacedWidget): string {

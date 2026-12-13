@@ -2,8 +2,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Component, input, signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WidgetPanelComponent } from './widget-panel.component';
-import { of } from 'rxjs';
-import { AppFacade } from 'src/app/app.facade';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import { PlacedWidget, WIDGET_CELL_GAP, WidgetPanelPage } from './types';
@@ -59,9 +57,7 @@ describe('WidgetPanelComponent moving a widget', () => {
   const dropPanelWidget = vi.fn();
   const cancelPanelMove = vi.fn();
   const openPanelWidgetPicker = vi.fn();
-  const removeWidget = vi.fn();
-  const startMove = vi.fn();
-  const showConfirm = vi.fn();
+  const openConfigPanel = vi.fn();
 
   const el = () => fixture.nativeElement as HTMLElement;
   const bar = () =>
@@ -80,13 +76,10 @@ describe('WidgetPanelComponent moving a widget', () => {
     dropPanelWidget.mockReset();
     cancelPanelMove.mockReset().mockImplementation(() => moving.set(null));
     openPanelWidgetPicker.mockReset();
-    removeWidget.mockReset();
-    startMove.mockReset();
-    showConfirm.mockReset().mockReturnValue(of({ ok: true, checked: false }));
+    openConfigPanel.mockReset();
     TestBed.configureTestingModule({
       imports: [WidgetPanelComponent],
       providers: [
-        { provide: AppFacade, useValue: { showConfirm } },
         {
           provide: PlotterExtensionService,
           useValue: {
@@ -100,8 +93,7 @@ describe('WidgetPanelComponent moving a widget', () => {
             cancelPanelMove,
             dropPanelWidget,
             openPanelWidgetPicker,
-            removeWidget,
-            startMove,
+            openConfigPanel,
             setPanelPage: () => undefined
           }
         }
@@ -242,62 +234,38 @@ describe('WidgetPanelComponent moving a widget', () => {
       fixture.detectChanges();
     };
 
-    it('removes the widget tapped after Remove widget, once confirmed', () => {
-      pickFromSettings('Remove widget');
-      expect(bar()).toBe('Tap the widget to remove');
+    it('opens the dialog of the widget tapped after Edit widget', () => {
+      pickFromSettings('Edit widget');
+      expect(bar()).toBe('Tap the widget to edit');
       expect(pickShields().length).toBe(1);
+      expect(pickShields()[0].getAttribute('aria-label')).toBe('Edit gauge');
       pickShields()[0].click();
       fixture.detectChanges();
-      expect(showConfirm).toHaveBeenCalledWith(
-        'Remove "gauge" from this page?',
-        'Remove widget',
-        'Remove',
-        'Cancel'
-      );
-      expect(removeWidget).toHaveBeenCalledWith('g1');
+      expect(openConfigPanel).toHaveBeenCalledWith(gauge);
       expect(pickShields().length).toBe(0);
       expect(bar()).toBeUndefined();
     });
 
-    it('keeps the widget when the removal is not confirmed', () => {
-      showConfirm.mockReturnValue(of(null));
-      pickFromSettings('Remove widget');
-      pickShields()[0].click();
-      expect(showConfirm).toHaveBeenCalled();
-      expect(removeWidget).not.toHaveBeenCalled();
-    });
-
-    it('starts moving the widget tapped after Move widget', () => {
-      pickFromSettings('Move widget');
-      expect(bar()).toBe('Tap the widget to move');
-      pickShields()[0].click();
-      expect(startMove).toHaveBeenCalledWith('g1');
-      expect(showConfirm).not.toHaveBeenCalled();
-      expect(removeWidget).not.toHaveBeenCalled();
-    });
-
-    it('leaves every widget in place on Cancel', () => {
-      pickFromSettings('Remove widget');
+    it('opens no dialog on Cancel', () => {
+      pickFromSettings('Edit widget');
       button('Cancel')?.click();
       fixture.detectChanges();
       expect(pickShields().length).toBe(0);
-      expect(removeWidget).not.toHaveBeenCalled();
-      expect(startMove).not.toHaveBeenCalled();
+      expect(openConfigPanel).not.toHaveBeenCalled();
     });
 
-    it('offers neither on a page without widgets', () => {
+    it('does not offer it on a page without widgets', () => {
       page.set(1);
       fixture.detectChanges();
       (
         el().querySelector('[aria-label="Page settings"]') as HTMLElement
       ).click();
       fixture.detectChanges();
-      expect(button('Remove widget')?.disabled).toBe(true);
-      expect(button('Move widget')?.disabled).toBe(true);
+      expect(button('Edit widget')?.disabled).toBe(true);
     });
 
     it('does not add a widget while one is being picked', () => {
-      pickFromSettings('Remove widget');
+      pickFromSettings('Edit widget');
       const empty = el().querySelector('.wp-empty') as HTMLElement;
       empty.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
       expect(openPanelWidgetPicker).not.toHaveBeenCalled();
