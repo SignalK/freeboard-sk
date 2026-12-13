@@ -1,0 +1,312 @@
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  effect,
+  inject,
+  input,
+  OnDestroy,
+  untracked
+} from '@angular/core';
+
+import type Feature from 'ol/Feature';
+import type { FeatureLike } from 'ol/Feature';
+import type { EventsKey } from 'ol/events';
+import type Layer from 'ol/layer/Layer';
+import BaseVectorLayer from 'ol/layer/BaseVector';
+import VectorLayer from 'ol/layer/Vector';
+import VectorSource from 'ol/source/Vector';
+import { unByKey } from 'ol/Observable';
+import { transformExtent } from 'ol/proj';
+import type Map from 'ol/Map';
+import type { Subscription } from 'rxjs';
+
+import { gmlXsltFeatures, readGml } from '@dirkwa/s-100/gml';
+import type { DrawItem } from '@dirkwa/s-100/instructions';
+import {
+  buildGeometryFeatures,
+  Stylist,
+  type Catalogue
+} from '@dirkwa/s-100/render';
+import { xsltDataset } from '@dirkwa/s-100/xslt';
+
+import { FBChart } from 'src/app/types';
+import { MapComponent } from '../map.component';
+import { ON_TWIN, type OnTwin } from '../util';
+import { chartNightMode } from './chart-night-mode';
+import { ForecastService } from './forecast.service';
+import type { ForecastCatalogue } from './layer-forecast-chart';
+import {
+  datasetsInViews,
+  type S102DatasetEntry as DatasetEntry,
+  type S102DatasetList as DatasetList
+} from './s102.service';
+import { S101_DETAILS, type S101Names } from './s101-details';
+import { S101Service, s101Palette } from './s101.service';
+import { featuresToDraw, gmlDetails } from './s122';
+import { S57Service } from './s57.service';
+
+// ** Freeboard S-122 Chart: marine protected areas, as the S-122 catalogue draws them **
+@Component({
+  selector: 'ol-map > fb-s122-chart',
+  template: '<ng-content></ng-content>',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  standalone: false
+})
+export class S122ChartLayerComponent implements OnDestroy {
+  protected chart = input.required<FBChart>();
+  protected zIndex = input.required<number>();
+
+  private mapComponent = inject(MapComponent);
+  private s101 = inject(S101Service);
+  private s57 = inject(S57Service);
+  private forecasts = inject(ForecastService);
+  private changeDetectorRef = inject(ChangeDetectorRef);
+  private readonly nightMode = chartNightMode();
+
+  private source = new VectorSource<Feature>();
+  private layer?: VectorLayer<VectorSource<Feature>>;
+  private catalogue?: ForecastCatalogue;
+  private stylistFor?: { key: string; palette: string; stylist: Stylist };
+  private datasets: DatasetEntry[] = [];
+  private listUrl = '';
+  /** The datasets asked for, loaded or on their way. */
+  private requested = new Set<string>();
+  /** The ids of the features drawn, from whichever dataset came first. */
+  private drawn = new Set<string>();
+  private moveKey?: EventsKey;
+  private refreshSub?: Subscription;
+  private destroyed = false;
+  /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
+  private generation = 0;
+  /** The layer's copies in other map panes (the split view's second pane). */
+  private twins = new Set<Layer>();
+
+  constructor() {
+    this.changeDetectorRef.detach();
+    effect(() => {
+      const chart = this.chart();
+      const zIndex = this.zIndex();
+      const map = this.mapComponent.getMap();
+      if (!map) {
+        return;
+      }
+      if (!this.layer) {
+        this.createLayer(map, chart);
+      } else if ((chart[1].url ?? '') !== this.listUrl) {
+        this.clear();
+        this.load(chart);
+      }
+      this.layer?.setZIndex(zIndex);
+      // No extent: an area is drawn whole, past the bounds of its datasets.
+      this.layer?.setOpacity(chart[1].defaultOpacity ?? 1);
+    });
+    // The styles pick the palette up when they are drawn again.
+    effect(() => {
+      this.nightMode();
+      untracked(() => this.source.changed());
+    });
+  }
+
+  ngOnDestroy() {
+    this.destroyed = true;
+    if (this.moveKey) {
+      unByKey(this.moveKey);
+    }
+    this.refreshSub?.unsubscribe();
+    const map = this.mapComponent.getMap();
+    if (this.layer && map) {
+      map.removeLayer(this.layer);
+      map.render();
+    }
+  }
+
+  private createLayer(map: Map, chart: FBChart) {
+    this.layer = new VectorLayer({
+      source: this.source,
+      style: this.style,
+      // Symbols and names give way where they would overlap.
+      declutter: `S-122:${chart[0]}`,
+      properties: { [ON_TWIN]: ((twin) => this.addTwin(twin)) as OnTwin }
+    });
+    this.layer.set('id', chart[0]);
+    this.layer.set('chartId', chart[0]);
+    this.layer.set('chartType', chart[1].type);
+    this.layer.set('chartFormat', chart[1].format);
+    map.addLayer(this.layer);
+    this.moveKey = map.on('moveend', () => this.update());
+    // The S-101 Colors setting picks the catalogue palette.
+    this.refreshSub = this.s57.refresh.subscribe(() => this.source.changed());
+    this.load(chart);
+  }
+
+  /** A copy of the layer in another pane: the datasets that pane shows are loaded too. */
+  private addTwin(twin: Layer): () => void {
+    if (twin instanceof BaseVectorLayer) {
+      twin.setStyle(this.style);
+    }
+    this.twins.add(twin);
+    let moveKey: EventsKey | undefined;
+    const follow = () => {
+      if (moveKey) {
+        unByKey(moveKey);
+      }
+      moveKey = twin.getMapInternal()?.on('moveend', () => this.update());
+      this.update();
+    };
+    const mapKey = twin.on('propertychange', (e) => {
+      if (e.key === 'map') {
+        follow();
+      }
+    });
+    follow();
+    return () => {
+      unByKey(mapKey);
+      if (moveKey) {
+        unByKey(moveKey);
+      }
+      this.twins.delete(twin);
+    };
+  }
+
+  private clear() {
+    this.generation++;
+    this.requested.clear();
+    this.drawn.clear();
+    this.source.clear();
+  }
+
+  private load(chart: FBChart) {
+    const generation = ++this.generation;
+    this.listUrl = chart[1].url ?? '';
+    this.start(generation).catch((err: unknown) => {
+      console.warn(`S-122 chart ${chart[0]}:`, err);
+    });
+  }
+
+  private current(generation: number): boolean {
+    return !this.destroyed && generation === this.generation;
+  }
+
+  private async start(generation: number) {
+    const res = await fetch(this.listUrl);
+    if (!res.ok) {
+      throw new Error(`dataset list: HTTP ${res.status}`);
+    }
+    const list = (await res.json()) as DatasetList;
+    if (!list.catalogue) {
+      throw new Error('the chart provider names no portrayal catalogue');
+    }
+    const key = new URL(list.catalogue, this.listUrl).href;
+    const catalogue = { key, cat: await this.s101.catalogue(key) };
+    if (!this.current(generation)) {
+      return;
+    }
+    this.catalogue = catalogue;
+    this.datasets = list.datasets;
+    this.update();
+  }
+
+  /** What each pane showing the chart sees, in lon/lat. */
+  private paneExtents() {
+    const maps = [
+      this.mapComponent.getMap(),
+      ...[...this.twins].map((t) => t.getMapInternal())
+    ];
+    return maps.flatMap((map) => {
+      const size = map?.getSize();
+      if (!map || !size) {
+        return [];
+      }
+      return [
+        transformExtent(
+          map.getView().calculateExtent(size),
+          'EPSG:3857',
+          'EPSG:4326'
+        )
+      ];
+    });
+  }
+
+  /** Loads the datasets any pane shows that are not loaded yet; they stay drawn. */
+  private update() {
+    const catalogue = this.catalogue;
+    if (this.destroyed || !catalogue) {
+      return;
+    }
+    for (const d of datasetsInViews(this.datasets, this.paneExtents())) {
+      if (!this.requested.has(d.name)) {
+        this.requested.add(d.name);
+        const generation = this.generation;
+        this.draw(d, catalogue, generation).catch((err: unknown) => {
+          // Asked for again when the map next moves.
+          if (this.current(generation)) {
+            this.requested.delete(d.name);
+          }
+          console.warn(`S-122 dataset ${d.name}:`, err);
+        });
+      }
+    }
+  }
+
+  private async draw(
+    dataset: DatasetEntry,
+    catalogue: ForecastCatalogue,
+    generation: number
+  ) {
+    const res = await fetch(new URL(dataset.file, this.listUrl).href);
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const gml = readGml(await res.text());
+    const fresh = featuresToDraw(gml, this.drawn);
+    if (!fresh.length) {
+      return;
+    }
+    const items = await this.forecasts.portray(
+      catalogue.key,
+      catalogue.cat.rules,
+      xsltDataset(gmlXsltFeatures({ ...gml, features: fresh }))
+    );
+    if (!this.current(generation)) {
+      return;
+    }
+    const names = (catalogue.cat as Catalogue & { names?: S101Names }).names;
+    const features: Feature[] = [];
+    // Another dataset may have drawn some of them while this one was portrayed.
+    for (const f of featuresToDraw({ ...gml, features: fresh }, this.drawn)) {
+      this.drawn.add(f.id);
+      const details = gmlDetails(f, gml, names);
+      for (const built of buildGeometryFeatures([f], items).features) {
+        built.set(S101_DETAILS, details, true);
+        features.push(built);
+      }
+    }
+    this.source.addFeatures(features);
+  }
+
+  /** The catalogue's symbols and colours in the palette of the S-101 charts. */
+  private stylist(catalogue: ForecastCatalogue): Stylist {
+    const palette = s101Palette(
+      this.s57.options.s101Palette,
+      this.nightMode(),
+      catalogue.cat.palettes
+    );
+    if (
+      this.stylistFor?.key !== catalogue.key ||
+      this.stylistFor.palette !== palette
+    ) {
+      const stylist = new Stylist(catalogue.cat, palette);
+      stylist.onPatternReady = () => this.source.changed();
+      this.stylistFor = { key: catalogue.key, palette, stylist };
+    }
+    return this.stylistFor.stylist;
+  }
+
+  private style = (feature: FeatureLike) => {
+    const item = feature.get('item') as DrawItem | undefined;
+    return item && this.catalogue
+      ? this.stylist(this.catalogue).style(item)
+      : undefined;
+  };
+}
