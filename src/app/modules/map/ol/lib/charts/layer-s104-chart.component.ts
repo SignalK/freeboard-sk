@@ -130,6 +130,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
     this.waterLevels.set(
       key,
       values && {
+        chartId: this.chart()[0],
         bounds: series.bounds,
         geometry: series.geometry,
         height: values.height,

@@ -23,6 +23,7 @@ const grid = (): S102Grid => ({
 
 // 2 x 1 nodes, 0.02 deg apart: west node 0.5 m, east node 1.5 m.
 const levels = (verticalDatum: number | undefined): WaterLevelSurface => ({
+  chartId: 'level',
   bounds: [0, 0, 0.02, 0],
   geometry: {
     kind: 'grid',
@@ -41,6 +42,7 @@ const stations = (
   latitude: number[],
   height: number[]
 ): WaterLevelSurface => ({
+  chartId: 'level',
   bounds: [
     Math.min(...longitude),
     Math.min(...latitude),

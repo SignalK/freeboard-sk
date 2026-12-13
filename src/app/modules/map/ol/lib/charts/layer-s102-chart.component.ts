@@ -364,7 +364,11 @@ export class S102ChartLayerComponent implements OnDestroy {
     // Depths as the water stands, where an S-104 chart on the map shows its level.
     const depths = entry.grids.map((grid) =>
       settings.waterLevelAdjustment
-        ? adjustedDepths(grid, entry.verticalDatum, this.waterLevels.list())
+        ? adjustedDepths(
+            grid,
+            entry.verticalDatum,
+            this.waterLevels.list(this.chart()[0])
+          )
         : undefined
     );
     const key = `${depthSettingsKey(settings)}|${paletteName}|${
