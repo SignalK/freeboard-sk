@@ -28,7 +28,9 @@ shows straight away:
   only for the kinds you pick here: Depth Soundings, Depth Contours, Obstructions,
   Underwater Rocks, Wrecks, Submarine Cable, Submarine Pipelines, Berths, Mooring
   Facilities, Landmarks, Distance Marks, Currents, Magnetic Variation, Rivers,
-  Lakes, Buildings, Land Elevation and Seagrass and Weed. Depth Soundings, Depth
+  Lakes, Buildings, Land Elevation, Seagrass and Weed, Nature of Seabed,
+  Vegetation, Production Areas, Harbour Facilities and Small Craft Facilities.
+  Depth Soundings, Depth
   Contours, Obstructions, Underwater Rocks, Wrecks, Rivers, Lakes, Buildings,
   Land Elevation and Seagrass and Weed are on by default. A layer only shows on
   charts that contain that kind of object. Upgrading keeps the layers you had

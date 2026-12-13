@@ -46,6 +46,12 @@ water at chart datum, as an S-100 ECDIS does. Where the water level doesn't appl
 charted depths. To always see charted depths, turn off **Depths with the S-104
 water level** under **Settings → Map → Vector Charts**.
 
+**S-102 depths and S-101 charts work together.** With S-102 depths and an S-101
+chart of the same area both switched on, the S-102 depth shading shows in place of
+the S-101 depth areas. The S-101 chart's safety contour, depth contours, buoys,
+lights, reefs, wrecks and names stay on top of it. The order of the two in the
+chart list makes no difference.
+
 **Settings.** S-100 charts use the settings under **Settings → Map → Vector
 Charts**, and a change redraws them:
 
@@ -56,4 +62,25 @@ Charts**, and a change redraws them:
 - **S-101 Colors** picks the S-101 palette: **Day**, **Dusk** or **Night**.
   **Automatic** (the default) uses Day, and Dusk in night mode. Pick **Night**
   for a screen you dim some other way.
+- **Isolated dangers in shallow water**, off by default. The IHO rules mark a
+  wreck, rock or obstruction with the magenta isolated-danger circle even when the
+  water around it is already shallower than the safety depth. In a reef area that
+  covers the chart in circles. With the setting off, such a danger is drawn as the
+  wreck, rock or obstruction it is. Turn it on to see the circles as an ECDIS
+  shows them with this option set. A danger in water deeper than the safety depth
+  is always marked.
+- **Full light sector lines**, off by default. The limits of a light's sectors
+  end a short distance from the light. Turn it on to draw them out to the range
+  of the light.
+- **All S-101 features at every scale**, off by default. An S-101 chart leaves
+  some features out as you zoom out. Turn this on to see all of them at every
+  scale; the chart gets crowded.
+- **S-101 Text** picks the kinds of text written beside features: Important
+  Text, Names and Numbers, Light Descriptions, Supplementary Information, Nature
+  of Seabed, Geographic Names, Magnetic Variation and Swept Depth, Heights, Berth
+  Numbers, Current Speeds and Other Names. All are on by default. A text shows
+  only while its feature shows.
+- **S-101 Layers** adds what S-101 charts can show and S-57 charts can't: Depth
+  Contour Labels, Shallow Water Pattern, Data Quality and Information Markers.
+  All are off by default.
 - **Color Table** applies only to S-57 charts.
