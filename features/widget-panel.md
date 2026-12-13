@@ -40,8 +40,16 @@ second and a half (or right-click it with a mouse). The same list of widgets
 as on the chart appears; choose one and it is placed there. A widget looks
 the same in the panel as on the chart.
 
-**To change, move or remove a widget**, press and hold the widget. Its
-settings open, with **Remove** and **Move**. Choose **Move** and the spaces
+**To change, move or remove a widget**, press and hold the widget, or tap
+the gear beside the page title and then **Edit widget**. Either way the
+widget's dialog opens: its settings if it has any, **Remove widget** and
+**Move**. Not every widget opens its dialog on a press and hold, but
+**Edit widget** works for all of them. After you tap it, every widget on
+the page is outlined and a bar across the bottom says *Tap the widget to
+edit*: tap one, or **Cancel**. The button is greyed out on a page without
+widgets.
+
+Choose **Move** and the spaces
 it fits are highlighted, with a bar across the bottom of the panel: *Drag
 the widget, or tap where it should go*. Drag it onto a highlighted space, or
 tap one, and it moves there with its settings intact. To move it to another
