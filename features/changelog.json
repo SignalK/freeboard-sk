@@ -273,5 +273,6 @@
   { "feature": "s100-charts", "pr": 1562, "kind": "enhanced", "date": "2026-12-13", "title": "feat(charts): draw S-102 surfaces between the S-101 depth fills and the rest of the chart" },
   { "feature": "s100-charts", "pr": 1564, "kind": "enhanced", "date": "2026-12-13", "title": "feat(charts): add S-101 light sector, scale, text and layer display settings" },
   { "feature": "s57-charts",  "pr": 1564, "kind": "enhanced", "date": "2026-12-13", "title": "feat(charts): add S-101 light sector, scale, text and layer display settings" },
-  { "feature": "widget-panel", "pr": 1557, "kind": "enhanced", "date": "2026-12-13", "title": "feat(plotterext): edit any widget from the widget panel's page settings" }
+  { "feature": "widget-panel", "pr": 1557, "kind": "enhanced", "date": "2026-12-13", "title": "feat(plotterext): edit any widget from the widget panel's page settings" },
+  { "feature": "split-view", "pr": 1559, "kind": "enhanced", "date": "2026-12-12", "title": "feat(map): keep the split view in kiosk mode" }
 ]
