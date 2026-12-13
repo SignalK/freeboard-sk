@@ -5,6 +5,7 @@ import { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
 import type { S101Dataset } from '@dirkwa/s-100/s101';
+import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import type { Options as S57Options, S101PaletteSetting } from './s57.service';
 
@@ -159,6 +160,19 @@ export interface ShownGroups {
 
 const groupsOf = (table: Record<string, number[]>, keys: string[]) =>
   keys.flatMap((k) => table[k] ?? []);
+
+// The features whose fills S-102 surfaces replace where they lie (IHO S-98).
+const DEPTH_FILL_FEATURES = new Set(['DepthArea', 'DredgedArea']);
+
+/**
+ * Whether a draw item fills a depth area: what an S-102 surface lies over.
+ * The area's edges, symbols and text stay above the surface.
+ */
+export function isDepthFill(code: string, kind: DrawItem['kind']): boolean {
+  return (
+    (kind === 'fill' || kind === 'pattern') && DEPTH_FILL_FEATURES.has(code)
+  );
+}
 
 /**
  * The Other viewing groups from the S-57 Layers setting, so S-101 charts show

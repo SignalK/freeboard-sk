@@ -13,6 +13,7 @@ import {
   s101Palette,
   shownGroups,
   viewingGroupShown,
+  isDepthFill,
   type S101CellEntry
 } from './s101.service';
 import { DefaultOptions } from './s57.service';
@@ -139,6 +140,20 @@ describe('viewingGroupShown', () => {
     expect(viewingGroupShown([23, 27070], shown([], ['names']))).toBe(false);
     expect(viewingGroupShown([21, 27010], shown([], ['names']))).toBe(true);
     expect(viewingGroupShown([27070], shown([], []))).toBe(true);
+  });
+});
+
+describe('isDepthFill', () => {
+  it('picks the fills of depth and dredged areas, which S-102 lies over', () => {
+    expect(isDepthFill('DepthArea', 'fill')).toBe(true);
+    expect(isDepthFill('DredgedArea', 'pattern')).toBe(true);
+  });
+
+  it('leaves their edges and every other feature above S-102', () => {
+    expect(isDepthFill('DepthArea', 'line')).toBe(false);
+    expect(isDepthFill('DepthArea', 'text')).toBe(false);
+    expect(isDepthFill('Obstruction', 'fill')).toBe(false);
+    expect(isDepthFill('LandArea', 'fill')).toBe(false);
   });
 });
 

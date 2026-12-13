@@ -197,24 +197,3 @@ describe('AppComponent: when the split shows', () => {
     expect(cmp.splitActive()).toBe(false);
   });
 });
-
-describe('AppComponent: the main chart frame', () => {
-  const framed = (kiosk: boolean, secondary = false) => {
-    const cmp = Object.create(AppComponent.prototype);
-    cmp.app = {
-      config: { display: { splitView: true } },
-      kioskMode: signal(kiosk)
-    };
-    cmp.splitView = { enabled: () => true, secondaryActive: () => secondary };
-    return cmp.mainPaneFramed();
-  };
-
-  it('frames the main chart while the map buttons act on it', () => {
-    expect(framed(false)).toBe(true);
-    expect(framed(false, true)).toBe(false);
-  });
-
-  it('frames nothing in kiosk mode, which has no map buttons', () => {
-    expect(framed(true)).toBe(false);
-  });
-});

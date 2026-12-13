@@ -23,6 +23,8 @@ import { SKVessel } from './modules/skresources';
 import { AutopilotService } from './modules/autopilot';
 import { MatTooltip } from '@angular/material/tooltip';
 import { NAVDATA_MODE_KEY } from './lib/navdata-panel-mode';
+import { SplitViewService } from './modules/map/split-view/split-view.service';
+import { SPLIT_VIEW_STORAGE_KEY } from './modules/map/split-view/split-view';
 
 /** The type of the item the info panel shows. */
 function shownType(infoPanel: InfoPanelFacade) {
@@ -1418,5 +1420,37 @@ describe('AppComponent', () => {
       detach();
       iframe.remove();
     }
+  });
+  describe('the active pane frame', () => {
+    afterEach(() => localStorage.removeItem(SPLIT_VIEW_STORAGE_KEY));
+
+    // The split open with the main chart active, as a tap there leaves it.
+    const open = () => {
+      TestBed.inject(AppFacade).config.display.splitView = true;
+      const split = TestBed.inject(SplitViewService);
+      split.toggle();
+      split.activate('main');
+      const fixture = TestBed.createComponent(AppComponent);
+      fixture.detectChanges();
+      return fixture;
+    };
+
+    const mainFramed = (fixture: ComponentFixture<AppComponent>) =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('#fb-main-chart')!
+        .classList.contains('active-pane');
+
+    it('frames the main chart while the map buttons act on it', () => {
+      expect(mainFramed(open())).toBe(true);
+    });
+
+    it('frames nothing in kiosk mode, which has no map buttons', () => {
+      TestBed.inject(AppFacade).kioskMode.set(true);
+      const fixture = open();
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector('fb-split-map')
+      ).not.toBeNull();
+      expect(mainFramed(fixture)).toBe(false);
+    });
   });
 });
