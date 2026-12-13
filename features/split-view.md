@@ -19,7 +19,7 @@ different charts, and sync the two so they move as one.
 Tick **Enable split view** in **Settings → Display** (it's off by default). That adds a
 **Split view** button to the right-hand toolbar. Press it to open the second chart, and
 press it again to close it. If a plugin offers a picture for split view, the button opens
-a menu instead (see below). Split view isn't available in kiosk mode.
+a menu instead (see below).
 
 ## The second chart
 
@@ -136,6 +136,16 @@ never turns into a swap. When a plugin offers a picture, **Swap sides** is also 
 **Split view** button's menu.
 
 The zoom buttons and the north arrow stay with the main chart, whichever side it's on.
+
+## In kiosk mode
+
+Split view stays on screen in kiosk mode, as you left it, which suits a fixed helm
+display with the chart beside the radar. Set it up first: the second chart or a
+plugin's picture, the side it's on, sync, and the divider where you want it. Then
+turn on kiosk mode. The **Split view** button goes with the rest of the toolbar,
+and the ⇄ and link buttons leave the divider, but you can still drag the divider.
+To change or close the split, leave kiosk mode. If split view was closed, kiosk
+mode shows the chart alone.
 
 ## Things to know
 
