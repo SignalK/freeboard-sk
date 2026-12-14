@@ -197,7 +197,8 @@ export const AppConfigSchema = Type.Object({
       fullLightLines: bool(false),
       ignoreScaleMinimum: bool(false),
       s101Text: strings(DefaultOptions.s101Text),
-      s101Layers: strings(DefaultOptions.s101Layers)
+      s101Layers: strings(DefaultOptions.s101Layers),
+      fishingProtectedAreas: bool(true)
     }),
     popoverMulti: bool(false) // close popovers using the close button
   }),

@@ -85,8 +85,7 @@ export const S101_BACKGROUND_TYPES = new Set([
 export function sameFeatureKey(details: S101Details): string {
   return JSON.stringify([
     details.code,
-    detailRows(details.attrs, undefined),
-    details.information.map((i) => [i.code, detailRows(i.attrs, undefined)])
+    detailSections({ ...details, names: undefined })
   ]);
 }
 
@@ -138,12 +137,18 @@ export function detailRows(
   format: (code: string, value: string) => string = (_, v) => v
 ): S101DetailRow[] {
   const rows: S101DetailRow[] = [];
+  const values = new Map<string, Set<string>>();
   const add = (label: string, value: string) => {
-    const same = rows.find((r) => r.label === label);
-    if (same) {
-      same.value += `, ${value}`;
-    } else {
+    const seen = values.get(label);
+    if (!seen) {
+      values.set(label, new Set([value]));
       rows.push({ label, value });
+    } else if (!seen.has(value)) {
+      seen.add(value);
+      const row = rows.find((r) => r.label === label);
+      if (row) {
+        row.value += `, ${value}`;
+      }
     }
   };
   const walk = (nodes: AttrNode[], prefix: string, alone = false) => {
@@ -169,16 +174,72 @@ export function detailRows(
   return rows;
 }
 
+/**
+ * A complex attribute given several times with more than one part shown
+ * (S-122's `textContent`): each one apart, so a headline stays beside its
+ * text instead of every part's values joining on one row.
+ */
+function repeatedGroups(attrs: AttrNode[]): Set<string> {
+  const shownValues = (n: AttrNode): number =>
+    n.children
+      .filter((c) => !HIDDEN_ATTRIBUTES.has(c.code))
+      .reduce(
+        (sum, c) =>
+          sum + (c.children.length ? shownValues(c) : c.value !== '' ? 1 : 0),
+        0
+      );
+  const multiPart = (n: AttrNode) => shownValues(n) > 1;
+  const counts = new Map<string, number>();
+  for (const n of attrs) {
+    if (multiPart(n)) {
+      counts.set(n.code, (counts.get(n.code) ?? 0) + 1);
+    }
+  }
+  return new Set([...counts].filter(([, n]) => n > 1).map(([code]) => code));
+}
+
+function groupedSections(
+  attrs: AttrNode[],
+  names: S101Names | undefined,
+  format: ((code: string, value: string) => string) | undefined
+): { rows: S101DetailRow[]; groups: S101DetailSection[] } {
+  const grouped = repeatedGroups(attrs);
+  return {
+    rows: detailRows(
+      attrs.filter((a) => !grouped.has(a.code)),
+      names,
+      format
+    ),
+    groups: attrs
+      .filter((a) => grouped.has(a.code))
+      .map((a) => ({
+        title: names?.attributes[a.code] ?? a.code,
+        rows: detailRows(a.children, names, format)
+      }))
+      .filter((g) => g.rows.length > 0)
+  };
+}
+
 /** The feature's rows, then a section for each information type it links to. */
 export function detailSections(
   details: S101Details,
   format?: (code: string, value: string) => string
 ): { rows: S101DetailRow[]; sections: S101DetailSection[] } {
+  const own = groupedSections(details.attrs, details.names, format);
   return {
-    rows: detailRows(details.attrs, details.names, format),
-    sections: details.information.map((info) => ({
-      title: details.names?.types[info.code] ?? info.code,
-      rows: detailRows(info.attrs, details.names, format)
-    }))
+    rows: own.rows,
+    sections: [
+      ...own.groups,
+      ...details.information.flatMap((info) => {
+        const shown = groupedSections(info.attrs, details.names, format);
+        return [
+          {
+            title: details.names?.types[info.code] ?? info.code,
+            rows: shown.rows
+          },
+          ...shown.groups
+        ];
+      })
+    ]
   };
 }

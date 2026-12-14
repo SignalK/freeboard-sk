@@ -755,6 +755,16 @@
                       Isolated dangers in shallow water
                     </mat-checkbox>
                   </div>
+                  <div class="setting-card-row-item">
+                    <mat-checkbox
+                      [(ngModel)]="facade.settings.map.s57Options.fishingProtectedAreas"
+                      (change)="doS57()"
+                      label="after"
+                      matTooltip="S-122 charts also show protected areas whose only restrictions are on fishing or trawling. Areas with any other restriction are always shown."
+                    >
+                      Fishing-only protected areas
+                    </mat-checkbox>
+                  </div>
                 </div>
                 <div class="setting-card-row" style="padding-bottom: 10px">
                   <div class="setting-card-row-item">

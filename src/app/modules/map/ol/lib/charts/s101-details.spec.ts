@@ -121,6 +121,103 @@ describe('S-101 feature details', () => {
     });
   });
 
+  it('shows each of a repeated complex attribute apart, and a value once', () => {
+    const text = (category: string, headline: string, body: string) =>
+      attr('textContent', '', [
+        attr('categoryOfText', category),
+        attr('information', '', [
+          attr('headline', headline),
+          attr('text', body)
+        ])
+      ]);
+    const details = {
+      code: 'MarineProtectedArea',
+      attrs: [
+        attr('colour', '1'),
+        attr('colour', '1'),
+        text('1', 'Summary', 'A lagoon reserve'),
+        text('1', 'Managing authority', 'Province Sud')
+      ],
+      information: [],
+      names
+    };
+    expect(detailSections(details)).toEqual({
+      rows: [{ label: 'Colour', value: 'White' }],
+      sections: [
+        {
+          title: 'textContent',
+          rows: [
+            { label: 'categoryOfText', value: '1' },
+            { label: 'Information, headline', value: 'Summary' },
+            { label: 'Information, Text', value: 'A lagoon reserve' }
+          ]
+        },
+        {
+          title: 'textContent',
+          rows: [
+            { label: 'categoryOfText', value: '1' },
+            { label: 'Information, headline', value: 'Managing authority' },
+            { label: 'Information, Text', value: 'Province Sud' }
+          ]
+        }
+      ]
+    });
+  });
+
+  it('keeps repeated values whole, commas and all', () => {
+    const rows = detailRows(
+      [
+        attr('objectName', 'A, B'),
+        attr('objectName', 'A, B'),
+        attr('objectName', 'A')
+      ],
+      undefined
+    );
+    expect(rows).toEqual([{ label: 'objectName', value: 'A, B, A' }]);
+  });
+
+  it('keeps a repeated attribute apart when its parts sit in one wrapper', () => {
+    const text = (headline: string, body: string) =>
+      attr('textContent', '', [
+        attr('information', '', [
+          attr('headline', headline),
+          attr('text', body)
+        ])
+      ]);
+    const sections = detailSections({
+      code: 'MarineProtectedArea',
+      attrs: [
+        text('Summary', 'A lagoon reserve'),
+        text('Rules', 'No anchoring')
+      ],
+      information: [],
+      names: undefined
+    }).sections;
+    expect(sections.map((s) => s.rows.map((r) => r.value))).toEqual([
+      ['Summary', 'A lagoon reserve'],
+      ['Rules', 'No anchoring']
+    ]);
+  });
+
+  it('tells features apart whose parts are grouped differently', () => {
+    const info = (headline: string, body: string) =>
+      attr('information', '', [attr('headline', headline), attr('text', body)]);
+    const apart = {
+      code: 'MarineProtectedArea',
+      attrs: [
+        attr('textContent', '', [info('A', 'a')]),
+        attr('textContent', '', [info('B', 'b')])
+      ],
+      information: [],
+      names: undefined
+    };
+    const together = {
+      ...apart,
+      attrs: [attr('textContent', '', [info('A', 'a'), info('B', 'b')])]
+    };
+    expect(sameFeatureKey(apart)).not.toBe(sameFeatureKey(together));
+  });
+
   it('shows codes where the catalogue has no names', () => {
     const details = s101Details(ds, 7, undefined);
     expect(details && typeName(details)).toBe('LightAllAround');

@@ -68,6 +68,11 @@ export interface Options {
   s101Text: string[];
   /** S-101 viewing groups no S-57 layer covers (keys of `S101_LAYER_GROUPS`). */
   s101Layers: string[];
+  /**
+   * S-122 protected areas whose only restrictions are on fishing and
+   * trawling. The catalogue puts every protected area in one viewing group.
+   */
+  fishingProtectedAreas: boolean;
 }
 
 export const DefaultOptions: Options = {
@@ -109,7 +114,8 @@ export const DefaultOptions: Options = {
     'currents',
     'otherNames'
   ],
-  s101Layers: []
+  s101Layers: [],
+  fishingProtectedAreas: true
 };
 
 interface ColorTable {
