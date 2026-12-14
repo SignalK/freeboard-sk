@@ -566,15 +566,46 @@ describe('AppFacade.parseHttpErrorResponse', () => {
     showAlert = vi.spyOn(app, 'showAlert').mockReturnValue(EMPTY);
   });
 
-  it('asks the user to log in when the server refuses the request', () => {
+  it('keeps the login prompt and server message for a 401', () => {
+    app.parseHttpErrorResponse(
+      new HttpErrorResponse({ status: 401, error: { message: 'Unauthorised' } })
+    );
+    expect(showAlert).toHaveBeenCalledWith(
+      '401',
+      'Signal K server requires authentication to update resources.\nPlease login and try again.\nUnauthorised'
+    );
+  });
+
+  it('asks an anonymous user to log in on a 403 from a read-only server', () => {
+    app.isLoggedIn.set(false);
+    app.parseHttpErrorResponse(
+      new HttpErrorResponse({ status: 403, error: { message: 'Unauthorised' } })
+    );
+    expect(showAlert).toHaveBeenCalledWith(
+      '403',
+      'Signal K server requires authentication to update resources.\nPlease login and try again.\nUnauthorised'
+    );
+  });
+
+  it('explains missing permissions instead of asking for another login on a 403', () => {
+    app.isLoggedIn.set(true);
     app.parseHttpErrorResponse(
       new HttpErrorResponse({ status: 403, error: { message: 'Denied' } })
     );
     expect(showAlert).toHaveBeenCalledWith(
       '403',
-      expect.stringContaining('requires authentication')
+      'You do not have permission to make this change.\nUse an account with write access or ask the server administrator for access.\nDenied'
     );
-    expect(showAlert.mock.calls[0][1]).toContain('Denied');
+  });
+
+  it('keeps the generic alert and server message for other HTTP errors', () => {
+    app.parseHttpErrorResponse(
+      new HttpErrorResponse({ status: 500, error: { message: 'Server error' } })
+    );
+    expect(showAlert).toHaveBeenCalledWith(
+      '500',
+      'Operation could not be completed!\nServer error'
+    );
   });
 
   it('reports a generic failure for an error that is not an HTTP response', () => {
