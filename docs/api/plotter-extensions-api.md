@@ -140,6 +140,7 @@ extension id (the providing plugin's id is the recommended key):
 | `nightMode`         | Host implements the `nightMode.*` methods (read/force the night-vision display state, follow the server's `environment.mode`) and emits `nightMode.changed`. |
 | `display`           | Host implements `display.get` (how it draws the panels on its chart: the background opacity the user chose for them, and its light or dark theme) and emits `display.changed`. See *Panel appearance*. |
 | `ui`                | Host implements `ui.openPanel` / `ui.closePanel`.                                                                                 |
+| `ui.reload`         | Host reloads its whole page when an extension asks (`ui.reload`), so a touch-only or kiosk display can be refreshed without a keyboard. See *Reloading the host*. |
 | `windows`           | Host can show an extension's iframe panels as floating windows (`ui.openWindow` and the other `ui.*Window` methods) and emits `window.*` events. See *Windows*. |
 | `panes`             | Host lets the user show an iframe panel marked `pane: true` as a pane of its screen, beside the chart, as a chartplotter shows a radar or camera picture in a split screen. See *Panes*. |
 | `overlays.image`    | Host composites map layers whose pixels an extension's background runtime draws (`overlay.*` methods, `overlay.request` / `overlay.state` events). Requires `background.iframe`. See *Map overlays*. |
@@ -1006,6 +1007,7 @@ not match and the handshake is refused — a deliberate limitation, not a bug.)
 | `ui.focusWindow`        | `{ windowId? }`                                | `{}`                       |
 | `ui.closeWindow`        | `{ windowId? }`                                | `{}`                       |
 | `ui.listWindows`        | —                                              | `{ windows }`              |
+| `ui.reload`             | `{ hard? }` (not from `background` contexts)   | `{}`, then the page reloads |
 | `overlay.list`          | —                                              | `{ overlays }` (own extension's) |
 | `overlay.setVisibility` | `{ ids: string[], visible: boolean }`          | `{}`                       |
 | `overlay.setOpacity`    | `{ ids: string[], opacity: number }`           | `{}`                       |
@@ -3213,6 +3215,41 @@ shared host API and `state.*` in the extension scope. `ui.closePanel` from a
 pane closes the split screen, leaving the chart on its own. A page that does
 not speak the bus still shows: a pane needs no handshake, as with any iframe
 panel.
+
+### Reloading the host
+
+A chartplotter often runs on a display with no keyboard and no browser
+controls: a touch screen at the helm, a browser in kiosk mode. When the page
+needs a fresh start, such as after the plotter was updated on the server or a
+connection stuck, there is no refresh key to press. The `ui.reload` capability
+lets an extension offer that control, for example as a widget or a toolbar
+button the user taps.
+
+**`ui.reload({ hard? })`** reloads the host's whole page. The host answers the
+call first, then starts the reload, so the caller sees `{}` and can expect no
+further messages. Everything on the page starts again: every extension context
+is unloaded and loaded afresh, open windows close, and only what was saved with
+`state.set` (or on the server) carries over.
+
+- **`hard`** — `true` asks the host to fetch its application from the server
+  rather than from a copy it keeps for offline use (a service worker's cache,
+  for example), so the reload picks up a newly installed version. A host that
+  keeps no such copy treats it as a normal reload. Default `false`.
+
+The page reloaded is the host's own. When the plotter is embedded by another
+application (see *Embedding Hosts*), only the plotter's frame reloads, not the
+embedding page.
+
+**Only for the user's own action.** A reload throws away whatever the user was
+doing on the chart, such as a route being drawn, so an extension calls it only
+when the user asks for it, never on a timer or in response to data. For the same
+reason a host refuses the call from a `background` runtime: a runtime that
+called it whenever it loaded would reload the page without end. An
+`embedding-host` may call it.
+
+**Errors** use the standard `error.data.reason` convention: `ui.badRequest`
+(invalid params — a non-boolean `hard`), `ui.notAllowed` (called from a
+`background` context), `ui.notSupported` (host lacks `ui.reload`).
 
 ---
 
