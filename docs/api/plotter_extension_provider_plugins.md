@@ -287,6 +287,7 @@ required and optional capabilities and lists your contributions. A real one
 | `nightMode`         | Read/set the host's night-vision display state (`nightMode.*`) |
 | `display`           | Draw your widget like the host's own panels — its theme and panel background opacity (`display.get`, `display.changed` event) |
 | `resourceGroups`    | Apply a stored resource group to the display (`resourceGroup.apply`) |
+| `ui.reload`         | Reload the host's whole page when the user asks — a refresh control for kiosk and touch-only displays (`ui.reload`) |
 | `background.iframe` | Run a headless background runtime                             |
 | `overlays.image`    | Draw a map layer the host composites (`overlay.*`)            |
 | `overlays.data`     | Supply data + a MapLibre style the host draws on the map (`overlay.*`) |
