@@ -79,6 +79,23 @@ type TextStyleConfig = {
   offsetY: number;
 };
 
+// SY(name) or SY(name,ATTRIB), where the attribute (ORIENT) turns the
+// symbol; a feature without it shows the symbol unturned. Whole degrees, so
+// cached styles stay few.
+export function symbolInstruction(
+  params: string,
+  properties: Record<string, unknown>
+): { name: string; rotation?: number } {
+  const [name, attribute] = params.split(',').map((p) => p.trim());
+  if (!attribute) {
+    return { name };
+  }
+  const value = Number(properties[attribute]);
+  return Number.isFinite(value) && properties[attribute] !== ''
+    ? { name, rotation: Math.round(value) % 360 }
+    : { name };
+}
+
 export class S57Style {
   private s57Service: S57Service;
   private selectedSafeContour = 1000;
@@ -90,7 +107,12 @@ export class S57Style {
     this.s57Service = s57Service;
   }
 
-  private getSymbolStyle(symbolName: string, onArea = false): Style | null {
+  // rotation in degrees clockwise from true north, as S-57 ORIENT is
+  private getSymbolStyle(
+    symbolName: string,
+    onArea = false,
+    rotation?: number
+  ): Style | null {
     const symbol = this.s57Service.getSymbol(symbolName);
     if (symbol) {
       return new Style({
@@ -104,7 +126,10 @@ export class S57Style {
           anchorXUnits: 'pixels',
           anchorYUnits: 'pixels',
           anchor: [symbol.pivotX, symbol.pivotY],
-          declutterMode: 'none'
+          declutterMode: 'none',
+          rotation:
+            rotation === undefined ? undefined : (rotation * Math.PI) / 180,
+          rotateWithView: rotation !== undefined
         })
       });
     }
@@ -1021,6 +1046,32 @@ export class S57Style {
     return retval;
   }
 
+  // A new object's own instructions (SYMINS), with the outline or symbol
+  // S-52 gives a new object when they draw none.
+  private GetCSSYMINS01(feature: FeatureLike): string[] {
+    const symins = feature.getProperties()['SYMINS'];
+    const retval =
+      typeof symins === 'string'
+        ? symins
+            .split(';')
+            .map((i) => i.trim())
+            .filter((i) => this.instructionMatch.test(i) && !i.startsWith('CS'))
+        : [];
+    const type = feature.getGeometry()?.getType();
+    if (type === 'Polygon' || type === 'MultiPolygon') {
+      if (!retval.some((i) => /^(LS|LC)\(/.test(i))) {
+        retval.push('LS(DASH,2,CHMGD)');
+      }
+    } else if (type === 'Point' || type === 'MultiPoint') {
+      if (!retval.some((i) => i.startsWith('SY('))) {
+        retval.push('SY(NEWOBJ01)');
+      }
+    } else if (!retval.some((i) => /^(LS|LC)\(/.test(i))) {
+      retval.push('LC(NEWOBJ01)');
+    }
+    return retval;
+  }
+
   private evalCS(feature: FeatureLike, instruction: string): string[] {
     let retval: string[] = [];
     const instrParts = this.instructionMatch.exec(instruction);
@@ -1061,6 +1112,9 @@ export class S57Style {
         case 'RESARE02':
           retval = this.GetCSRESARE02(feature);
           break;
+        case 'SYMINS01':
+          retval = this.GetCSSYMINS01(feature);
+          break;
         default:
           console.debug('Unsupported CS:' + instruction);
       }
@@ -1088,8 +1142,18 @@ export class S57Style {
           let style: Style | null | undefined = null;
           const onArea =
             instrParts[1] === 'SY' && lup.geometryType === GeometryType.AREA;
+          const symbol =
+            instrParts[1] === 'SY'
+              ? symbolInstruction(instrParts[2], properties)
+              : undefined;
           const cacheKey =
-            instrParts[1] + '_' + instrParts[2] + (onArea ? '_area' : '');
+            instrParts[1] +
+            '_' +
+            (symbol
+              ? symbol.name +
+                (symbol.rotation === undefined ? '' : '@' + symbol.rotation)
+              : instrParts[2]) +
+            (onArea ? '_area' : '');
           const isText = instrParts[1] === 'TX' || instrParts[1] === 'TE';
           if (!isText) {
             style = this.s57Service.getStyle(cacheKey);
@@ -1097,7 +1161,11 @@ export class S57Style {
           if (!style) {
             switch (instrParts[1]) {
               case 'SY':
-                style = this.getSymbolStyle(instrParts[2], onArea);
+                style = this.getSymbolStyle(
+                  symbol?.name ?? instrParts[2],
+                  onArea,
+                  symbol?.rotation
+                );
                 break;
               case 'AC':
                 style = this.getAreaStyle(instrParts[2]);
