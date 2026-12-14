@@ -82,7 +82,7 @@ interface LoadedDataset<V> {
  */
 function listVersion(chart: FBChart): string {
   const { time, bounds } = chart[1];
-  return JSON.stringify([time?.from, time?.to, time?.values?.length, bounds]);
+  return JSON.stringify([time?.from, time?.to, time?.values, bounds]);
 }
 
 /** A product's portrayal catalogue, as the chart provider serves it. */
@@ -197,6 +197,10 @@ export abstract class ForecastChartLayer<
   private generation = 0;
   /** Counts `closeAll`s, so a dataset opened before one is closed again, not kept. */
   private openings = 0;
+  /** The opening each dataset waits for: an older one still running commits nothing. */
+  private openingOf = new globalThis.Map<string, object>();
+  /** Files that were missing once already: a list that still names them is not read again for them. */
+  private missing = new Set<string>();
   /** The layer's copies in other map panes (the split view's second pane). */
   private twins = new Set<Layer>();
 
@@ -337,6 +341,7 @@ export abstract class ForecastChartLayer<
       }
     }
     this.openings++;
+    this.openingOf.clear();
     this.loaded.clear();
     this.source.clear();
   }
@@ -384,6 +389,7 @@ export abstract class ForecastChartLayer<
         continue;
       }
       this.loaded.delete(name);
+      this.openingOf.delete(name);
       if (!(entry instanceof Promise)) {
         this.close(entry);
       }
@@ -484,12 +490,18 @@ export abstract class ForecastChartLayer<
 
   private async openDataset(dataset: DatasetEntry) {
     const opening = this.openings;
-    const owned = () => !this.destroyed && opening === this.openings;
+    const ticket = {};
+    this.openingOf.set(dataset.name, ticket);
+    const owned = () =>
+      !this.destroyed &&
+      opening === this.openings &&
+      this.openingOf.get(dataset.name) === ticket;
     try {
       const res = await fetch(new URL(dataset.file, this.listUrl).href);
       if (!res.ok) {
-        if (res.status === 404 && owned()) {
-          // Written again since the list was read: read the list again.
+        if (res.status === 404 && owned() && !this.missing.has(dataset.file)) {
+          // Written again since the list was read: read the list again, once per file.
+          this.missing.add(dataset.file);
           this.load(this.chart());
         }
         throw new Error(`HTTP ${res.status}`);
@@ -502,6 +514,7 @@ export abstract class ForecastChartLayer<
         this.forecasts.close(opened.handle);
         if (owned()) {
           this.loaded.delete(dataset.name);
+          this.openingOf.delete(dataset.name);
         }
         return;
       }
@@ -521,10 +534,12 @@ export abstract class ForecastChartLayer<
       const views = this.paneExtents();
       entry.series.forEach((s) => this.placeNodes(entry, s, views));
       this.loaded.set(dataset.name, entry);
+      this.openingOf.delete(dataset.name);
       this.showFrames(entry);
     } catch (err) {
       if (owned()) {
         this.loaded.delete(dataset.name);
+        this.openingOf.delete(dataset.name);
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);
     }
@@ -553,7 +568,12 @@ export abstract class ForecastChartLayer<
           if (!wanted()) {
             return;
           }
-          await this.prepareValues(catalogue, values, s.nodes);
+          // The panes may move while the values are prepared: prepare what they show now.
+          let nodes: number[] | undefined;
+          while (wanted() && nodes !== s.nodes) {
+            nodes = s.nodes;
+            await this.prepareValues(catalogue, values, nodes);
+          }
           if (wanted()) {
             this.showValues(s, frame, values);
           }
