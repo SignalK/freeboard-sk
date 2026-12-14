@@ -127,6 +127,15 @@ describe('S-57 lookups with a text the attribute pattern drops', () => {
 });
 
 describe('S-57 new objects with their own symbol instructions', () => {
+  it('keep an outline on an area whose own line style is unknown', () => {
+    const styles = style().getStyle(
+      area('NEWOBJ', { SYMINS: 'LC(UNKNOWN1)' }),
+      1
+    );
+
+    expect(hasStroke(styles)).toBe(true);
+  });
+
   it('keep an outline on an area', () => {
     const styles = style().getStyle(
       area('NEWOBJ', { SYMINS: 'SY(UNKNOWN1)' }),
