@@ -10,9 +10,13 @@ const times = [
 ];
 const at = (iso: string) => Date.parse(iso);
 
-const grid = (columns: number, rows: number): CoverageGeometry => ({
+const grid = (
+  columns: number,
+  rows: number,
+  origin: [number, number] = [0, 0]
+): CoverageGeometry => ({
   kind: 'grid',
-  origin: [0, 0],
+  origin,
   spacing: [0.01, 0.01],
   columns,
   rows
@@ -70,9 +74,13 @@ describe('forecast nodes', () => {
   it('thins by the size of the view, not of the grid', () => {
     // The view is 20 by 20 nodes of a 1000 by 1000 grid: every node shows.
     const big = grid(1000, 1000);
-    const zoomedIn = drawnNodes(big, 400, [[1, 1, 1.195, 1.195]]);
+    const zoomedIn = drawnNodes(big, 484, [[1, 1, 1.195, 1.195]]);
     expect(zoomedIn.length).toBe(21 * 21);
     expect(zoomedIn[0]).toBe(100 * 1000 + 100);
+    // Fewer allowed: the step grows, and the count stays within it.
+    expect(
+      drawnNodes(big, 441, [[1, 1, 1.195, 1.195]]).length
+    ).toBeLessThanOrEqual(441);
     // The whole grid in view: at most the given count.
     const zoomedOut = drawnNodes(big, 400, [[0, 0, 10, 10]]);
     expect(zoomedOut.length).toBeLessThanOrEqual(400);
@@ -90,6 +98,20 @@ describe('forecast nodes', () => {
   it('finds a grid in a view one turn of the earth away', () => {
     expect(
       drawnNodes(grid(3, 2), 100, [[359.99, -0.01, 360.03, 0.02]]).length
+    ).toBe(6);
+  });
+
+  it('finds a grid on either side of a view across the antimeridian', () => {
+    const east = grid(3, 2, [179.98, 0]);
+    const west = grid(3, 2, [-180, 0]);
+    expect(drawnNodes(east, 100, [[179.95, -0.01, 180.05, 0.02]])).toEqual([
+      0, 1, 2, 3, 4, 5
+    ]);
+    expect(drawnNodes(west, 100, [[179.95, -0.01, 180.05, 0.02]])).toEqual([
+      0, 1, 2, 3, 4, 5
+    ]);
+    expect(
+      drawnNodes(east, 100, [[-180.05, -0.01, -179.95, 0.02]]).length
     ).toBe(6);
   });
 

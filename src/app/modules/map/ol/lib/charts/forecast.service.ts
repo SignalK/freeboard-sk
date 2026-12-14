@@ -73,6 +73,9 @@ function primaryWorld([west, south, east, north]: LonLatExtent): LonLatExtent {
   return [west - turns * 360, south, east - turns * 360, north];
 }
 
+/** A view across the antimeridian shows data on both sides of it, whichever way its longitudes run. */
+const WORLD_SHIFTS = [-360, 0, 360];
+
 /**
  * The nodes a view shows: at most `max` of them, so the density on screen
  * stays the same at every zoom. The step between grid nodes follows the view's
@@ -89,7 +92,10 @@ function nodesInView(
     const inside: number[] = [];
     geometry.longitude.forEach((lon, i) => {
       const lat = geometry.latitude[i];
-      if (lon >= west && lon <= east && lat >= south && lat <= north) {
+      const lonInView = WORLD_SHIFTS.some(
+        (shift) => lon >= west + shift && lon <= east + shift
+      );
+      if (lonInView && lat >= south && lat <= north) {
         inside.push(i);
       }
     });
@@ -97,28 +103,40 @@ function nodesInView(
     return step > 1 ? inside.filter((_, i) => i % step === 0) : inside;
   }
   const { origin, spacing, columns, rows } = geometry;
+  // The view's node indices on the grid's axis, past the grid's edges too.
+  const span = (lo: number, hi: number, o: number, s: number) => [
+    Math.floor((lo - o) / s),
+    Math.ceil((hi - o) / s)
+  ];
+  const [viewRow0, viewRow1] = span(south, north, origin[1], spacing[1]);
+  const first = (lo: number, stride: number) => Math.ceil(lo / stride) * stride;
+  // The most nodes a view of this size can hold on one axis, both ends drawn: it
+  // depends on the view's size alone, so the stride does not change while it pans.
   const viewColumns = (east - west) / spacing[0];
   const viewRows = (north - south) / spacing[1];
+  const most = (span: number, stride: number) =>
+    Math.floor((span + 2) / stride) + 1;
   let stride = Math.max(
     1,
     Math.ceil(Math.sqrt((viewColumns * viewRows) / max))
   );
   while (
-    Math.ceil(viewColumns / stride) * Math.ceil(viewRows / stride) > max &&
+    most(viewColumns, stride) * most(viewRows, stride) > max &&
     stride < Math.max(columns, rows)
   ) {
     stride++;
   }
-  const range = (lo: number, hi: number, o: number, s: number, n: number) => [
-    Math.ceil(Math.max(0, Math.floor((lo - o) / s)) / stride) * stride,
-    Math.min(n - 1, Math.ceil((hi - o) / s))
-  ];
-  const [col0, col1] = range(west, east, origin[0], spacing[0], columns);
-  const [row0, row1] = range(south, north, origin[1], spacing[1], rows);
   const nodes: number[] = [];
-  for (let row = row0; row <= row1; row += stride) {
-    for (let col = col0; col <= col1; col += stride) {
-      nodes.push(row * columns + col);
+  const row0 = first(Math.max(0, viewRow0), stride);
+  const row1 = Math.min(rows - 1, viewRow1);
+  for (const shift of WORLD_SHIFTS) {
+    const [lo, hi] = span(west + shift, east + shift, origin[0], spacing[0]);
+    const col0 = first(Math.max(0, lo), stride);
+    const col1 = Math.min(columns - 1, hi);
+    for (let row = row0; row <= row1; row += stride) {
+      for (let col = col0; col <= col1; col += stride) {
+        nodes.push(row * columns + col);
+      }
     }
   }
   return nodes;
