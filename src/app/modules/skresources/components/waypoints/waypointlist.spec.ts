@@ -681,4 +681,86 @@ describe('WaypointListComponent', () => {
       expect(skres.countRelatedNotes).toHaveBeenCalledTimes(2);
     });
   });
+
+  /**
+   * A check updates the cache, and the list rebuilds every row from it as a
+   * new entry. Each row must keep its own checkbox through that rebuild (#1575).
+   */
+  describe('checking a row', () => {
+    // The rows' note counts wait 2 s, which whenStable() would wait out.
+    afterEach(() => vi.useRealTimers());
+    const row = (name: string): FBWaypoint =>
+      [
+        `id-${name}`,
+        {
+          name,
+          feature: {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [-80.4, 25.0] },
+            properties: {}
+          }
+        },
+        false
+      ] as unknown as FBWaypoint;
+
+    beforeEach(() => {
+      waypointDisplay = { baseline: 'none', rules: [] };
+      skres.waypoints.set(
+        ['Alpha', 'Bravo', 'Three Sisters', 'Thunderbolt', 'Zulu'].map(row)
+      );
+      // As the service does: a changed entry is replaced, so the cache is new.
+      skres.setWaypointsShown.mockImplementation(
+        (ids: string[], shown: boolean) =>
+          skres.waypoints.update((cache) =>
+            cache.map((w) =>
+              ids.includes(w[0]) && w[2] !== shown
+                ? ([w[0], w[1], shown] as FBWaypoint)
+                : w
+            )
+          )
+      );
+    });
+
+    const render = async () => {
+      const fixture = TestBed.createComponent(WaypointListComponent);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture;
+    };
+    /** The names of the drawn rows whose checkbox is ticked. */
+    const ticked = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('mat-card-content'))
+        .filter(
+          (c) =>
+            (c.querySelector('input[type="checkbox"]') as HTMLInputElement)
+              .checked
+        )
+        .map((c) => c.querySelector('b')?.textContent?.trim());
+    const click = async (
+      fixture: Awaited<ReturnType<typeof render>>,
+      name: string
+    ) => {
+      const content = Array.from(
+        (fixture.nativeElement as HTMLElement).querySelectorAll(
+          'mat-card-content'
+        )
+      ).find((c) => c.querySelector('b')?.textContent?.trim() === name);
+      expect(content).toBeDefined();
+      (content?.querySelector('input[type="checkbox"]') as HTMLElement).click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('ticks only the row checked, and clears only the row unchecked', async () => {
+      vi.useFakeTimers();
+      const fixture = await render();
+      await click(fixture, 'Three Sisters');
+      expect(ticked(fixture.nativeElement)).toEqual(['Three Sisters']);
+
+      await click(fixture, 'Three Sisters');
+      expect(ticked(fixture.nativeElement)).toEqual([]);
+    });
+  });
 });
