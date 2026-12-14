@@ -168,6 +168,16 @@ _Note: This functionality is not a replacement for official navigational charts_
 
 ---
 
+### S-100 Charts
+
+Freeboard-SK draws IHO S-100 charts (S-101 ENCs, S-102 depths, S-104 water levels and S-111 currents) with the IHO portrayal catalogues, unmodified, which the chart provider supplies.
+
+> Material from IHO S-101 ENC Product Specification Edition 2.1.0. – November 2026 (Portrayal Catalogue & Feature Catalogue) is reproduced with the permission of the IHO Secretariat (Permission No 17/2026) acting for the International Hydrographic Organization (IHO), which does not accept responsibility for the correctness of the material as reproduced: in case of doubt, the IHO's authentic text shall prevail. The incorporation of material sourced from IHO shall not be construed as constituting an endorsement by IHO of this product.
+
+The official version of the S-101 catalogues is the one in the [IHO GI Registry](https://registry.iho.int).
+
+---
+
 ### Experiments: 
 
 Features that are not ready for "prime time" are made available as experiments.
