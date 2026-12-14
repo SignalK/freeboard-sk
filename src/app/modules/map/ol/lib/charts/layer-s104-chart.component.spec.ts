@@ -53,6 +53,7 @@ interface LayerInternals {
 
 describe('S-104 water levels handed to S-102', () => {
   let reads: Pending[];
+  let portrayed: string[];
   let waterLevels: WaterLevelService;
   let layer: LayerInternals;
   let entry: { handle: unknown; closed: boolean; series: unknown[] };
@@ -67,6 +68,7 @@ describe('S-104 water levels handed to S-102', () => {
 
   beforeEach(() => {
     reads = [];
+    portrayed = [];
     TestBed.configureTestingModule({
       providers: [
         WaterLevelService,
@@ -91,7 +93,10 @@ describe('S-104 water levels handed to S-102', () => {
               new Promise<WaterLevel>((resolve, reject) =>
                 reads.push({ frame, resolve, reject })
               ),
-            portray: () => Promise.resolve(new Map()),
+            portray: (_key: string, _rules: unknown, xml: string) => {
+              portrayed.push(xml);
+              return Promise.resolve(new Map());
+            },
             close: () => undefined
           }
         }
@@ -108,7 +113,17 @@ describe('S-104 water levels handed to S-102', () => {
     entry = {
       handle: { worker: 1, dataset: 0 },
       closed: false,
-      series: [{ series, features: [], nodes: [0, 1], frame: -1, wanted: -1 }]
+      series: [
+        {
+          series,
+          features: [],
+          nodes: [0, 1],
+          made: new Map(),
+          drawn: [],
+          frame: -1,
+          wanted: -1
+        }
+      ]
     };
     layer.loaded.set('dataset', entry);
   });
@@ -167,6 +182,19 @@ describe('S-104 water levels handed to S-102', () => {
     await settle();
     expect(shownTimes()).toEqual([ONE]);
     expect([...waterLevels.list()][0].height[0]).toBe(2);
+  });
+
+  it('runs the label rules once per height text', async () => {
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    expect(portrayed.length).toBe(1);
+    expect(portrayed[0].match(/<WaterLevel /g)?.length).toBe(1);
+
+    showAt(ONE);
+    reads[1].resolve(level(1));
+    await settle();
+    expect(portrayed.length).toBe(1);
   });
 
   it('keeps the noon water level when the 13:00 read fails', async () => {

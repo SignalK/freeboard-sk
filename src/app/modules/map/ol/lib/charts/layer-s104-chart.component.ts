@@ -48,6 +48,14 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
   private waterLevels = inject(WaterLevelService);
   /** Each time step's labels by node, as the catalogue's rules wrote them. */
   private texts = new WeakMap<WaterLevel, globalThis.Map<number, DrawItem>>();
+  /**
+   * The label the rules give a height as shown, per catalogue: the rules see
+   * nothing of a node but its height, so each height text runs them once.
+   */
+  private labelOf = {
+    key: '',
+    items: new globalThis.Map<string, DrawItem | null>()
+  };
   private labels = new Map<string, Style>();
   /** A height as the labels show it, to see when the user's depth unit changes. */
   private unitSample = '';
@@ -86,31 +94,42 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
     values: WaterLevel,
     nodes: number[]
   ) {
-    const features = nodes.flatMap((node) => {
+    if (this.labelOf.key !== catalogue.key) {
+      this.labelOf = { key: catalogue.key, items: new globalThis.Map() };
+    }
+    const known = this.labelOf.items;
+    const shown = new globalThis.Map<number, string>();
+    for (const node of nodes) {
       const height = values.height[node];
-      return Number.isNaN(height)
-        ? []
-        : [
-            {
-              id: String(node),
-              code: 'WaterLevel',
-              primitive: 'Point' as const,
-              attributes: {
-                waterLevelHeight: this.heightText(height)
-              }
-            }
-          ];
-    });
-    const items = await this.forecasts.portray(
-      catalogue.key,
-      catalogue.cat.rules,
-      xsltDataset(features)
-    );
-    const texts = new globalThis.Map<number, DrawItem>();
-    for (const [id, drawn] of items) {
-      const text = drawn.find((item) => item.kind === 'text');
-      if (text) {
-        texts.set(Number(id), text);
+      if (!Number.isNaN(height)) {
+        shown.set(node, this.heightText(height));
+      }
+    }
+    const fresh = [...new Set(shown.values())].filter((t) => !known.has(t));
+    if (fresh.length) {
+      const items = await this.forecasts.portray(
+        catalogue.key,
+        catalogue.cat.rules,
+        xsltDataset(
+          fresh.map((text, i) => ({
+            id: String(i),
+            code: 'WaterLevel',
+            primitive: 'Point' as const,
+            attributes: { waterLevelHeight: text }
+          }))
+        )
+      );
+      fresh.forEach((text, i) => {
+        const drawn = items.get(String(i)) ?? [];
+        known.set(text, drawn.find((item) => item.kind === 'text') ?? null);
+      });
+    }
+    const texts =
+      this.texts.get(values) ?? new globalThis.Map<number, DrawItem>();
+    for (const [node, text] of shown) {
+      const item = known.get(text);
+      if (item) {
+        texts.set(node, item);
       }
     }
     this.texts.set(values, texts);
