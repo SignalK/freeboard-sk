@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CoverageGeometry } from '@dirkwa/s-100/coverage';
 
-import {
-  chartInstant,
-  drawnNodes,
-  frameAt,
-  nodeStride
-} from './forecast.service';
+import { chartInstant, drawnNodes, frameAt } from './forecast.service';
 
 const times = [
   '2025-11-17T00:15:00Z',
@@ -56,28 +51,57 @@ describe('forecast times', () => {
 });
 
 describe('forecast nodes', () => {
-  it('draws every listed point', () => {
+  it('draws the listed points in view, thinned to the given count', () => {
     const points: CoverageGeometry = {
       kind: 'points',
-      longitude: new Float64Array(3),
-      latitude: new Float64Array(3)
+      longitude: Float64Array.from([0, 1, 2, 3, 10]),
+      latitude: Float64Array.from([0, 0, 0, 0, 0])
     };
-    expect(drawnNodes(points, 1)).toEqual([0, 1, 2]);
-    expect(nodeStride(points, 1)).toBe(1);
+    expect(drawnNodes(points, 10, [[-1, -1, 5, 1]])).toEqual([0, 1, 2, 3]);
+    expect(drawnNodes(points, 2, [[-1, -1, 5, 1]])).toEqual([0, 2]);
   });
 
-  it('thins a dense grid evenly to at most the given count', () => {
-    expect(drawnNodes(grid(3, 2), 10)).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(nodeStride(grid(100, 100), 2500)).toBe(2);
-    const nodes = drawnNodes(grid(100, 100), 2500);
-    expect(nodes.length).toBe(2500);
-    expect(nodes.slice(0, 2)).toEqual([0, 2]);
-    expect(nodes[50]).toBe(200);
+  it('draws every node of a grid smaller than the view', () => {
+    expect(drawnNodes(grid(3, 2), 100, [[-0.01, -0.01, 0.03, 0.02]])).toEqual([
+      0, 1, 2, 3, 4, 5
+    ]);
   });
 
-  it('keeps a thin grid within the given count', () => {
-    expect(drawnNodes(grid(2, 50), 10).length).toBeLessThanOrEqual(10);
-    expect(drawnNodes(grid(1, 10000), 400).length).toBeLessThanOrEqual(400);
-    expect(nodeStride(grid(100, 100), 400)).toBe(5);
+  it('thins by the size of the view, not of the grid', () => {
+    // The view is 20 by 20 nodes of a 1000 by 1000 grid: every node shows.
+    const big = grid(1000, 1000);
+    const zoomedIn = drawnNodes(big, 400, [[1, 1, 1.195, 1.195]]);
+    expect(zoomedIn.length).toBe(21 * 21);
+    expect(zoomedIn[0]).toBe(100 * 1000 + 100);
+    // The whole grid in view: at most the given count.
+    const zoomedOut = drawnNodes(big, 400, [[0, 0, 10, 10]]);
+    expect(zoomedOut.length).toBeLessThanOrEqual(400);
+    expect(zoomedOut.length).toBeGreaterThan(300);
+  });
+
+  it('keeps the drawn nodes in place while the view pans', () => {
+    const big = grid(1000, 1000);
+    const a = new Set(drawnNodes(big, 100, [[1, 1, 2, 2]]));
+    const b = drawnNodes(big, 100, [[1.33, 1.21, 2.33, 2.21]]);
+    const shared = b.filter((n) => a.has(n));
+    expect(shared.length).toBeGreaterThan(b.length / 2);
+  });
+
+  it('finds a grid in a view one turn of the earth away', () => {
+    expect(
+      drawnNodes(grid(3, 2), 100, [[359.99, -0.01, 360.03, 0.02]]).length
+    ).toBe(6);
+  });
+
+  it('draws what either of two panes shows, once', () => {
+    const nodes = drawnNodes(grid(3, 2), 100, [
+      [-0.01, -0.01, 0.015, 0.02],
+      [0.005, -0.01, 0.03, 0.02]
+    ]);
+    expect(nodes).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it('shows nothing of a grid out of view', () => {
+    expect(drawnNodes(grid(3, 2), 10, [[5, 5, 6, 6]])).toEqual([]);
   });
 });

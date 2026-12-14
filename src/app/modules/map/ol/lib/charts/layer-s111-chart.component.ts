@@ -27,7 +27,7 @@ const SCALE_STEP = 0.05;
 })
 export class S111ChartLayerComponent extends ForecastChartLayer<SurfaceCurrent> {
   protected readonly product = 'S-111';
-  protected readonly maxNodes = 2500;
+  protected readonly maxNodes = 900;
   /** The catalogue's coverage instruction: which arrow for which speed. */
   private coverage?: DrawItem;
   private arrows = new Map<string, Style>();

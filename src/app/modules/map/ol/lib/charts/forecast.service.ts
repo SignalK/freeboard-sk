@@ -64,36 +64,74 @@ export function chartInstant(
   return Number.isNaN(ms) ? now : ms;
 }
 
-/**
- * The step between the grid nodes given an arrow, so a grid shows at most
- * `max` of them; scattered points are all shown.
- */
-export function nodeStride(geometry: CoverageGeometry, max: number): number {
-  if (geometry.kind !== 'grid') {
-    return 1;
-  }
-  const { columns, rows } = geometry;
-  let stride = Math.max(1, Math.ceil(Math.sqrt((columns * rows) / max)));
-  // A thin grid is not thinned along its short side, so the long one takes more.
-  while (Math.ceil(columns / stride) * Math.ceil(rows / stride) > max) {
-    stride++;
-  }
-  return stride;
+/** A view in lon/lat: west, south, east, north. */
+export type LonLatExtent = [number, number, number, number];
+
+/** The view moved by whole turns of the earth so its middle lies within ±180°. */
+function primaryWorld([west, south, east, north]: LonLatExtent): LonLatExtent {
+  const turns = Math.round((west + east) / 2 / 360);
+  return [west - turns * 360, south, east - turns * 360, north];
 }
 
-/** The grid nodes (or points) to draw, in the order the values run. */
-export function drawnNodes(geometry: CoverageGeometry, max: number): number[] {
+/**
+ * The nodes a view shows: at most `max` of them, so the density on screen
+ * stays the same at every zoom. The step between grid nodes follows the view's
+ * size, not the part of the grid in it, and drawn nodes lie on multiples of it,
+ * so they stay put while the view pans.
+ */
+function nodesInView(
+  geometry: CoverageGeometry,
+  max: number,
+  view: LonLatExtent
+): number[] {
+  const [west, south, east, north] = primaryWorld(view);
   if (geometry.kind !== 'grid') {
-    return Array.from(geometry.longitude, (_, i) => i);
+    const inside: number[] = [];
+    geometry.longitude.forEach((lon, i) => {
+      const lat = geometry.latitude[i];
+      if (lon >= west && lon <= east && lat >= south && lat <= north) {
+        inside.push(i);
+      }
+    });
+    const step = Math.ceil(inside.length / max);
+    return step > 1 ? inside.filter((_, i) => i % step === 0) : inside;
   }
-  const stride = nodeStride(geometry, max);
+  const { origin, spacing, columns, rows } = geometry;
+  const viewColumns = (east - west) / spacing[0];
+  const viewRows = (north - south) / spacing[1];
+  let stride = Math.max(
+    1,
+    Math.ceil(Math.sqrt((viewColumns * viewRows) / max))
+  );
+  while (
+    Math.ceil(viewColumns / stride) * Math.ceil(viewRows / stride) > max &&
+    stride < Math.max(columns, rows)
+  ) {
+    stride++;
+  }
+  const range = (lo: number, hi: number, o: number, s: number, n: number) => [
+    Math.ceil(Math.max(0, Math.floor((lo - o) / s)) / stride) * stride,
+    Math.min(n - 1, Math.ceil((hi - o) / s))
+  ];
+  const [col0, col1] = range(west, east, origin[0], spacing[0], columns);
+  const [row0, row1] = range(south, north, origin[1], spacing[1], rows);
   const nodes: number[] = [];
-  for (let row = 0; row < geometry.rows; row += stride) {
-    for (let col = 0; col < geometry.columns; col += stride) {
-      nodes.push(row * geometry.columns + col);
+  for (let row = row0; row <= row1; row += stride) {
+    for (let col = col0; col <= col1; col += stride) {
+      nodes.push(row * columns + col);
     }
   }
   return nodes;
+}
+
+/** The nodes any of the views shows, in the order the values run. */
+export function drawnNodes(
+  geometry: CoverageGeometry,
+  max: number,
+  views: LonLatExtent[]
+): number[] {
+  const nodes = new Set(views.flatMap((v) => nodesInView(geometry, max, v)));
+  return [...nodes].sort((a, b) => a - b);
 }
 
 /** Opens S-104 and S-111 datasets in a web worker shared by every such chart. */
