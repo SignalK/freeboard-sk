@@ -576,7 +576,19 @@ describe('AppFacade.parseHttpErrorResponse', () => {
     );
   });
 
+  it('asks an anonymous user to log in on a 403 from a read-only server', () => {
+    app.isLoggedIn.set(false);
+    app.parseHttpErrorResponse(
+      new HttpErrorResponse({ status: 403, error: { message: 'Unauthorised' } })
+    );
+    expect(showAlert).toHaveBeenCalledWith(
+      '403',
+      'Signal K server requires authentication to update resources.\nPlease login and try again.\nUnauthorised'
+    );
+  });
+
   it('explains missing permissions instead of asking for another login on a 403', () => {
+    app.isLoggedIn.set(true);
     app.parseHttpErrorResponse(
       new HttpErrorResponse({ status: 403, error: { message: 'Denied' } })
     );

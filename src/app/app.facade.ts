@@ -1629,7 +1629,10 @@ export class AppFacade extends InfoService {
   parseHttpErrorResponse(err: unknown) {
     const http = err instanceof HttpErrorResponse ? err : undefined;
     let msg = 'Operation could not be completed!\n';
-    if (http?.status === 401) {
+    // With "Allow Readonly Access" on, the server admits a request without a
+    // token as a read-only user and refuses its writes with 403, not 401.
+    // So a 403 only means missing permissions when the user is logged in.
+    if (http?.status === 401 || (http?.status === 403 && !this.isLoggedIn())) {
       msg =
         'Signal K server requires authentication to update resources.\nPlease login and try again.\n';
     } else if (http?.status === 403) {
