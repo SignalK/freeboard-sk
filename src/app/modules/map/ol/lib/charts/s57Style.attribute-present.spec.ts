@@ -8,11 +8,11 @@ import {
 } from '@angular/common/http/testing';
 import { describe, expect, it } from 'vitest';
 import { Feature } from 'ol';
-import { LineString, Polygon } from 'ol/geom';
+import { LineString, Point, Polygon } from 'ol/geom';
 import { Style } from 'ol/style';
 
 import { DefaultOptions, S57Service } from './s57.service';
-import { S57Style } from './s57Style';
+import { S57Style, symbolInstruction } from './s57Style';
 
 const chartSymbolsXml = readFileSync(
   resolve(process.cwd(), 'src/assets/s57/chartsymbols.xml'),
@@ -51,7 +51,7 @@ const texts = (styles?: Style[]) =>
     .filter((t) => t !== undefined && t !== null && t !== '')
     .map(String);
 
-const style = () => {
+const service = () => {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [provideHttpClient(), provideHttpClientTesting()]
@@ -65,8 +65,9 @@ const style = () => {
   TestBed.inject(HttpTestingController)
     .expectOne('assets/s57/chartsymbols.xml')
     .flush(chartSymbolsXml);
-  return new S57Style(service);
+  return service;
 };
+const style = () => new S57Style(service());
 
 describe('S-57 lookups asking for an attribute to be present', () => {
   it('draw a seabed area under water that has a nature of surface', () => {
@@ -96,5 +97,55 @@ describe('S-57 lookups asking for an attribute to be present', () => {
     const styles = style().getStyle(overheadCable({}), 1);
 
     expect(texts(styles)).toEqual([]);
+  });
+});
+
+describe('S-57 lookups with a text the attribute pattern drops', () => {
+  it('do not take any value of the attribute as a match', () => {
+    // Paper TOPMAR COLOUR3 is SY(TOPMAR91); COLOUR3 with
+    // "INFORMtriangle, point up|TR" is SY(TOPSHP20).
+    const s57 = service();
+    const lookup = s57.getLookup(
+      s57.selectLookup(
+        new Feature({
+          geometry: new Point([0, 0]),
+          layer: 'TOPMAR',
+          COLOUR: '3',
+          INFORM: 'unrelated note'
+        })
+      )
+    );
+
+    expect(lookup.instruction).toBe('SY(TOPMAR91)');
+  });
+});
+
+describe('S-57 new objects with their own symbol instructions', () => {
+  it('keep an outline on an area', () => {
+    const styles = style().getStyle(
+      area('NEWOBJ', { SYMINS: 'SY(UNKNOWN1)' }),
+      1
+    );
+
+    expect(hasStroke(styles)).toBe(true);
+  });
+});
+
+describe('symbolInstruction()', () => {
+  it('reads a symbol alone', () => {
+    expect(symbolInstruction('CURENT01', {})).toEqual({ name: 'CURENT01' });
+  });
+
+  it('turns a symbol by the attribute it names', () => {
+    expect(symbolInstruction('FLDSTR01,ORIENT', { ORIENT: 90.4 })).toEqual({
+      name: 'FLDSTR01',
+      rotation: 90
+    });
+  });
+
+  it('leaves a symbol unturned without the attribute', () => {
+    expect(symbolInstruction('FLDSTR01,ORIENT', {})).toEqual({
+      name: 'FLDSTR01'
+    });
   });
 });
