@@ -85,8 +85,7 @@ export const S101_BACKGROUND_TYPES = new Set([
 export function sameFeatureKey(details: S101Details): string {
   return JSON.stringify([
     details.code,
-    detailRows(details.attrs, undefined),
-    details.information.map((i) => [i.code, detailRows(i.attrs, undefined)])
+    detailSections({ ...details, names: undefined })
   ]);
 }
 

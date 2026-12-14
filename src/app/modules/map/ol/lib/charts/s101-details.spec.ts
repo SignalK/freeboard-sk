@@ -199,6 +199,25 @@ describe('S-101 feature details', () => {
     ]);
   });
 
+  it('tells features apart whose parts are grouped differently', () => {
+    const info = (headline: string, body: string) =>
+      attr('information', '', [attr('headline', headline), attr('text', body)]);
+    const apart = {
+      code: 'MarineProtectedArea',
+      attrs: [
+        attr('textContent', '', [info('A', 'a')]),
+        attr('textContent', '', [info('B', 'b')])
+      ],
+      information: [],
+      names: undefined
+    };
+    const together = {
+      ...apart,
+      attrs: [attr('textContent', '', [info('A', 'a'), info('B', 'b')])]
+    };
+    expect(sameFeatureKey(apart)).not.toBe(sameFeatureKey(together));
+  });
+
   it('shows codes where the catalogue has no names', () => {
     const details = s101Details(ds, 7, undefined);
     expect(details && typeName(details)).toBe('LightAllAround');
