@@ -74,7 +74,7 @@ describe('forecast nodes', () => {
   it('thins by the size of the view, not of the grid', () => {
     // The view is 20 by 20 nodes of a 1000 by 1000 grid: every node shows.
     const big = grid(1000, 1000);
-    const zoomedIn = drawnNodes(big, 550, [[1, 1, 1.195, 1.195]]);
+    const zoomedIn = drawnNodes(big, 600, [[1, 1, 1.195, 1.195]]);
     expect(zoomedIn.length).toBe(21 * 21);
     expect(zoomedIn[0]).toBe(100 * 1000 + 100);
     // Fewer allowed: the step grows, and the count stays within it.
@@ -93,6 +93,10 @@ describe('forecast nodes', () => {
     const b = drawnNodes(big, 100, [[1.13, 1.11, 2.13, 2.11]]);
     const shared = b.filter((n) => a.has(n));
     expect(shared.length).toBeGreaterThan(b.length / 2);
+    // The same size panned, its width differing in the last bit: the same step.
+    const c = drawnNodes(big, 900, [[0, 1, 0.25, 1.27]]);
+    const d = drawnNodes(big, 900, [[0.04, 1, 0.29, 1.27]]);
+    expect(d.length).toBe(c.length);
   });
 
   it('finds a grid in a view one turn of the earth away', () => {

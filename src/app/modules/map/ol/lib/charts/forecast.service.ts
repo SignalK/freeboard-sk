@@ -73,6 +73,9 @@ function primaryWorld([west, south, east, north]: LonLatExtent): LonLatExtent {
   return [west - turns * 360, south, east - turns * 360, north];
 }
 
+/** How far below a whole number of grid intervals a view's size still counts as that number. */
+const SIZE_TOLERANCE = 1e-6;
+
 /** A view across the antimeridian shows data on both sides of it, whichever way its longitudes run. */
 const WORLD_SHIFTS = [-360, 0, 360];
 
@@ -113,8 +116,12 @@ function nodesInView(
   // The most nodes a view of this size can hold, both ends drawn: it depends on the
   // view's size alone, so the stride does not change while it pans. Columns allow
   // for a view split at the antimeridian, whose two parts each round outwards.
-  const viewColumns = (east - west) / spacing[0];
-  const viewRows = (north - south) / spacing[1];
+  // In whole grid intervals, so the same size panned (whose width can differ in
+  // the last bit) always gives the same stride.
+  const intervals = (size: number, s: number) =>
+    Math.ceil(size / s - SIZE_TOLERANCE);
+  const viewColumns = intervals(east - west, spacing[0]);
+  const viewRows = intervals(north - south, spacing[1]);
   const mostColumns = (stride: number) =>
     Math.floor((viewColumns + 4) / stride) + 2;
   const mostRows = (stride: number) => Math.floor((viewRows + 2) / stride) + 1;
