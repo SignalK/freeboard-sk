@@ -1,7 +1,8 @@
 import {
   RpcError,
   type ContextKind,
-  type MethodHandler
+  type MethodHandler,
+  type UiReloadErrorReason
 } from 'signalk-plotterext-bus/host';
 import { parseParams } from './method-params';
 
@@ -34,14 +35,14 @@ export function createReloadMethods(
         throw new RpcError(
           'ui.reload is not allowed from a background runtime',
           {
-            reason: 'ui.notAllowed'
+            reason: 'ui.notAllowed' satisfies UiReloadErrorReason
           }
         );
       }
       await parseParams(
         (await schemas()).ReloadParams,
         params ?? {},
-        'ui.badRequest'
+        'ui.badRequest' satisfies UiReloadErrorReason
       );
       // Reload on a later task, so the response reaches the caller first.
       setTimeout(deps.reload);

@@ -3195,7 +3195,7 @@ export class PlotterExtensionService {
         ...this.displayMethods(),
         ...createReloadMethods({
           kind: opts.context.kind,
-          reload: () => location.reload()
+          reload: () => this.app.restartApp()
         }),
         ...this.resourceGroupMethods(),
         ...this.resourceDisplayMethods(),
