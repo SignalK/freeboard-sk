@@ -564,8 +564,9 @@ export class S57Service {
             nmatch++;
             return;
           }
-          // An acronym without a value asks for the attribute to be present.
-          if (value === '') {
+          // An acronym alone asks for the attribute to be present; one
+          // followed by text the pattern drops (INFORMsquare|SG) is not that.
+          if (value === '' && v.trim().length === key.length) {
             if (hasValue(properties[key])) {
               nmatch++;
             }
