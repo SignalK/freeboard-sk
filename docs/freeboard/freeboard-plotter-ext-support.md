@@ -15,7 +15,7 @@ Freeboard-SK. The host-agnostic contracts it implements live in:
 
 The wire contract (the JSON-RPC-over-`postMessage` bus) is the
 [`signalk-plotterext-bus`](https://www.npmjs.com/package/signalk-plotterext-bus)
-package; Freeboard depends on it (`^0.29.0`) and imports its host entry point
+package; Freeboard depends on it (`^0.32.0`) and imports its host entry point
 (`signalk-plotterext-bus/host`).
 
 ## How the host works
@@ -80,7 +80,7 @@ package; Freeboard depends on it (`^0.29.0`) and imports its host entry point
 `signalk.put`, `units`,
 `map`, `resources`, `resources.filter`, `resources.display`,
 `resources.displayMatch`, `routes`, `charts`, `charts.time`,
-`nightMode`, `display`, `resourceGroups`, `background.iframe`, `ui`, `windows`, `panes`,
+`nightMode`, `display`, `resourceGroups`, `background.iframe`, `ui`, `ui.reload`, `windows`, `panes`,
 `overlays.image`, `overlays.animated`, `overlays.data`, `actions`, `actions.overlay`,
 `map.pick`.
 
@@ -728,6 +728,25 @@ extensions. A theme flip arrives from an effect on the resolved theme, which
 `setDarkTheme()` re-evaluates on settings changes and on every realtime delta
 (not during playback).
 `emitDisplayChange` de-dupes on both fields and seeds silently at `init()`.
+
+## The `ui.reload` capability
+
+`ui.reload({ hard? })` reloads Freeboard's page, so an extension can offer a
+refresh control on a touch-only or kiosk display. The handler (a pure factory in
+`reload-methods.ts`) answers `{}` and then calls `location.reload()` on a later
+task, so the response reaches the caller before the page unloads. Embedded in
+another app, that reloads only Freeboard's frame.
+
+`hard` is accepted and changes nothing: Freeboard has no service worker, and its
+bundles have hashed names, so a normal reload already fetches a new build.
+
+A `background` runtime is refused with `ui.notAllowed`. This includes the
+`fsk-mcp` bridge, which is a background runtime, so it has no reload tool: an
+agent reloads the page through its browser instead.
+
+### Error reasons
+
+`ui.badRequest` (a non-boolean `hard`), `ui.notAllowed` (a background runtime).
 
 ## The `nightMode` capability
 

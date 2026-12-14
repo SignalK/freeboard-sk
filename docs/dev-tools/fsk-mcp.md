@@ -142,6 +142,10 @@ recently connected tab.
 `fsk_call({ method: "units.get" })`. The full method table is in
 [`../api/plotter-extensions-api.md`](../api/plotter-extensions-api.md).
 
+**`ui.reload` is the exception.** The bridge is a background runtime, and the
+host refuses `ui.reload` from one (`ui.notAllowed`), so `fsk_call` cannot reload
+Freeboard. Reload the tab through your browser tools instead.
+
 ## Security
 
 - **Dev only, never on a production/boat server.** It is a remote-control channel
