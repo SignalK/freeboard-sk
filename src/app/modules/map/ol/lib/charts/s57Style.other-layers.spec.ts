@@ -143,3 +143,45 @@ describe('S-57 sea grass and weed areas', () => {
     expect(style.getStyle(seagrass(), 1)).toBeUndefined();
   });
 });
+
+// Seabed areas (SBDARE) are in the S-52 display category "Other". Under
+// water (WATLEV 3) they carry their nature of surface as text, the
+// anchoring ground a skipper looks for.
+const seabed = () =>
+  new Feature({
+    geometry: new Polygon([
+      [
+        [0, 0],
+        [0, 1],
+        [1, 1],
+        [0, 0]
+      ]
+    ]),
+    layer: 'SBDARE',
+    WATLEV: 3,
+    NATSUR: '4'
+  });
+
+describe('S-57 seabed areas', () => {
+  it('are offered as a layer in the settings', () => {
+    expect(new SettingsOptions().map.s57.otherLayers.get('SBDARE')).toBe(
+      'Nature of Seabed'
+    );
+  });
+
+  it('are drawn with the default layers', () => {
+    // chartsymbols.xml: SBDARE area with WATLEV 3
+    // TX(NATSUR,...);LS(DASH,1,CHGRD)
+    const style = styleWith(DefaultOptions.otherLayers);
+
+    expect(hasStroke(style.getStyle(seabed(), 1))).toBe(true);
+  });
+
+  it('are not drawn once unpicked', () => {
+    const style = styleWith(
+      DefaultOptions.otherLayers.filter((l) => l !== 'SBDARE')
+    );
+
+    expect(style.getStyle(seabed(), 1)).toBeUndefined();
+  });
+});
