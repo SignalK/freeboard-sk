@@ -177,6 +177,8 @@ export class S122ChartLayerComponent implements OnDestroy {
     this.requested.clear();
     this.drawn.clear();
     this.source.clear();
+    this.catalogue = undefined;
+    this.datasets = [];
   }
 
   private load(chart: FBChart) {
@@ -276,7 +278,11 @@ export class S122ChartLayerComponent implements OnDestroy {
       this.drawn.add(f.id);
       const details = gmlDetails(f, gml, names);
       const fishing = fishingOnly(f);
-      for (const built of buildGmlFeatures([f], instructions).features) {
+      const own = instructions.get(f.id);
+      const mine = new globalThis.Map<string, string>(
+        own === undefined ? [] : [[f.id, own]]
+      );
+      for (const built of buildGmlFeatures([f], mine).features) {
         built.set(S101_DETAILS, details, true);
         built.set(FISHING_ONLY, fishing, true);
         features.push(built);
