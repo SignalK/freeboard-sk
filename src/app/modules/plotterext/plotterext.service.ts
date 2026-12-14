@@ -150,6 +150,7 @@ import type {
 } from 'signalk-plotterext-bus/host';
 import { createNightModeMethods } from './nightmode-methods';
 import { createDisplayMethods } from './display-methods';
+import { createReloadMethods } from './reload-methods';
 import {
   createEventsMethods,
   type EventsMethodsDeps,
@@ -3192,6 +3193,10 @@ export class PlotterExtensionService {
         ...this.chartMethods(),
         ...this.nightModeMethods(),
         ...this.displayMethods(),
+        ...createReloadMethods({
+          kind: opts.context.kind,
+          reload: () => location.reload()
+        }),
         ...this.resourceGroupMethods(),
         ...this.resourceDisplayMethods(),
         ...createOverlayMethods(this.overlays, opts.extension, ctx.runtime),

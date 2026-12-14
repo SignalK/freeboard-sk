@@ -33,6 +33,7 @@ export const HOST_CAPABILITIES = [
   'resourceGroups',
   'background.iframe',
   'ui',
+  'ui.reload',
   'windows',
   'panes',
   'overlays.image',
