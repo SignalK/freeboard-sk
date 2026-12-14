@@ -182,6 +182,10 @@ interface ColorTableXml {
   COLOR: Array<{ $: { NAME: string; R: string; G: string; B: string } }>;
 }
 
+function hasValue(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -558,6 +562,13 @@ export class S57Service {
           const value = parts[2].toUpperCase();
           if (value === ' ') {
             nmatch++;
+            return;
+          }
+          // An acronym without a value asks for the attribute to be present.
+          if (value === '') {
+            if (hasValue(properties[key])) {
+              nmatch++;
+            }
             return;
           }
           if (value === '?') return;
