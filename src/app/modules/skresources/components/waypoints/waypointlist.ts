@@ -274,8 +274,9 @@ export class WaypointListComponent
     this.skres.countRelatedNotes('waypoints', id)
   );
   protected readonly noteCountLabel = noteCountLabel;
-  /** Every check rebuilds the rows as new entries, so a row is its waypoint's
-   * id: tracked by entry, a row's checkbox would move to another waypoint. */
+  /** Track rows by waypoint id. Each check rebuilds every entry, and tracking
+   * by entry would recycle a row's view, checkbox and all, onto another
+   * waypoint (#1575). */
   protected readonly trackById = (_: number, w: FBWaypoint) => w[0];
 
   constructor(protected override skres: SKResourceService) {

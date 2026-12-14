@@ -705,6 +705,9 @@ describe('WaypointListComponent', () => {
 
     beforeEach(() => {
       waypointDisplay = { baseline: 'none', rules: [] };
+      // The scroller draws only Alpha, Bravo and Three Sisters here: the
+      // viewport has no height. Without the fix the stale tick lands on Alpha,
+      // not on the next row as in the issue, but it is the same fault.
       skres.waypoints.set(
         ['Alpha', 'Bravo', 'Three Sisters', 'Thunderbolt', 'Zulu'].map(row)
       );
