@@ -950,6 +950,41 @@ change. Nothing else turns the view (Freeboard has no rotate gestures, see
 why `centerVessel()` passes `mapRotation()` to `calcMapCenter` instead of
 `app.mapViewRotation` (#715).
 
+### A list rebuilt with new entries: track its rows by id
+
+**The trap.** `*ngFor` and `*cdkVirtualFor` track rows by object identity unless you
+give them a `trackBy`. While a list changes its entries in place, that is harmless:
+each row keeps its object, so each row view stays with it. Once the list is rebuilt
+from a signal or a cache as **new** entries, every row looks replaced, and the
+directive reuses the row views in whatever order it likes.
+
+That bites hardest when the rebuild happens inside the handler of a control the
+row's own view holds. A `mat-checkbox` (or slide toggle, or radio) flips its own
+state on the click, before Angular has bound the new value to it. If the handler
+then rebuilds the list in the same tick, that view can be reused for another row
+whose value equals the last value bound to the checkbox. Angular sees no change and
+never rebinds it, so the other row shows a tick that matches nothing. In #1575,
+checking one waypoint ticked the next one too: the Waypoints list had become a copy
+of the waypoint cache (#1442), and a check replaces the cache's entry (#1440).
+
+A rebuild that comes later, from a server delta or a store change, is safe. By then
+every control's value is bound, so a reused view is rebound correctly.
+
+**What to do instead.** Give every `*ngFor` / `*cdkVirtualFor` over a rebuilt list a
+`trackBy` on the resource id:
+
+```ts
+protected readonly trackById = (_: number, w: FBWaypoint) => w[0];
+```
+
+```html
+<mat-card *cdkVirtualFor="let r of filteredList(); trackBy: trackById">
+```
+
+Built-in `@for` makes you choose a `track` expression, so pick the id there too
+(`track r[0]`), not the entry itself (`track r`). When you change a list from
+in-place edits to an immutable rebuild, check the template that renders it.
+
 ## When testing
 
 ### `ng test` / `ng build` don't exit
@@ -1329,6 +1364,47 @@ const selected = Array.from(
 ).map((c) => c.textContent?.trim());
 expect(selected).toContain('Sightings'); // not toBe: other chip lists count too
 ```
+
+### Testing a virtual-scroll list: only about three rows are drawn
+
+**The trap.** In a spec the `cdk-virtual-scroll-viewport` has no height, so the
+scroller draws only the rows its buffer covers. With `itemSize="90"`, as the
+Waypoints list uses, that is the first three. Rows past them are in the data but not
+in the DOM. Two things follow:
+
+- A query for a row further down finds nothing. A fixture built from a bug report's
+  rows may never draw the row the report is about.
+- A bug in how `*cdkVirtualFor` reuses row views can hide behind a short fixture. In
+  #1575 a checkbox moved to another row because the list had no `trackBy`. A
+  three-row fixture passed **without** the fix, because the reused views happened to
+  land back on their own rows. Five rows, three of them drawn, reproduced it, but the
+  stale tick landed on the first row, not on the next row as in the report. (The
+  cause is under *When coding*: *A list rebuilt with new entries: track its rows by
+  id*.)
+
+**What to do instead.** Assert on the rows that are drawn, by name, not on a fixed
+set:
+
+```ts
+const ticked = (el: HTMLElement) =>
+  Array.from(el.querySelectorAll('mat-card-content'))
+    .filter(
+      (c) => c.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked
+    )
+    .map((c) => c.querySelector('b')?.textContent?.trim());
+
+expect(ticked(fixture.nativeElement)).toEqual(['Three Sisters']);
+```
+
+Then prove the test catches the bug: take the fix out, run the spec and watch it
+fail. For a view-reuse bug, a pass without the fix means the fixture is wrong, not
+that the code is right.
+
+**Also: `whenStable()` waits out the Waypoints list's note-count timer.** The rows
+fetch their note counts once they have stayed put for 2 s, and
+`fixture.whenStable()` waits that timer out in real time. A spec that calls it a few
+times runs close to the 5 s test timeout. Call `vi.useFakeTimers()` in the test and
+`vi.useRealTimers()` in `afterEach`, as the note-count tests do.
 
 ### Sharing one component fixture across tests: it goes inert, and looks fine
 
