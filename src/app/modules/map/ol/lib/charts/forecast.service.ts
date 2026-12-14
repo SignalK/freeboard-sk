@@ -110,18 +110,20 @@ function nodesInView(
   ];
   const [viewRow0, viewRow1] = span(south, north, origin[1], spacing[1]);
   const first = (lo: number, stride: number) => Math.ceil(lo / stride) * stride;
-  // The most nodes a view of this size can hold on one axis, both ends drawn: it
-  // depends on the view's size alone, so the stride does not change while it pans.
+  // The most nodes a view of this size can hold, both ends drawn: it depends on the
+  // view's size alone, so the stride does not change while it pans. Columns allow
+  // for a view split at the antimeridian, whose two parts each round outwards.
   const viewColumns = (east - west) / spacing[0];
   const viewRows = (north - south) / spacing[1];
-  const most = (span: number, stride: number) =>
-    Math.floor((span + 2) / stride) + 1;
+  const mostColumns = (stride: number) =>
+    Math.floor((viewColumns + 4) / stride) + 2;
+  const mostRows = (stride: number) => Math.floor((viewRows + 2) / stride) + 1;
   let stride = Math.max(
     1,
     Math.ceil(Math.sqrt((viewColumns * viewRows) / max))
   );
   while (
-    most(viewColumns, stride) * most(viewRows, stride) > max &&
+    mostColumns(stride) * mostRows(stride) > max &&
     stride < Math.max(columns, rows)
   ) {
     stride++;
