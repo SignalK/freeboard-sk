@@ -15,7 +15,8 @@ portrayal, so they look as they do on an S-100 ECDIS.
 them when you copy an S-100 exchange set, as the hydrographic office delivers it,
 into its chart folder. Each product in the set appears in the chart list as a
 chart of its own, and you switch it on and off like any other (see *Chart List*).
-Encrypted charts are not supported.
+S-122 protected areas need version 2.35.0 or later, whose Open Data Charts S-100
+sets include them. Encrypted charts are not supported.
 
 The first time your server has an S-100 chart, it downloads the IHO portrayal
 rules for it, which can't ship with Freeboard. The server needs an internet
@@ -31,6 +32,9 @@ connection for this, once. Until the download is done the chart stays empty.
 - **S-104 water levels** — forecast heights of the water, in your depth unit.
 - **S-111 currents** — forecast surface currents, as arrows colored and sized by
   speed.
+- **S-122 protected areas** — marine protected areas, as dashed outlines with
+  the protected-area symbol. Tap one to see what is restricted there, such as
+  anchoring, fishing, entry or speed, and who manages it.
 
 ## Good to know
 
@@ -61,7 +65,8 @@ Charts**, and a change redraws them:
   do on S-57 charts (see *S-57 Vector Charts*).
 - **S-101 Colors** picks the S-101 palette: **Day**, **Dusk** or **Night**.
   **Automatic** (the default) uses Day, and Dusk in night mode. Pick **Night**
-  for a screen you dim some other way.
+  for a screen you dim some other way. The other S-100 products are drawn in
+  the same palette.
 - **Isolated dangers in shallow water**, off by default. The IHO rules mark a
   wreck, rock or obstruction with the magenta isolated-danger circle even when the
   water around it is already shallower than the safety depth. In a reef area that
@@ -69,6 +74,10 @@ Charts**, and a change redraws them:
   wreck, rock or obstruction it is. Turn it on to see the circles as an ECDIS
   shows them with this option set. A danger in water deeper than the safety depth
   is always marked.
+- **Fishing-only protected areas**, on by default. Some protected areas restrict
+  only fishing or trawling. Turn this off to hide them, so S-122 charts show only
+  the areas that matter for navigating and anchoring. An area with any other
+  restriction always shows.
 - **Full light sector lines**, off by default. The limits of a light's sectors
   end a short distance from the light. Turn it on to draw them out to the range
   of the light.
