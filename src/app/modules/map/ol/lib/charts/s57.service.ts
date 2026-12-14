@@ -182,7 +182,7 @@ interface ColorTableXml {
   COLOR: Array<{ $: { NAME: string; R: string; G: string; B: string } }>;
 }
 
-function hasValue(value: unknown): boolean {
+export function hasValue(value: unknown): boolean {
   return value !== undefined && value !== null && value !== '';
 }
 

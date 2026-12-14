@@ -3,6 +3,7 @@ import {
   Lookup,
   DisplayCategory,
   GeometryType,
+  hasValue,
   s52GeometryType
 } from './s57.service';
 import { FeatureLike } from 'ol/Feature';
@@ -236,10 +237,10 @@ export class S57Style {
     const params = parameters.split(',');
     const text = featureProperties[this.stripQuotes(params[1])];
     const format = this.stripQuotes(params[0]);
-    if (!text || !format) {
+    if (!hasValue(text) || !format) {
       return null;
     }
-    return format.replace(/%[0-9]*.?[0-9]*l?[sfd]/, text);
+    return format.replace(/%[0-9]*.?[0-9]*l?[sfd]/, String(text));
   }
 
   private getTextStyleTEStyle(

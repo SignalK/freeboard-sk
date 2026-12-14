@@ -93,6 +93,12 @@ describe('S-57 lookups asking for an attribute to be present', () => {
     expect(texts(styles).join()).toContain('12');
   });
 
+  it('label an overhead cable with a clearance of 0', () => {
+    const styles = style().getStyle(overheadCable({ VERCLR: 0 }), 1);
+
+    expect(texts(styles).join()).toContain('0');
+  });
+
   it('give an overhead cable without a clearance no label', () => {
     const styles = style().getStyle(overheadCable({}), 1);
 
