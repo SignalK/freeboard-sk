@@ -269,12 +269,12 @@
   { "feature": "route-following", "pr": 1345, "kind": "enhanced", "since": "v3.6.0-beta.2", "date": "2026-12-10", "title": "feat(course): set the server's route advance in Course settings" },
   { "feature": null, "pr": 1546, "kind": "skip", "reason": "adds the map's rotation to the Plotter Extensions API's map.view for extension overlays; nothing visible in Freeboard itself" },
   { "feature": null, "pr": 1549, "kind": "skip", "reason": "reports a chart's display zoom range in the Plotter Extensions API's chart.list for extensions; nothing visible in Freeboard itself" },
-  { "feature": "s100-charts", "pr": 1558, "kind": "enhanced", "date": "2026-12-12", "title": "feat(charts): leave out S-101 isolated danger symbols in shallow water by default" },
-  { "feature": "s100-charts", "pr": 1562, "kind": "enhanced", "date": "2026-12-13", "title": "feat(charts): draw S-102 surfaces between the S-101 depth fills and the rest of the chart" },
-  { "feature": "s100-charts", "pr": 1564, "kind": "enhanced", "date": "2026-12-13", "title": "feat(charts): add S-101 light sector, scale, text and layer display settings" },
-  { "feature": "s57-charts",  "pr": 1564, "kind": "enhanced", "date": "2026-12-13", "title": "feat(charts): add S-101 light sector, scale, text and layer display settings" },
-  { "feature": "widget-panel", "pr": 1557, "kind": "enhanced", "date": "2026-12-13", "title": "feat(plotterext): edit any widget from the widget panel's page settings" },
-  { "feature": "split-view", "pr": 1559, "kind": "enhanced", "date": "2026-12-12", "title": "feat(map): keep the split view in kiosk mode" },
+  { "feature": "s100-charts", "pr": 1558, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-12", "title": "feat(charts): leave out S-101 isolated danger symbols in shallow water by default" },
+  { "feature": "s100-charts", "pr": 1562, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-13", "title": "feat(charts): draw S-102 surfaces between the S-101 depth fills and the rest of the chart" },
+  { "feature": "s100-charts", "pr": 1564, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-13", "title": "feat(charts): add S-101 light sector, scale, text and layer display settings" },
+  { "feature": "s57-charts", "pr": 1564, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-13", "title": "feat(charts): add S-101 light sector, scale, text and layer display settings" },
+  { "feature": "widget-panel", "pr": 1557, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-13", "title": "feat(plotterext): edit any widget from the widget panel's page settings" },
+  { "feature": "split-view", "pr": 1559, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-12", "title": "feat(map): keep the split view in kiosk mode" },
   { "feature": null, "pr": 1572, "kind": "skip", "reason": "adds the ui.reload capability to the Plotter Extensions API so an extension can offer a refresh control (e.g. the Instrument Widgets Refresh widget); nothing visible in Freeboard itself" },
-  { "feature": "s100-charts", "pr": 1576, "kind": "enhanced", "date": "2026-12-14", "title": "feat(charts): draw S-122 marine protected areas" }
+  { "feature": "s100-charts", "pr": 1576, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-14", "title": "feat(charts): draw S-122 marine protected areas" }
 ]
