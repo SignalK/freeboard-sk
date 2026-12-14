@@ -164,6 +164,41 @@ describe('S-101 feature details', () => {
     });
   });
 
+  it('keeps repeated values whole, commas and all', () => {
+    const rows = detailRows(
+      [
+        attr('objectName', 'A, B'),
+        attr('objectName', 'A, B'),
+        attr('objectName', 'A')
+      ],
+      undefined
+    );
+    expect(rows).toEqual([{ label: 'objectName', value: 'A, B, A' }]);
+  });
+
+  it('keeps a repeated attribute apart when its parts sit in one wrapper', () => {
+    const text = (headline: string, body: string) =>
+      attr('textContent', '', [
+        attr('information', '', [
+          attr('headline', headline),
+          attr('text', body)
+        ])
+      ]);
+    const sections = detailSections({
+      code: 'MarineProtectedArea',
+      attrs: [
+        text('Summary', 'A lagoon reserve'),
+        text('Rules', 'No anchoring')
+      ],
+      information: [],
+      names: undefined
+    }).sections;
+    expect(sections.map((s) => s.rows.map((r) => r.value))).toEqual([
+      ['Summary', 'A lagoon reserve'],
+      ['Rules', 'No anchoring']
+    ]);
+  });
+
   it('shows codes where the catalogue has no names', () => {
     const details = s101Details(ds, 7, undefined);
     expect(details && typeName(details)).toBe('LightAllAround');

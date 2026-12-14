@@ -138,14 +138,18 @@ export function detailRows(
   format: (code: string, value: string) => string = (_, v) => v
 ): S101DetailRow[] {
   const rows: S101DetailRow[] = [];
+  const values = new Map<string, Set<string>>();
   const add = (label: string, value: string) => {
-    const same = rows.find((r) => r.label === label);
-    if (same) {
-      if (!same.value.split(', ').includes(value)) {
-        same.value += `, ${value}`;
-      }
-    } else {
+    const seen = values.get(label);
+    if (!seen) {
+      values.set(label, new Set([value]));
       rows.push({ label, value });
+    } else if (!seen.has(value)) {
+      seen.add(value);
+      const row = rows.find((r) => r.label === label);
+      if (row) {
+        row.value += `, ${value}`;
+      }
     }
   };
   const walk = (nodes: AttrNode[], prefix: string, alone = false) => {
@@ -177,8 +181,15 @@ export function detailRows(
  * text instead of every part's values joining on one row.
  */
 function repeatedGroups(attrs: AttrNode[]): Set<string> {
-  const multiPart = (n: AttrNode) =>
-    n.children.filter((c) => !HIDDEN_ATTRIBUTES.has(c.code)).length > 1;
+  const shownValues = (n: AttrNode): number =>
+    n.children
+      .filter((c) => !HIDDEN_ATTRIBUTES.has(c.code))
+      .reduce(
+        (sum, c) =>
+          sum + (c.children.length ? shownValues(c) : c.value !== '' ? 1 : 0),
+        0
+      );
+  const multiPart = (n: AttrNode) => shownValues(n) > 1;
   const counts = new Map<string, number>();
   for (const n of attrs) {
     if (multiPart(n)) {
