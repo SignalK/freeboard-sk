@@ -58,6 +58,8 @@ interface SeriesState<V> {
   features: Feature[];
   /** The nodes the panes show. */
   nodes: number[];
+  /** `nodes` when preparing their values failed: placed again on the next update. */
+  failed?: number[];
   /** Every node's feature made so far, kept for when it shows again. */
   made: globalThis.Map<number, Feature>;
   /** The features in the source. */
@@ -452,12 +454,14 @@ export abstract class ForecastChartLayer<
   ) {
     const nodes = drawnNodes(s.series.geometry, this.maxNodes, views);
     if (
+      s.failed !== s.nodes &&
       nodes.length === s.nodes.length &&
       nodes.every((n, i) => n === s.nodes[i])
     ) {
       return;
     }
     s.nodes = nodes;
+    s.failed = undefined;
     s.features = nodes.map((node) => {
       let f = s.made.get(node);
       if (!f) {
@@ -484,6 +488,9 @@ export abstract class ForecastChartLayer<
         }
       })
       .catch((err: unknown) => {
+        if (placed()) {
+          s.failed = nodes;
+        }
         console.warn(`${this.product} values:`, err);
       });
   }

@@ -51,6 +51,7 @@ interface LayerInternals {
   loaded: Map<string, unknown>;
   texts: WeakMap<WaterLevel, Map<number, DrawItem>>;
   showFrames(entry: unknown): void;
+  placeNodes(entry: unknown, s: unknown, views: number[][]): void;
 }
 
 describe('S-104 water levels handed to S-102', () => {
@@ -58,6 +59,8 @@ describe('S-104 water levels handed to S-102', () => {
   let portrayed: string[];
   /** What the label rules draw for the first height of a portrayal, if anything. */
   let label: DrawItem | undefined;
+  /** The next portrayal fails. */
+  let failPortray: boolean;
   let waterLevels: WaterLevelService;
   let layer: LayerInternals;
   let entry: { handle: unknown; closed: boolean; series: unknown[] };
@@ -74,6 +77,7 @@ describe('S-104 water levels handed to S-102', () => {
     reads = [];
     portrayed = [];
     label = undefined;
+    failPortray = false;
     TestBed.configureTestingModule({
       providers: [
         WaterLevelService,
@@ -100,6 +104,10 @@ describe('S-104 water levels handed to S-102', () => {
               ),
             portray: (_key: string, _rules: unknown, xml: string) => {
               portrayed.push(xml);
+              if (failPortray) {
+                failPortray = false;
+                return Promise.reject(new Error('portrayal failed'));
+              }
               return Promise.resolve(new Map(label ? [['0', [label]]] : []));
             },
             close: () => undefined
@@ -218,6 +226,28 @@ describe('S-104 water levels handed to S-102', () => {
     expect(portrayed.length).toBe(1);
     expect(layer.texts.get(one)?.get(0)).toBe(label);
     expect(layer.texts.get(one)?.get(1)).toBe(label);
+  });
+
+  it('prepares the nodes again after their preparation failed', async () => {
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    const s = entry.series[0] as { nodes: number[]; values?: WaterLevel };
+    s.nodes = [0];
+    s.values = level(2);
+    failPortray = true;
+    const views = [[-0.01, -0.01, 0.02, 0.01]];
+    layer.placeNodes(entry, s, views);
+    await settle();
+    expect(portrayed.length).toBe(2);
+
+    layer.placeNodes(entry, s, views);
+    await settle();
+    expect(portrayed.length).toBe(3);
+
+    layer.placeNodes(entry, s, views);
+    await settle();
+    expect(portrayed.length).toBe(3);
   });
 
   it('keeps the noon water level when the 13:00 read fails', async () => {
