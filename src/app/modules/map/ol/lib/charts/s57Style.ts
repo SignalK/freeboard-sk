@@ -1077,6 +1077,28 @@ export class S57Style {
     return retval;
   }
 
+  // Whether an instruction names a line style or colour this chart knows,
+  // so it draws a line.
+  private drawsLine(instruction: string): boolean {
+    const parts = this.instructionMatch.exec(instruction);
+    if (parts?.[1] === 'LS') {
+      return !!this.s57Service.getColor(parts[2].split(',')[2]?.trim() ?? '');
+    }
+    if (parts?.[1] === 'LC') {
+      const lineStyle = this.s57Service.getLineStyle(parts[2].trim());
+      return !!lineStyle && !!this.s57Service.getColor(lineStyle.colorName);
+    }
+    return false;
+  }
+
+  private drawsSymbol(instruction: string): boolean {
+    const parts = this.instructionMatch.exec(instruction);
+    return (
+      parts?.[1] === 'SY' &&
+      !!this.s57Service.getSymbol(symbolInstruction(parts[2], {}).name)
+    );
+  }
+
   // A new object's own instructions (SYMINS), with the outline or symbol
   // S-52 gives a new object when they draw none.
   private GetCSSYMINS01(feature: FeatureLike): string[] {
@@ -1089,16 +1111,16 @@ export class S57Style {
             .filter((i) => this.instructionMatch.test(i) && !i.startsWith('CS'))
         : [];
     const type = feature.getGeometry()?.getType();
-    if (type === 'Polygon' || type === 'MultiPolygon') {
-      if (!retval.some((i) => /^(LS|LC)\(/.test(i))) {
-        retval.push('LS(DASH,2,CHMGD)');
-      }
-    } else if (type === 'Point' || type === 'MultiPoint') {
-      if (!retval.some((i) => i.startsWith('SY('))) {
+    if (type === 'Point' || type === 'MultiPoint') {
+      if (!retval.some((i) => this.drawsSymbol(i))) {
         retval.push('SY(NEWOBJ01)');
       }
-    } else if (!retval.some((i) => /^(LS|LC)\(/.test(i))) {
-      retval.push('LC(NEWOBJ01)');
+    } else if (!retval.some((i) => this.drawsLine(i))) {
+      retval.push(
+        type === 'Polygon' || type === 'MultiPolygon'
+          ? 'LS(DASH,2,CHMGD)'
+          : 'LC(NEWOBJ01)'
+      );
     }
     return retval;
   }
