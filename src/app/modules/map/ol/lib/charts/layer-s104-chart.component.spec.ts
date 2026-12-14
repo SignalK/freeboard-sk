@@ -2,6 +2,7 @@ import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
+import type { DrawItem } from '@dirkwa/s-100/instructions';
 import type { WaterLevel } from '@dirkwa/s-100/s104';
 
 import { AppFacade } from 'src/app/app.facade';
@@ -48,11 +49,18 @@ interface LayerInternals {
   catalogue?: unknown;
   instant: number;
   loaded: Map<string, unknown>;
+  texts: WeakMap<WaterLevel, Map<number, DrawItem>>;
   showFrames(entry: unknown): void;
+  placeNodes(entry: unknown, s: unknown, views: number[][]): void;
 }
 
 describe('S-104 water levels handed to S-102', () => {
   let reads: Pending[];
+  let portrayed: string[];
+  /** What the label rules draw for the first height of a portrayal, if anything. */
+  let label: DrawItem | undefined;
+  /** The next portrayal fails. */
+  let failPortray: boolean;
   let waterLevels: WaterLevelService;
   let layer: LayerInternals;
   let entry: { handle: unknown; closed: boolean; series: unknown[] };
@@ -67,6 +75,9 @@ describe('S-104 water levels handed to S-102', () => {
 
   beforeEach(() => {
     reads = [];
+    portrayed = [];
+    label = undefined;
+    failPortray = false;
     TestBed.configureTestingModule({
       providers: [
         WaterLevelService,
@@ -91,7 +102,14 @@ describe('S-104 water levels handed to S-102', () => {
               new Promise<WaterLevel>((resolve, reject) =>
                 reads.push({ frame, resolve, reject })
               ),
-            portray: () => Promise.resolve(new Map()),
+            portray: (_key: string, _rules: unknown, xml: string) => {
+              portrayed.push(xml);
+              if (failPortray) {
+                failPortray = false;
+                return Promise.reject(new Error('portrayal failed'));
+              }
+              return Promise.resolve(new Map(label ? [['0', [label]]] : []));
+            },
             close: () => undefined
           }
         }
@@ -108,7 +126,17 @@ describe('S-104 water levels handed to S-102', () => {
     entry = {
       handle: { worker: 1, dataset: 0 },
       closed: false,
-      series: [{ series, features: [], nodes: [0, 1], frame: -1, wanted: -1 }]
+      series: [
+        {
+          series,
+          features: [],
+          nodes: [0, 1],
+          made: new Map(),
+          drawn: [],
+          frame: -1,
+          wanted: -1
+        }
+      ]
     };
     layer.loaded.set('dataset', entry);
   });
@@ -167,6 +195,59 @@ describe('S-104 water levels handed to S-102', () => {
     await settle();
     expect(shownTimes()).toEqual([ONE]);
     expect([...waterLevels.list()][0].height[0]).toBe(2);
+  });
+
+  it('runs the label rules once per height text', async () => {
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    expect(portrayed.length).toBe(1);
+    expect(portrayed[0].match(/<WaterLevel /g)?.length).toBe(1);
+
+    showAt(ONE);
+    reads[1].resolve(level(1));
+    await settle();
+    expect(portrayed.length).toBe(1);
+  });
+
+  it('gives every node of a height its label, and reuses it at the next time', async () => {
+    label = { kind: 'text', text: '1m' } as unknown as DrawItem;
+    showAt(NOON);
+    const noon = level(1);
+    reads[0].resolve(noon);
+    await settle();
+    expect(layer.texts.get(noon)?.get(0)).toBe(label);
+    expect(layer.texts.get(noon)?.get(1)).toBe(label);
+
+    showAt(ONE);
+    const one = level(1);
+    reads[1].resolve(one);
+    await settle();
+    expect(portrayed.length).toBe(1);
+    expect(layer.texts.get(one)?.get(0)).toBe(label);
+    expect(layer.texts.get(one)?.get(1)).toBe(label);
+  });
+
+  it('prepares the nodes again after their preparation failed', async () => {
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    const s = entry.series[0] as { nodes: number[]; values?: WaterLevel };
+    s.nodes = [0];
+    s.values = level(2);
+    failPortray = true;
+    const views = [[-0.01, -0.01, 0.02, 0.01]];
+    layer.placeNodes(entry, s, views);
+    await settle();
+    expect(portrayed.length).toBe(2);
+
+    layer.placeNodes(entry, s, views);
+    await settle();
+    expect(portrayed.length).toBe(3);
+
+    layer.placeNodes(entry, s, views);
+    await settle();
+    expect(portrayed.length).toBe(3);
   });
 
   it('keeps the noon water level when the 13:00 read fails', async () => {

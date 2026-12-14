@@ -64,36 +64,101 @@ export function chartInstant(
   return Number.isNaN(ms) ? now : ms;
 }
 
-/**
- * The step between the grid nodes given an arrow, so a grid shows at most
- * `max` of them; scattered points are all shown.
- */
-export function nodeStride(geometry: CoverageGeometry, max: number): number {
-  if (geometry.kind !== 'grid') {
-    return 1;
-  }
-  const { columns, rows } = geometry;
-  let stride = Math.max(1, Math.ceil(Math.sqrt((columns * rows) / max)));
-  // A thin grid is not thinned along its short side, so the long one takes more.
-  while (Math.ceil(columns / stride) * Math.ceil(rows / stride) > max) {
-    stride++;
-  }
-  return stride;
+/** A view in lon/lat: west, south, east, north. */
+export type LonLatExtent = [number, number, number, number];
+
+/** The view moved by whole turns of the earth so its middle lies within ±180°. */
+function primaryWorld([west, south, east, north]: LonLatExtent): LonLatExtent {
+  const turns = Math.round((west + east) / 2 / 360);
+  return [west - turns * 360, south, east - turns * 360, north];
 }
 
-/** The grid nodes (or points) to draw, in the order the values run. */
-export function drawnNodes(geometry: CoverageGeometry, max: number): number[] {
+/** How far below a whole number of grid intervals a view's size still counts as that number. */
+const SIZE_TOLERANCE = 1e-6;
+
+/** A view across the antimeridian shows data on both sides of it, whichever way its longitudes run. */
+const WORLD_SHIFTS = [-360, 0, 360];
+
+/**
+ * The nodes a view shows: at most `max` of them, so the density on screen
+ * stays the same at every zoom. The step between grid nodes follows the view's
+ * size, not the part of the grid in it, and drawn nodes lie on multiples of it,
+ * so they stay put while the view pans.
+ */
+function nodesInView(
+  geometry: CoverageGeometry,
+  max: number,
+  view: LonLatExtent
+): number[] {
+  const [west, south, east, north] = primaryWorld(view);
   if (geometry.kind !== 'grid') {
-    return Array.from(geometry.longitude, (_, i) => i);
+    const inside: number[] = [];
+    geometry.longitude.forEach((lon, i) => {
+      const lat = geometry.latitude[i];
+      const lonInView = WORLD_SHIFTS.some(
+        (shift) => lon >= west + shift && lon <= east + shift
+      );
+      if (lonInView && lat >= south && lat <= north) {
+        inside.push(i);
+      }
+    });
+    const step = Math.ceil(inside.length / max);
+    return step > 1 ? inside.filter((_, i) => i % step === 0) : inside;
   }
-  const stride = nodeStride(geometry, max);
+  const { origin, spacing, columns, rows } = geometry;
+  // The view's node indices on the grid's axis, past the grid's edges too.
+  const span = (lo: number, hi: number, o: number, s: number) => [
+    Math.floor((lo - o) / s),
+    Math.ceil((hi - o) / s)
+  ];
+  const [viewRow0, viewRow1] = span(south, north, origin[1], spacing[1]);
+  const first = (lo: number, stride: number) => Math.ceil(lo / stride) * stride;
+  // The most nodes a view of this size can hold, both ends drawn: it depends on the
+  // view's size alone, so the stride does not change while it pans. Columns allow
+  // for a view split at the antimeridian, whose two parts each round outwards.
+  // In whole grid intervals, so the same size panned (whose width can differ in
+  // the last bit) always gives the same stride.
+  const intervals = (size: number, s: number) =>
+    Math.ceil(size / s - SIZE_TOLERANCE);
+  const viewColumns = intervals(east - west, spacing[0]);
+  const viewRows = intervals(north - south, spacing[1]);
+  const mostColumns = (stride: number) =>
+    Math.floor((viewColumns + 4) / stride) + 2;
+  const mostRows = (stride: number) => Math.floor((viewRows + 2) / stride) + 1;
+  let stride = Math.max(
+    1,
+    Math.ceil(Math.sqrt((viewColumns * viewRows) / max))
+  );
+  while (
+    mostColumns(stride) * mostRows(stride) > max &&
+    stride < Math.max(columns, rows)
+  ) {
+    stride++;
+  }
   const nodes: number[] = [];
-  for (let row = 0; row < geometry.rows; row += stride) {
-    for (let col = 0; col < geometry.columns; col += stride) {
-      nodes.push(row * geometry.columns + col);
+  const row0 = first(Math.max(0, viewRow0), stride);
+  const row1 = Math.min(rows - 1, viewRow1);
+  for (const shift of WORLD_SHIFTS) {
+    const [lo, hi] = span(west + shift, east + shift, origin[0], spacing[0]);
+    const col0 = first(Math.max(0, lo), stride);
+    const col1 = Math.min(columns - 1, hi);
+    for (let row = row0; row <= row1; row += stride) {
+      for (let col = col0; col <= col1; col += stride) {
+        nodes.push(row * columns + col);
+      }
     }
   }
   return nodes;
+}
+
+/** The nodes any of the views shows, in the order the values run. */
+export function drawnNodes(
+  geometry: CoverageGeometry,
+  max: number,
+  views: LonLatExtent[]
+): number[] {
+  const nodes = new Set(views.flatMap((v) => nodesInView(geometry, max, v)));
+  return [...nodes].sort((a, b) => a - b);
 }
 
 /** Opens S-104 and S-111 datasets in a web worker shared by every such chart. */

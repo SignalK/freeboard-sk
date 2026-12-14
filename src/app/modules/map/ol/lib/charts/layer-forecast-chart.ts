@@ -41,6 +41,7 @@ import {
   chartInstant,
   drawnNodes,
   ForecastService,
+  type LonLatExtent,
   frameAt,
   type ForecastHandle,
   type ForecastProduct,
@@ -53,9 +54,16 @@ const LIVE_CHECK_MS = 60000;
 const READ_AGAIN = -2;
 interface SeriesState<V> {
   series: ForecastSeries;
+  /** The features of the nodes the panes show, in the order of `nodes`. */
   features: Feature[];
-  /** The nodes drawn, in the order of `features`. */
+  /** The nodes the panes show. */
   nodes: number[];
+  /** `nodes` when preparing their values failed: placed again on the next update. */
+  failed?: number[];
+  /** Every node's feature made so far, kept for when it shows again. */
+  made: globalThis.Map<number, Feature>;
+  /** The features in the source. */
+  drawn: Feature[];
   /** The time index shown, -1 for none. */
   frame: number;
   /** The time index being read, or `READ_AGAIN`. */
@@ -68,6 +76,15 @@ interface LoadedDataset<V> {
   series: SeriesState<V>[];
   /** Closed with its list or its reader: a read still under way is dropped. */
   closed: boolean;
+}
+
+/**
+ * A provider that writes a chart's datasets again (a forecast for the next
+ * hours) announces the chart anew with the times and area of the new files.
+ */
+function listVersion(chart: FBChart): string {
+  const { time, bounds } = chart[1];
+  return JSON.stringify([time?.from, time?.to, time?.values, bounds]);
 }
 
 /** A product's portrayal catalogue, as the chart provider serves it. */
@@ -87,7 +104,7 @@ export abstract class ForecastChartLayer<
   V extends object
 > implements OnDestroy {
   protected abstract readonly product: ForecastProduct;
-  /** A dense grid would hide the chart: at most this many nodes per series. */
+  /** A dense grid would hide the chart: at most this many nodes per series in a pane. */
   protected abstract readonly maxNodes: number;
   /** The node's style for its values, or none where it has no data. */
   protected abstract nodeStyle(values: V, node: number): Style | undefined;
@@ -165,6 +182,8 @@ export abstract class ForecastChartLayer<
   private layer?: VectorLayer<VectorSource<Feature>>;
   private datasets: DatasetEntry[] = [];
   private listUrl = '';
+  /** What of the chart changes when its provider writes its datasets again. */
+  private listVersion = '';
   private loaded = new globalThis.Map<
     string,
     LoadedDataset<V> | Promise<void>
@@ -180,6 +199,10 @@ export abstract class ForecastChartLayer<
   private generation = 0;
   /** Counts `closeAll`s, so a dataset opened before one is closed again, not kept. */
   private openings = 0;
+  /** The opening each dataset waits for: an older one still running commits nothing. */
+  private openingOf = new globalThis.Map<string, object>();
+  /** Files that were missing once already: a list that still names them is not read again for them. */
+  private missing = new Set<string>();
   /** The layer's copies in other map panes (the split view's second pane). */
   private twins = new Set<Layer>();
 
@@ -196,6 +219,9 @@ export abstract class ForecastChartLayer<
         this.createLayer(map, chart);
       } else if ((chart[1].url ?? '') !== this.listUrl) {
         this.restart(map, chart);
+      } else if (listVersion(chart) !== this.listVersion) {
+        // The provider rewrote the set: its datasets may have new files.
+        this.load(chart);
       }
       this.followTime(chart);
       this.layer?.setZIndex(zIndex);
@@ -313,14 +339,11 @@ export abstract class ForecastChartLayer<
   private closeAll() {
     for (const entry of this.loaded.values()) {
       if (!(entry instanceof Promise)) {
-        entry.closed = true;
-        this.forecasts.close(entry.handle);
-        for (const s of entry.series) {
-          this.seriesShown(s, s.series, undefined, -1);
-        }
+        this.close(entry);
       }
     }
     this.openings++;
+    this.openingOf.clear();
     this.loaded.clear();
     this.source.clear();
   }
@@ -328,6 +351,7 @@ export abstract class ForecastChartLayer<
   private load(chart: FBChart) {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
+    this.listVersion = listVersion(chart);
     this.start(generation).catch((err: unknown) => {
       console.warn(`${this.product} chart ${chart[0]}:`, err);
     });
@@ -355,11 +379,36 @@ export abstract class ForecastChartLayer<
     commit();
     this.catalogue = catalogue;
     this.datasets = list.datasets;
+    this.closeUnlisted();
     this.update();
   }
 
+  /** Closes the datasets the list no longer names: their files are gone. */
+  private closeUnlisted() {
+    const listed = new Set(this.datasets.map((d) => d.name));
+    for (const [name, entry] of this.loaded) {
+      if (listed.has(name)) {
+        continue;
+      }
+      this.loaded.delete(name);
+      this.openingOf.delete(name);
+      if (!(entry instanceof Promise)) {
+        this.close(entry);
+      }
+    }
+  }
+
+  private close(entry: LoadedDataset<V>) {
+    entry.closed = true;
+    this.forecasts.close(entry.handle);
+    for (const s of entry.series) {
+      this.seriesShown(s, s.series, undefined, -1);
+      this.draw(s, []);
+    }
+  }
+
   /** What each pane showing the chart sees, in lon/lat. */
-  private paneExtents() {
+  private paneExtents(): LonLatExtent[] {
     const maps = [
       this.mapComponent.getMap(),
       ...[...this.twins].map((t) => t.getMapInternal())
@@ -374,7 +423,7 @@ export abstract class ForecastChartLayer<
           map.getView().calculateExtent(size),
           'EPSG:3857',
           'EPSG:4326'
-        )
+        ) as LonLatExtent
       ];
     });
   }
@@ -384,27 +433,96 @@ export abstract class ForecastChartLayer<
     if (this.destroyed) {
       return;
     }
-    for (const d of datasetsInViews(this.datasets, this.paneExtents())) {
+    const views = this.paneExtents();
+    for (const d of datasetsInViews(this.datasets, views)) {
       if (!this.loaded.has(d.name)) {
         this.loaded.set(d.name, this.openDataset(d));
       }
     }
+    for (const entry of this.loaded.values()) {
+      if (!(entry instanceof Promise)) {
+        entry.series.forEach((s) => this.placeNodes(entry, s, views));
+      }
+    }
+  }
+
+  /** Gives the series the nodes the panes show now, drawn once their values are prepared. */
+  private placeNodes(
+    entry: LoadedDataset<V>,
+    s: SeriesState<V>,
+    views: LonLatExtent[]
+  ) {
+    const nodes = drawnNodes(s.series.geometry, this.maxNodes, views);
+    if (
+      s.failed !== s.nodes &&
+      nodes.length === s.nodes.length &&
+      nodes.every((n, i) => n === s.nodes[i])
+    ) {
+      return;
+    }
+    s.nodes = nodes;
+    s.failed = undefined;
+    s.features = nodes.map((node) => {
+      let f = s.made.get(node);
+      if (!f) {
+        f = new Feature(
+          new Point(fromLonLat(nodePosition(s.series.geometry, node)))
+        );
+        f.set('state', s);
+        f.set('node', node);
+        s.made.set(node, f);
+      }
+      return f;
+    });
+    const values = s.values;
+    const catalogue = this.catalogue;
+    if (!values || !catalogue) {
+      return;
+    }
+    const placed = () =>
+      !entry.closed && s.nodes === nodes && s.values === values;
+    this.prepareValues(catalogue, values, nodes)
+      .then(() => {
+        if (placed()) {
+          this.draw(s, s.features);
+        }
+      })
+      .catch((err: unknown) => {
+        if (placed()) {
+          s.failed = nodes;
+        }
+        console.warn(`${this.product} values:`, err);
+      });
   }
 
   private async openDataset(dataset: DatasetEntry) {
     const opening = this.openings;
-    const owned = () => !this.destroyed && opening === this.openings;
+    const ticket = {};
+    this.openingOf.set(dataset.name, ticket);
+    const owned = () =>
+      !this.destroyed &&
+      opening === this.openings &&
+      this.openingOf.get(dataset.name) === ticket;
     try {
       const res = await fetch(new URL(dataset.file, this.listUrl).href);
       if (!res.ok) {
+        if (res.status === 404 && owned() && !this.missing.has(dataset.file)) {
+          // Written again since the list was read: read the list again, once per file.
+          this.missing.add(dataset.file);
+          this.load(this.chart());
+        }
         throw new Error(`HTTP ${res.status}`);
       }
       const opened = await this.forecasts.open(
         this.product,
         new Uint8Array(await res.arrayBuffer())
       );
-      if (!owned()) {
+      if (!owned() || !this.datasets.some((d) => d.name === dataset.name)) {
         this.forecasts.close(opened.handle);
+        if (owned()) {
+          this.loaded.delete(dataset.name);
+          this.openingOf.delete(dataset.name);
+        }
         return;
       }
       const entry: LoadedDataset<V> = {
@@ -414,26 +532,21 @@ export abstract class ForecastChartLayer<
           series,
           features: [],
           nodes: [],
+          made: new globalThis.Map<number, Feature>(),
+          drawn: [],
           frame: -1,
           wanted: -1
         }))
       };
-      entry.series.forEach((s) => {
-        s.nodes = drawnNodes(s.series.geometry, this.maxNodes);
-        s.features = s.nodes.map((node) => {
-          const f = new Feature(
-            new Point(fromLonLat(nodePosition(s.series.geometry, node)))
-          );
-          f.set('state', s);
-          f.set('node', node);
-          return f;
-        });
-      });
+      const views = this.paneExtents();
+      entry.series.forEach((s) => this.placeNodes(entry, s, views));
       this.loaded.set(dataset.name, entry);
+      this.openingOf.delete(dataset.name);
       this.showFrames(entry);
     } catch (err) {
       if (owned()) {
         this.loaded.delete(dataset.name);
+        this.openingOf.delete(dataset.name);
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);
     }
@@ -462,7 +575,12 @@ export abstract class ForecastChartLayer<
           if (!wanted()) {
             return;
           }
-          await this.prepareValues(catalogue, values, s.nodes);
+          // The panes may move while the values are prepared: prepare what they show now.
+          let nodes: number[] | undefined;
+          while (wanted() && nodes !== s.nodes) {
+            nodes = s.nodes;
+            await this.prepareValues(catalogue, values, nodes);
+          }
           if (wanted()) {
             this.showValues(s, frame, values);
           }
@@ -487,15 +605,24 @@ export abstract class ForecastChartLayer<
   }
 
   private showValues(s: SeriesState<V>, frame: number, values: V | undefined) {
-    const shown = s.values !== undefined;
     s.frame = frame;
     s.values = values;
     this.seriesShown(s, s.series, values, frame);
-    if (values && !shown) {
-      this.source.addFeatures(s.features);
-    } else if (!values && shown) {
-      s.features.forEach((f) => this.source.removeFeature(f));
-    } else {
+    this.draw(s, values ? s.features : []);
+  }
+
+  /** Puts these features of the series in the source, and only these. */
+  private draw(s: SeriesState<V>, features: Feature[]) {
+    const now = new Set(features);
+    const before = new Set(s.drawn);
+    const gone = s.drawn.filter((f) => !now.has(f));
+    const added = features.filter((f) => !before.has(f));
+    s.drawn = features;
+    gone.forEach((f) => this.source.removeFeature(f));
+    if (added.length) {
+      this.source.addFeatures(added);
+    }
+    if (!gone.length && !added.length) {
       this.source.changed();
     }
   }
