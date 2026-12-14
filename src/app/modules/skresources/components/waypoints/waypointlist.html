@@ -166,7 +166,7 @@
     }
     <cdk-virtual-scroll-viewport class="vscroller" itemSize="90">
       <mat-card
-        *cdkVirtualFor="let r of filteredList(); let i= index;"
+        *cdkVirtualFor="let r of filteredList(); let i= index; trackBy: trackById"
         style="border-bottom: silver 1px outset; border-radius: unset"
       >
         @let summary = summaryOf(r[1]);
