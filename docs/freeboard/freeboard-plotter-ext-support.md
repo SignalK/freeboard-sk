@@ -15,7 +15,7 @@ Freeboard-SK. The host-agnostic contracts it implements live in:
 
 The wire contract (the JSON-RPC-over-`postMessage` bus) is the
 [`signalk-plotterext-bus`](https://www.npmjs.com/package/signalk-plotterext-bus)
-package; Freeboard depends on it (`^0.33.0`) and imports its host entry point
+package; Freeboard depends on it (`^0.34.0`) and imports its host entry point
 (`signalk-plotterext-bus/host`).
 
 ## How the host works
@@ -1705,7 +1705,7 @@ so the hand-off lives there rather than in each popover, panel, dialog and list:
 | Control | Method | Hand-off |
 | ------- | ------ | -------- |
 | Edit | `editWaypointInfo`, `editRouteInfo`, `editRegionInfo`, `showNoteEditor({ id })` | after the resource is fetched, before the dialog opens |
-| Delete | `deleteWaypoint`, `deleteRoute`, `deleteRegion`, `deleteNote` | first, before related notes are fetched or a confirmation is shown |
+| Delete | `deleteWaypoint`, `deleteRoute`, `deleteRegion`, `deleteNote` | first, before related notes are fetched or a confirmation is shown; skipped, with no fetch, when no visible action handles Delete for that kind (`mayHandleResource`) |
 
 When a handler runs, the method returns without opening anything or writing
 anything. `deleteRoute` then resolves `false`, so callers keep the route's live
@@ -1714,7 +1714,8 @@ user tapped (`at`), which becomes the target's `position`. Everywhere else
 nothing was selected and the target has no `position`; `featurePosition` is
 there only for a waypoint or a note that has a position (`handledTarget` in
 `resource-handlers.ts`). Nothing is made up for a route, a region or a note
-attached to another resource.
+attached to another resource. A route's target carries `routeId` when the
+route has a live buffer, as on any route target.
 
 Without the info panel ("Prefer info panel" off, and always on a narrow
 screen), Freeboard has no separate details view for a route or region: INFO in
@@ -1730,13 +1731,14 @@ extension API's own `route.delete`.
 ### The model
 
 - `resource-handlers.ts` (pure): `handlesOf`, `isReadOnly`, `pointPosition`,
-  `handledTarget` and `chooseHandler`. `chooseHandler` matches on the stored
+  `handledTarget`, `mayHandle` and `chooseHandler`. `chooseHandler` matches on the stored
   resource itself, never on a position, so an attached note without one is
   handled like any other. It picks the first matching action of an extension in
   manifest order and, between extensions, the lowest extension id, reporting
   the others once with a `console.warn`.
 - `PlotterExtensionService.resourceHandler` / `runResourceHandler` apply it to
-  the visible actions and invoke the winner through `invokeAction` with
+  the visible actions and invoke the winner through `runAction` (shared with
+  `invokeAction`) with
   `handles` added to the invocation (and to a `publish` action's params).
   `actionsFor` never returns a handler, so none appears in a popover or the
   context menu.
@@ -1755,7 +1757,7 @@ extension API's own `route.delete`.
 | File | Role |
 | ---- | ---- |
 | `src/app/modules/plotterext/resource-handlers.ts` | matching and the handled target |
-| `src/app/modules/plotterext/plotterext.service.ts` | `resourceHandler`, `runResourceHandler`, `actionsFor` |
+| `src/app/modules/plotterext/plotterext.service.ts` | `resourceHandler`, `runResourceHandler`, `mayHandleResource`, `actionsFor` |
 | `src/app/modules/skresources/resources.service.ts` | the hand-off in the edit and delete methods; Move restore |
 
 ## Extending the host API? Update the agent bridge
