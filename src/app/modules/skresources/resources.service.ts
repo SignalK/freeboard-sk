@@ -327,13 +327,15 @@ export class SKResourceService {
    * Hand the user's Delete on a stored resource to the extension that handles
    * it (capability `actions.handlers`). True when the host must not go on with
    * its own Delete: an extension handled it, or the resource could not be read
-   * to tell whether one does.
+   * to tell whether one does. With no handler for the kind at all, nothing
+   * is read and the host's own Delete goes ahead.
    */
   private async deleteHandedOff(
     collection: HandledCollection,
     id: string,
     at?: [number, number]
   ): Promise<boolean> {
+    if (!this.plotterExt.mayHandleResource('delete', collection)) return false;
     let resource: unknown;
     try {
       resource = await this.storedResource(collection, id);

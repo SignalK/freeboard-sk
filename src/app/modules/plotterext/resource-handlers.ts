@@ -87,13 +87,15 @@ export function pointPosition(
 /**
  * The target a handler receives for a stored resource. `at` is the point the
  * user selected when the control was chosen on the chart; away from the chart
- * nothing was selected, and the target has no `position`.
+ * nothing was selected, and the target has no `position`. `routeId` names the
+ * route's live buffer, when it has one, as on any route target.
  */
 export function handledTarget(
   collection: HandledCollection,
   id: string,
   resource: unknown,
-  at?: [number, number]
+  at?: [number, number],
+  routeId?: string
 ): HandledTarget {
   const kind = HANDLED_COLLECTIONS[collection];
   const name = (resource as StoredShape | undefined)?.name || undefined;
@@ -104,8 +106,24 @@ export function handledTarget(
     href: `/resources/${collection}/${id}`,
     ...(at ? { position: at } : {}),
     ...(name ? { name } : {}),
-    ...(featurePosition ? { featurePosition } : {})
+    ...(featurePosition ? { featurePosition } : {}),
+    ...(kind === 'route' && routeId ? { routeId } : {})
   };
+}
+
+/**
+ * Whether any of `candidates` could handle `control` on a resource of `kind`,
+ * before its `match` is known: lets the host skip reading a resource that no
+ * handler could take.
+ */
+export function mayHandle(
+  control: ActionHandles,
+  kind: HandledKind,
+  candidates: UsableAction[]
+): boolean {
+  return candidates.some(
+    (a) => handlesOf(a) === control && a.rules.some((r) => r.kind === kind)
+  );
 }
 
 /**

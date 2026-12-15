@@ -6,6 +6,7 @@ import {
   handledTarget,
   handlesOf,
   isReadOnly,
+  mayHandle,
   pointPosition
 } from './resource-handlers';
 
@@ -116,6 +117,33 @@ describe('handledTarget', () => {
       href: '/resources/notes/n1',
       name: 'Mooring ball'
     });
+  });
+  it('names a route’s live buffer, as on any route target', () => {
+    expect(
+      handledTarget('routes', 'r1', { name: 'Reef run' }, undefined, 'buf-7')
+    ).toEqual({
+      kind: 'route',
+      id: 'r1',
+      href: '/resources/routes/r1',
+      name: 'Reef run',
+      routeId: 'buf-7'
+    });
+    expect(
+      handledTarget('waypoints', 'w9', diveSite, undefined, 'buf-7')
+    ).not.toHaveProperty('routeId');
+  });
+});
+
+describe('mayHandle', () => {
+  it('is true only for an action handling the control on that kind', () => {
+    const actions = actionsOf('dive', [
+      handler('d', 'delete', [siteTypes]),
+      handler('e', 'edit', ['note'])
+    ]);
+    expect(mayHandle('delete', 'waypoint', actions)).toBe(true);
+    expect(mayHandle('delete', 'note', actions)).toBe(false);
+    expect(mayHandle('edit', 'note', actions)).toBe(true);
+    expect(mayHandle('delete', 'route', [])).toBe(false);
   });
 });
 

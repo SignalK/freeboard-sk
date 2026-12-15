@@ -9,7 +9,11 @@ import { SKResourceService } from './resources.service';
 function noHandlers(s: SKResourceService) {
   Object.defineProperty(s, 'plotterExt', {
     configurable: true,
-    value: { runResourceHandler: () => false, resourceHandler: () => undefined }
+    value: {
+      mayHandleResource: () => false,
+      runResourceHandler: () => false,
+      resourceHandler: () => undefined
+    }
   });
   Object.assign(s as unknown as Record<string, unknown>, {
     storedResource: async () => undefined

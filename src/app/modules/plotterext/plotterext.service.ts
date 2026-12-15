@@ -176,6 +176,7 @@ import {
   handledTarget,
   handlesOf,
   isReadOnly,
+  mayHandle,
   HANDLED_COLLECTIONS,
   type ActionHandles,
   type HandledCollection
@@ -590,12 +591,31 @@ export class PlotterExtensionService {
   ): boolean {
     const a = this.resourceHandler(control, collection, id, resource);
     if (!a) return false;
+    const routeId =
+      collection === 'routes'
+        ? this.routeRegistry.getForRoute(id)?.routeId
+        : undefined;
     this.runAction(a, {
       actionId: a.action.id,
-      target: handledTarget(collection, id, resource, at),
+      target: handledTarget(collection, id, resource, at, routeId),
       handles: control
     });
     return true;
+  }
+
+  /**
+   * Whether a visible action could handle `control` on a resource of this
+   * collection at all, before the resource is read.
+   */
+  mayHandleResource(
+    control: ActionHandles,
+    collection: HandledCollection
+  ): boolean {
+    return mayHandle(
+      control,
+      HANDLED_COLLECTIONS[collection],
+      this.extensionActions().filter((a) => this.actionVisible(a))
+    );
   }
 
   /**

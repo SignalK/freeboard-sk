@@ -9,7 +9,11 @@ import { SKResourceService } from './resources.service';
 function noHandlers(s: SKResourceService) {
   Object.defineProperty(s, 'plotterExt', {
     configurable: true,
-    value: { runResourceHandler: () => false, resourceHandler: () => undefined }
+    value: {
+      mayHandleResource: () => false,
+      runResourceHandler: () => false,
+      resourceHandler: () => undefined
+    }
   });
   Object.assign(s as unknown as Record<string, unknown>, {
     storedResource: async () => undefined
@@ -99,7 +103,11 @@ describe('deleteWaypoint with a handler (actions.handlers)', () => {
       showConfirm;
     const runResourceHandler = vi.fn(() => true);
     Object.defineProperty(svc, 'plotterExt', {
-      value: { runResourceHandler, resourceHandler: () => undefined }
+      value: {
+        mayHandleResource: () => true,
+        runResourceHandler,
+        resourceHandler: () => undefined
+      }
     });
     const site = { name: 'Molasses Reef' };
     (svc as unknown as { storedResource: unknown }).storedResource = async () =>
@@ -130,6 +138,7 @@ describe('deleteWaypoint with a handler (actions.handlers)', () => {
       ];
     Object.defineProperty(svc, 'plotterExt', {
       value: {
+        mayHandleResource: () => true,
         runResourceHandler: () => false,
         resourceHandler: (_c: string, _t: string, id: string) =>
           id === 'n2' ? {} : undefined
@@ -153,6 +162,13 @@ describe('a Delete the host cannot check for a handler', () => {
     const showConfirm = vi.fn();
     (svc as unknown as { app: Record<string, unknown> }).app.showConfirm =
       showConfirm;
+    Object.defineProperty(svc, 'plotterExt', {
+      value: {
+        mayHandleResource: () => true,
+        runResourceHandler: () => false,
+        resourceHandler: () => undefined
+      }
+    });
     (svc as unknown as { storedResource: unknown }).storedResource = () =>
       Promise.reject(new Error('offline'));
 
@@ -163,6 +179,23 @@ describe('a Delete the host cannot check for a handler', () => {
     expect(showConfirm).not.toHaveBeenCalled();
     expect(deleteFromServer).not.toHaveBeenCalled();
   });
+
+  it('does not read it when no extension handles Delete for the kind', async () => {
+    const { svc, deleteFromServer, parseHttpErrorResponse } = svcWithWaypoints(
+      true,
+      Promise.resolve()
+    );
+    const storedResource = vi.fn(() => Promise.reject(new Error('offline')));
+    (svc as unknown as { storedResource: unknown }).storedResource =
+      storedResource;
+
+    await svc.deleteWaypoint('w1');
+    await settled();
+
+    expect(storedResource).not.toHaveBeenCalled();
+    expect(parseHttpErrorResponse).not.toHaveBeenCalled();
+    expect(deleteFromServer).toHaveBeenCalledWith('waypoints', 'w1');
+  });
 });
 
 describe('a handled note Delete from the related-notes list', () => {
@@ -170,6 +203,7 @@ describe('a handled note Delete from the related-notes list', () => {
     const { svc } = svcWithWaypoints(true, Promise.resolve());
     Object.defineProperty(svc, 'plotterExt', {
       value: {
+        mayHandleResource: () => true,
         runResourceHandler: () => true,
         resourceHandler: () => undefined
       }
