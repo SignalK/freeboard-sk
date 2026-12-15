@@ -25,17 +25,20 @@
     "recommends": [
       "signalk-charts-provider-simple",
       "@signalk/tracks-plugin",
-      "signalk-buddylist-plugin",
+      "signalk-resource-template-manager",
       "signalk-instrument-widgets",
+      "signalk-history-widgets",
+      "signalk-basic-tide-widgets",
+      "signalk-activecaptain-structured",
       "signalk-symbol-manager",
       "@signalk/open-meteo-provider",
-      "signalk-basic-tide-widgets",
       "signalk-restricted-areas",
       "@marineyachtradar/signalk-plugin",
       "signalk-flags",
       "hoekens-anchor-alarm",
       "@signalk/collision-alerts",
-      "signalk-target-fusion"
+      "signalk-target-fusion",
+      "signalk-buddylist-plugin"
     ]
   },
   "engines": {
