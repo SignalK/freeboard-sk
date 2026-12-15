@@ -409,9 +409,9 @@ describe('PlotterExtensionService actions', () => {
         properties: {}
       }
     };
+    // Chosen away from the chart: no selected point, so no `position`.
     const siteTarget = {
       kind: 'waypoint',
-      position: [-80.3741, 25.1406],
       featurePosition: [-80.3741, 25.1406],
       id: 'w9',
       href: '/resources/waypoints/w9',
@@ -437,6 +437,18 @@ describe('PlotterExtensionService actions', () => {
               handles: 'delete',
               targets: [siteTypes],
               action: { type: 'publish', topic: 'dive.delete' }
+            },
+            {
+              id: 'edit-note',
+              title: 'Edit dive note',
+              handles: 'edit',
+              targets: [
+                {
+                  kind: 'note',
+                  match: [{ path: 'name', op: 'contains', value: '[dive]' }]
+                }
+              ],
+              action: { type: 'publish', topic: 'dive.editNote' }
             }
           ]
         } as PlotterExtensionManifest
@@ -494,6 +506,34 @@ describe('PlotterExtensionService actions', () => {
           actionId: 'delete-site',
           target: { ...siteTarget, position: [-80.37, 25.14] },
           handles: 'delete'
+        }
+      ]);
+    });
+
+    it('runs a handler on an attached note, which has no position', async () => {
+      const dive = await runtime('dive');
+      const topics: unknown[] = [];
+      await dive.subscribe(['dive.editNote'], (_n, p) => topics.push(p));
+      const note = {
+        name: '[dive] Mooring ball',
+        href: '/resources/regions/r1'
+      };
+
+      expect(service.runResourceHandler('edit', 'notes', 'n1', note)).toBe(
+        true
+      );
+      await tick();
+
+      expect(topics).toEqual([
+        {
+          actionId: 'edit-note',
+          target: {
+            kind: 'note',
+            id: 'n1',
+            href: '/resources/notes/n1',
+            name: '[dive] Mooring ball'
+          },
+          handles: 'edit'
         }
       ]);
     });

@@ -554,19 +554,19 @@ export class PlotterExtensionService {
     id: string,
     resource: unknown
   ): UsableAction | undefined {
-    if (isReadOnly(HANDLED_COLLECTIONS[collection], resource)) return undefined;
-    const sel = handledTarget(collection, id, resource);
-    if (!sel) return undefined;
+    const kind = HANDLED_COLLECTIONS[collection];
+    if (isReadOnly(kind, resource)) return undefined;
     return chooseHandler(
       control,
-      sel,
+      kind,
+      resource,
       this.extensionActions().filter((a) => this.actionVisible(a)),
       (winner, others) => {
         const key = `${control}:${[winner, ...others].join(',')}`;
         if (this.handlerConflictsWarned.has(key)) return;
         this.handlerConflictsWarned.add(key);
         console.warn(
-          `plotterext: ${control} of ${sel.target.kind} ${id} is claimed by ${[winner, ...others].join(', ')}; ${winner} handles it`
+          `plotterext: ${control} of ${kind} ${id} is claimed by ${[winner, ...others].join(', ')}; ${winner} handles it`
         );
       }
     );
@@ -589,9 +589,12 @@ export class PlotterExtensionService {
     at?: [number, number]
   ): boolean {
     const a = this.resourceHandler(control, collection, id, resource);
-    const sel = a && handledTarget(collection, id, resource, at);
-    if (!a || !sel) return false;
-    this.invokeAction(a.extension, a.action.id, sel, control);
+    if (!a) return false;
+    this.runAction(a, {
+      actionId: a.action.id,
+      target: handledTarget(collection, id, resource, at),
+      handles: control
+    });
     return true;
   }
 
@@ -601,22 +604,23 @@ export class PlotterExtensionService {
    * `action.invoked`. A panel or window the action loads has not attached
    * yet, so it is not among them; it finds the invocation in its handshake.
    */
-  invokeAction(
-    extension: string,
-    actionId: string,
-    sel: SelectedTarget,
-    handles?: ActionHandles
-  ) {
+  invokeAction(extension: string, actionId: string, sel: SelectedTarget) {
     const a = this.extensionActions().find(
       (x) => x.extension === extension && x.action.id === actionId
     );
-    const action = a?.action.action;
-    if (!a || !action || !this.actionVisible(a)) return;
-    const invocation: ActionInvocation = {
-      actionId,
-      target: sel.target,
-      ...(handles ? { handles } : {})
-    };
+    if (!a || !this.actionVisible(a)) return;
+    this.runAction(a, { actionId, target: sel.target });
+  }
+
+  /**
+   * Perform a visible action for an invocation, as a button would (a toggle
+   * opens), then tell the extension's loaded contexts with `action.invoked`.
+   */
+  private runAction(a: UsableAction, invocation: ActionInvocation) {
+    const { extension } = a;
+    const { actionId } = invocation;
+    const action = a.action.action;
+    if (!action) return;
     switch (action.type) {
       case 'publish':
       case 'sendMessage':
