@@ -561,12 +561,19 @@ export class PlotterExtensionService {
       control,
       sel,
       this.extensionActions().filter((a) => this.actionVisible(a)),
-      (winner, others) =>
+      (winner, others) => {
+        const key = `${control}:${[winner, ...others].join(',')}`;
+        if (this.handlerConflictsWarned.has(key)) return;
+        this.handlerConflictsWarned.add(key);
         console.warn(
           `plotterext: ${control} of ${sel.target.kind} ${id} is claimed by ${[winner, ...others].join(', ')}; ${winner} handles it`
-        )
+        );
+      }
     );
   }
+
+  /** Handler conflicts already reported, so each is warned once, not per click. */
+  private readonly handlerConflictsWarned = new Set<string>();
 
   /**
    * The user chose the host's Edit or Delete on a stored resource: run the
