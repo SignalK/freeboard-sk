@@ -38,7 +38,12 @@ import {
   tryDeleteHeldVertexOnHold
 } from './vertex-delete';
 import { isHandleDrag } from './handle-drag';
-import { claimHeldClick, isHeldClick, markHeldPress } from './held-press';
+import {
+  claimHeldClick,
+  type HeldPress,
+  heldPressOf,
+  markHeldPress
+} from './held-press';
 import {
   hitsAtPixel,
   type MapHits,
@@ -84,10 +89,11 @@ export interface FBClickEvent extends MapBrowserEvent<PointerEvent> {
   /** EPSG:3857-metre offset of the clicked world copy from the primary world. */
   worldOffset: number;
   /**
-   * The release of a press already delivered as a right-click (a long-press),
-   * which OpenLayers still reports as a click. See `held-press.ts`.
+   * Set when this is the release of a press already delivered as a
+   * right-click (a long-press), which OpenLayers still reports as a click.
+   * See `held-press.ts`.
    */
-  heldPress?: boolean;
+  heldPress?: HeldPress;
 }
 
 /** A right-click or long-press on the map. */
@@ -548,7 +554,7 @@ export class MapComponent implements OnInit, OnDestroy {
   private emitSingleClickEvent = pointerGesture((event) => {
     this.ngZone.run(() =>
       this.mapSingleClick.emit(
-        this.augmentClickEvent(event, isHeldClick(event.originalEvent))
+        this.augmentClickEvent(event, heldPressOf(event.originalEvent))
       )
     );
     // Consumers have now seen this click, so a vertex delete it completed is
@@ -579,7 +585,7 @@ export class MapComponent implements OnInit, OnDestroy {
   // ** add {lonlat, worldOffset, features, overlayHits, heldPress} fields to event
   private augmentClickEvent(
     event: MapBrowserEvent<PointerEvent>,
-    heldPress = false
+    heldPress?: HeldPress
   ) {
     return Object.assign(event, {
       ...hitsAtPixel(

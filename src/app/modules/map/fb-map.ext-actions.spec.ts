@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Collection, Feature } from 'ol';
+import { Collection, Feature, Map as OlMap } from 'ol';
 import { Point } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
 import { FeatureLike } from 'ol/Feature';
@@ -185,7 +185,7 @@ describe('FBMapComponent: extension actions in the chart menu', () => {
       features: [wptFeature()],
       lonlat: [279.89, 25.76],
       worldOffset: 0,
-      map: {},
+      map: new OlMap({}),
       zoom: 12
     });
     expect(cmp.contextMenu.openMenu).toHaveBeenCalled();

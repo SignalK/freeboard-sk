@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { Map, MapBrowserEvent, View } from 'ol';
 import { FBClickEvent, MapComponent } from './map.component';
+import { markHeldPressOpenedMenu } from './held-press';
 import { MapService } from './map.service';
 
 const zone = {
@@ -102,10 +103,12 @@ class Press {
 const held = (fn: ReturnType<typeof vi.fn>) =>
   fn.mock.calls.map(([e]) => (e as FBClickEvent).heldPress);
 
+const OPENED_MENU = { openedMenu: true };
+
 /**
  * A long-press acts as a right-click. Lifting the finger still makes
- * OpenLayers report a click, which is tagged as a held press so the chart can
- * tell it from a tap (#1593).
+ * OpenLayers report a click, which is tagged as a held press, with whether it
+ * opened a menu, so the chart can tell it from a tap (#1593).
  */
 describe('MapComponent: the release of a held press is tagged', () => {
   let map: Map;
@@ -113,8 +116,10 @@ describe('MapComponent: the release of a held press is tagged', () => {
   let menu: ReturnType<typeof vi.fn>;
   let clicked: ReturnType<typeof vi.fn>;
   let singleClicked: ReturnType<typeof vi.fn>;
+  let opensMenu: boolean;
 
   beforeEach(() => {
+    opensMenu = true;
     vi.useFakeTimers();
     map = new Map({ view: new View({ center: [0, 0], zoom: 2 }) });
     // A press reads its map coordinate from a rendered frame, which a map
@@ -123,7 +128,12 @@ describe('MapComponent: the release of a held press is tagged', () => {
     map.getEventPixel = () => [10, 10];
     map.forEachFeatureAtPixel = vi.fn() as typeof map.forEachFeatureAtPixel;
     cmp = mapComponent(map);
-    menu = vi.fn();
+    // Stands in for the chart, which records the menu as it opens it.
+    menu = vi.fn(() => {
+      if (opensMenu) {
+        markHeldPressOpenedMenu(map);
+      }
+    });
     clicked = vi.fn();
     singleClicked = vi.fn();
     cmp.mapContextMenu.subscribe(menu);
@@ -140,18 +150,27 @@ describe('MapComponent: the release of a held press is tagged', () => {
     new Press(map, cmp).down().up().singleClick();
 
     expect(menu).not.toHaveBeenCalled();
-    expect(held(clicked)).toEqual([false]);
-    expect(held(singleClicked)).toEqual([false]);
+    expect(held(clicked)).toEqual([undefined]);
+    expect(held(singleClicked)).toEqual([undefined]);
   });
 
-  it('tags the release of a long-press', () => {
+  it('tags the release of a long-press that opened a menu', () => {
     const press = new Press(map, cmp).down();
     vi.advanceTimersByTime(MENU_HOLD_MS);
     press.up().singleClick();
 
     expect(menu).toHaveBeenCalledOnce();
-    expect(held(clicked)).toEqual([true]);
-    expect(held(singleClicked)).toEqual([true]);
+    expect(held(clicked)).toEqual([OPENED_MENU]);
+    expect(held(singleClicked)).toEqual([OPENED_MENU]);
+  });
+
+  it('tags the release of a long-press that opened no menu', () => {
+    opensMenu = false;
+    const press = new Press(map, cmp).down();
+    vi.advanceTimersByTime(MENU_HOLD_MS);
+    press.up().singleClick();
+
+    expect(held(singleClicked)).toEqual([{ openedMenu: false }]);
   });
 
   it('tags the release of a held left mouse button', () => {
@@ -160,16 +179,18 @@ describe('MapComponent: the release of a held press is tagged', () => {
     press.up().singleClick();
 
     expect(menu).toHaveBeenCalledOnce();
-    expect(held(singleClicked)).toEqual([true]);
+    expect(held(singleClicked)).toEqual([OPENED_MENU]);
   });
 
   it("tags the release after the browser's own touch long-press menu", () => {
     const press = new Press(map, cmp).down();
     handlers(cmp).rightClickHandler(pointer('contextmenu'));
+    // The chart opens this menu from its own contextmenu listener.
+    markHeldPressOpenedMenu(map);
     press.up().singleClick();
 
-    expect(held(clicked)).toEqual([true]);
-    expect(held(singleClicked)).toEqual([true]);
+    expect(held(clicked)).toEqual([OPENED_MENU]);
+    expect(held(singleClicked)).toEqual([OPENED_MENU]);
   });
 
   it('keeps the tag on a long-press click past a quick next press', () => {
@@ -182,7 +203,7 @@ describe('MapComponent: the release of a held press is tagged', () => {
     first.singleClick();
     next.up().singleClick();
 
-    expect(held(singleClicked)).toEqual([true, false]);
+    expect(held(singleClicked)).toEqual([OPENED_MENU, undefined]);
   });
 
   it('does not carry a long-press over to the next tap', () => {
@@ -192,7 +213,7 @@ describe('MapComponent: the release of a held press is tagged', () => {
 
     new Press(map, cmp).down().up().singleClick();
 
-    expect(held(singleClicked)).toEqual([true, false]);
+    expect(held(singleClicked)).toEqual([OPENED_MENU, undefined]);
   });
 
   it('does not tag the next tap after a long-press released with no click', () => {
@@ -202,6 +223,6 @@ describe('MapComponent: the release of a held press is tagged', () => {
 
     new Press(map, cmp).down().up().singleClick();
 
-    expect(held(singleClicked)).toEqual([false]);
+    expect(held(singleClicked)).toEqual([undefined]);
   });
 });

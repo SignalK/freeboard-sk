@@ -19,12 +19,26 @@ import { gestureSeq } from './vertex-delete';
 export const HELD_PRESS_GESTURE = 'heldPressGesture';
 
 /**
+ * Map property naming the held gesture that opened a menu. Recorded as the menu
+ * opens, while the press is still down, because the menu's own state is no
+ * guide 250 ms after the release: by the `singleclick` a tap on its backdrop
+ * may already have closed it.
+ */
+export const HELD_PRESS_MENU_GESTURE = 'heldPressMenuGesture';
+
+/** What a held press did, as carried by the click its release raises. */
+export interface HeldPress {
+  /** Whether the press opened a menu, which its release must not cover. */
+  openedMenu: boolean;
+}
+
+/**
  * The clicks of held presses, keyed by the `originalEvent` they carry.
  * OpenLayers gives a gesture's `click` and its delayed `singleclick` the same
  * `originalEvent`, so the `singleclick` is recognised by that event — never by
  * a flag the next press could clear while it is still pending.
  */
-const heldClicks = new WeakSet<Event>();
+const heldClicks = new WeakMap<Event, HeldPress>();
 
 /** Mark the current gesture as a right-click, as it is delivered. */
 export function markHeldPress(map: Pick<Map, 'get' | 'set'>): void {
@@ -32,25 +46,39 @@ export function markHeldPress(map: Pick<Map, 'get' | 'set'>): void {
 }
 
 /**
- * At `click`, which OpenLayers raises synchronously on release: whether the
- * releasing gesture was held into a right-click. If so, the click is claimed
- * so its `singleclick` can be dropped too. A gesture marked here but released
+ * Record that a menu opened for the current gesture. Only a gesture already
+ * marked held counts: a mouse right-click or the menu key raises no click.
+ */
+export function markHeldPressOpenedMenu(map: Pick<Map, 'get' | 'set'>): void {
+  const seq = gestureSeq(map);
+  if (map.get(HELD_PRESS_GESTURE) === seq) {
+    map.set(HELD_PRESS_MENU_GESTURE, seq);
+  }
+}
+
+/**
+ * At `click`, which OpenLayers raises synchronously on release: what the
+ * releasing gesture did if it was held into a right-click, else `undefined`.
+ * The answer is kept for its `singleclick`. A gesture marked here but released
  * after a drag raises no click, and its stale marker can never match a later
  * gesture's id.
  */
 export function claimHeldClick(
   map: Pick<Map, 'get' | 'set'>,
   originalEvent: Event
-): boolean {
-  if (map.get(HELD_PRESS_GESTURE) !== gestureSeq(map)) {
-    return false;
+): HeldPress | undefined {
+  const seq = gestureSeq(map);
+  if (map.get(HELD_PRESS_GESTURE) !== seq) {
+    return undefined;
   }
+  const held = { openedMenu: map.get(HELD_PRESS_MENU_GESTURE) === seq };
   map.set(HELD_PRESS_GESTURE, null);
-  heldClicks.add(originalEvent);
-  return true;
+  map.set(HELD_PRESS_MENU_GESTURE, null);
+  heldClicks.set(originalEvent, held);
+  return held;
 }
 
-/** Whether a `singleclick` is the release of a held press. */
-export function isHeldClick(originalEvent: Event): boolean {
-  return heldClicks.has(originalEvent);
+/** What a held press did, if a `singleclick` is the release of one. */
+export function heldPressOf(originalEvent: Event): HeldPress | undefined {
+  return heldClicks.get(originalEvent);
 }
