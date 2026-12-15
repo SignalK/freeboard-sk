@@ -4359,13 +4359,26 @@ export class SKResourceService {
       return;
     }
     const wpt: SKWaypoint & { position?: SKPosition } = w[1];
+    const before = {
+      coordinates: wpt.feature.geometry.coordinates,
+      position: wpt.position
+    };
     wpt['feature']['geometry']['coordinates'] =
       GeoUtils.normaliseCoords(position);
     wpt.position = {
       latitude: wpt['feature']['geometry']['coordinates'][1],
       longitude: wpt['feature']['geometry']['coordinates'][0]
     };
+    // A refused move (a provider with rules about position) puts the
+    // waypoint back where the server has it, and the chart redraws it there.
     this.putToServer('waypoints', id, wpt).catch((err) => {
+      wpt.feature.geometry.coordinates = before.coordinates;
+      if (before.position) {
+        wpt.position = before.position;
+      } else {
+        delete wpt.position;
+      }
+      this.waypointCacheSignal.update((ws) => [...ws]);
       this.app.parseHttpErrorResponse(err);
     });
   }
@@ -4545,9 +4558,13 @@ export class SKResourceService {
       return;
     }
     const region = r[1];
+    const before = region.feature.geometry.coordinates;
     region['feature']['geometry']['coordinates'] =
       GeoUtils.normaliseCoords(coords);
+    // A refused edit puts the region back as the server has it.
     this.putToServer('regions', id, region).catch((err) => {
+      region.feature.geometry.coordinates = before;
+      this.regionCacheSignal.update((rs) => [...rs]);
       this.app.parseHttpErrorResponse(err);
     });
   }
@@ -5130,6 +5147,7 @@ export class SKResourceService {
       return;
     }
     const note = t[1];
+    const before = note.position;
     position = GeoUtils.normaliseCoords(position);
     note['position'] = { latitude: position[1], longitude: position[0] };
     // A note linked to no resource is cached with href '' (transformNote),
@@ -5142,6 +5160,9 @@ export class SKResourceService {
       await this.putToServer('notes', id, body);
       this.reopenRelatedDialog();
     } catch (err) {
+      // A refused move puts the note back where the server has it.
+      note.position = before;
+      this.noteCacheSignal.update((ns) => [...ns]);
       this.app.parseHttpErrorResponse(err);
     }
   }
