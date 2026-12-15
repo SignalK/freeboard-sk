@@ -1818,7 +1818,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
           GeoUtils.normaliseCoords(e.lonlat),
           this.clickWorldOffset
         );
-      } else {
+      } else if (!e.heldPress) {
+        // A long-press placed its point already, as a right-click does.
         this.parseClickInMeasureMode(e.lonlat);
       }
     } else if (
@@ -1837,7 +1838,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
       //not interacting, a guard zone edit included
       !this.mapInteract.isDrawing() &&
       !this.mapInteract.isModifying() &&
-      !this.zoneEdit.edit()
+      !this.zoneEdit.edit() &&
+      // Lifting a long-press that opened the chart menu is not a tap (#1593).
+      !(e.heldPress && this.contextMenu.menuOpen)
     ) {
       if (!this.app.config.map.popoverMulti) {
         this.popoverClosed();

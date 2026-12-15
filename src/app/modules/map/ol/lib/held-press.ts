@@ -3,25 +3,30 @@ import { gestureSeq } from './vertex-delete';
 
 /**
  * Map property naming the gesture whose press was delivered as a right-click —
- * a long-press that opened the chart menu — or `null` when none is outstanding.
+ * a long-press, the touch form of it — or `null` when none is outstanding.
  *
  * OpenLayers decides whether a press is a click only by whether the pointer
  * moved, not by how long it was held, so lifting the finger after a long-press
  * still raises `click` and, 250 ms later, `singleclick`. Unchecked, that tap
- * opens a waypoint's details over the menu the user asked for (#1593). A mouse
- * right-click never has this problem: OpenLayers ignores button 2.
+ * opens a waypoint's details over the chart menu the long-press opened (#1593).
+ * A mouse right-click never has this problem: OpenLayers ignores button 2.
+ *
+ * The release is tagged as a held press rather than dropped: whether it still
+ * counts as a tap is the consumer's call. Where no menu opened it may be the
+ * only way to place a point, and `Draw` adds a vertex on release regardless,
+ * which the route editor must still pick up.
  */
 export const HELD_PRESS_GESTURE = 'heldPressGesture';
 
 /**
- * The clicks claimed by a held press, keyed by the `originalEvent` they carry.
+ * The clicks of held presses, keyed by the `originalEvent` they carry.
  * OpenLayers gives a gesture's `click` and its delayed `singleclick` the same
  * `originalEvent`, so the `singleclick` is recognised by that event — never by
  * a flag the next press could clear while it is still pending.
  */
 const heldClicks = new WeakSet<Event>();
 
-/** Mark the current gesture as a right-click, called as the menu opens. */
+/** Mark the current gesture as a right-click, as it is delivered. */
 export function markHeldPress(map: Pick<Map, 'get' | 'set'>): void {
   map.set(HELD_PRESS_GESTURE, gestureSeq(map));
 }
@@ -45,7 +50,7 @@ export function claimHeldClick(
   return true;
 }
 
-/** Whether a `singleclick` belongs to a click a held press claimed. */
+/** Whether a `singleclick` is the release of a held press. */
 export function isHeldClick(originalEvent: Event): boolean {
   return heldClicks.has(originalEvent);
 }

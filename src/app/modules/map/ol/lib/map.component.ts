@@ -83,6 +83,11 @@ export interface FBClickEvent extends MapBrowserEvent<PointerEvent> {
   lonlat: Position;
   /** EPSG:3857-metre offset of the clicked world copy from the primary world. */
   worldOffset: number;
+  /**
+   * The release of a press already delivered as a right-click (a long-press),
+   * which OpenLayers still reports as a click. See `held-press.ts`.
+   */
+  heldPress?: boolean;
 }
 
 /** A right-click or long-press on the map. */
@@ -509,11 +514,11 @@ export class MapComponent implements OnInit, OnDestroy {
   // all the drawing queued before it, so it only runs for an event that has a
   // listener.
   private emitClickEvent = pointerGesture((event) => {
-    if (claimHeldClick(event.map, event.originalEvent)) {
-      return;
-    }
+    const heldPress = claimHeldClick(event.map, event.originalEvent);
     if (this.mapClick.observed) {
-      this.ngZone.run(() => this.mapClick.emit(this.augmentClickEvent(event)));
+      this.ngZone.run(() =>
+        this.mapClick.emit(this.augmentClickEvent(event, heldPress))
+      );
     }
   });
 
@@ -541,11 +546,11 @@ export class MapComponent implements OnInit, OnDestroy {
     });
   };
   private emitSingleClickEvent = pointerGesture((event) => {
-    if (!isHeldClick(event.originalEvent)) {
-      this.ngZone.run(() =>
-        this.mapSingleClick.emit(this.augmentClickEvent(event))
-      );
-    }
+    this.ngZone.run(() =>
+      this.mapSingleClick.emit(
+        this.augmentClickEvent(event, isHeldClick(event.originalEvent))
+      )
+    );
     // Consumers have now seen this click, so a vertex delete it completed is
     // spent and must not suppress the next one (#608).
     clearVertexDeleted(event.map);
@@ -571,8 +576,11 @@ export class MapComponent implements OnInit, OnDestroy {
     return worldCopyOffset(coordinate[0], worldWidth);
   }
 
-  // ** add {lonlat, worldOffset, features, overlayHits} fields to event
-  private augmentClickEvent(event: MapBrowserEvent<PointerEvent>) {
+  // ** add {lonlat, worldOffset, features, overlayHits, heldPress} fields to event
+  private augmentClickEvent(
+    event: MapBrowserEvent<PointerEvent>,
+    heldPress = false
+  ) {
     return Object.assign(event, {
       ...hitsAtPixel(
         event.map,
@@ -584,7 +592,8 @@ export class MapComponent implements OnInit, OnDestroy {
         )
       ),
       lonlat: toLonLat(event.coordinate) as Position,
-      worldOffset: this.worldOffsetOf(event.map, event.coordinate)
+      worldOffset: this.worldOffsetOf(event.map, event.coordinate),
+      heldPress
     });
   }
 

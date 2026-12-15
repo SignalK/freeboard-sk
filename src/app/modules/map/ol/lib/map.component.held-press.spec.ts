@@ -7,7 +7,7 @@ import {
   runInInjectionContext
 } from '@angular/core';
 import { Map, MapBrowserEvent, View } from 'ol';
-import { MapComponent } from './map.component';
+import { FBClickEvent, MapComponent } from './map.component';
 import { MapService } from './map.service';
 
 const zone = {
@@ -57,20 +57,31 @@ function pointer(type: string, pointerType = 'touch'): PointerEvent {
  * the down event as their `originalEvent`.
  */
 class Press {
-  readonly clone = pointer('pointerdown');
+  readonly clone: PointerEvent;
 
   constructor(
     private map: Map,
-    private cmp: MapComponent
-  ) {}
+    private cmp: MapComponent,
+    private pointerType = 'touch'
+  ) {
+    this.clone = pointer('pointerdown', pointerType);
+  }
 
   down() {
-    handlers(this.cmp).pointerDownHandler(pointer('pointerdown'));
+    handlers(this.cmp).pointerDownHandler(
+      pointer('pointerdown', this.pointerType)
+    );
+    return this;
+  }
+
+  /** Lift without a click, as after a drag. */
+  lift() {
+    handlers(this.cmp).pointerUpHandler(pointer('pointerup', this.pointerType));
     return this;
   }
 
   up() {
-    handlers(this.cmp).pointerUpHandler(pointer('pointerup'));
+    this.lift();
     handlers(this.cmp).emitClickEvent(this.event('click'));
     return this;
   }
@@ -88,11 +99,15 @@ class Press {
   }
 }
 
+const held = (fn: ReturnType<typeof vi.fn>) =>
+  fn.mock.calls.map(([e]) => (e as FBClickEvent).heldPress);
+
 /**
- * A long-press acts as a right-click: it opens the chart menu, and lifting the
- * finger must not then run the tap action as well (#1593).
+ * A long-press acts as a right-click. Lifting the finger still makes
+ * OpenLayers report a click, which is tagged as a held press so the chart can
+ * tell it from a tap (#1593).
  */
-describe('MapComponent: a held press opens the menu without clicking', () => {
+describe('MapComponent: the release of a held press is tagged', () => {
   let map: Map;
   let cmp: MapComponent;
   let menu: ReturnType<typeof vi.fn>;
@@ -121,57 +136,72 @@ describe('MapComponent: a held press opens the menu without clicking', () => {
     map.dispose();
   });
 
-  it('still clicks on a tap', () => {
+  it('reports a tap as a plain click', () => {
     new Press(map, cmp).down().up().singleClick();
 
     expect(menu).not.toHaveBeenCalled();
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(singleClicked).toHaveBeenCalledOnce();
+    expect(held(clicked)).toEqual([false]);
+    expect(held(singleClicked)).toEqual([false]);
   });
 
-  it('sends no click when a long-press is released', () => {
+  it('tags the release of a long-press', () => {
     const press = new Press(map, cmp).down();
     vi.advanceTimersByTime(MENU_HOLD_MS);
     press.up().singleClick();
 
     expect(menu).toHaveBeenCalledOnce();
-    expect(clicked).not.toHaveBeenCalled();
-    expect(singleClicked).not.toHaveBeenCalled();
+    expect(held(clicked)).toEqual([true]);
+    expect(held(singleClicked)).toEqual([true]);
   });
 
-  it("sends no click after the browser's own touch long-press menu", () => {
+  it('tags the release of a held left mouse button', () => {
+    const press = new Press(map, cmp, 'mouse').down();
+    vi.advanceTimersByTime(MENU_HOLD_MS);
+    press.up().singleClick();
+
+    expect(menu).toHaveBeenCalledOnce();
+    expect(held(singleClicked)).toEqual([true]);
+  });
+
+  it("tags the release after the browser's own touch long-press menu", () => {
     const press = new Press(map, cmp).down();
     handlers(cmp).rightClickHandler(pointer('contextmenu'));
     press.up().singleClick();
 
-    expect(clicked).not.toHaveBeenCalled();
-    expect(singleClicked).not.toHaveBeenCalled();
+    expect(held(clicked)).toEqual([true]);
+    expect(held(singleClicked)).toEqual([true]);
   });
 
-  it('keeps the click of a long-press suppressed past a quick next press', () => {
+  it('keeps the tag on a long-press click past a quick next press', () => {
     // OpenLayers delays singleclick by 250 ms and a new press does not cancel
     // it, so the held press's singleclick can arrive mid-way through the next.
-    const held = new Press(map, cmp).down();
+    const first = new Press(map, cmp).down();
     vi.advanceTimersByTime(MENU_HOLD_MS);
-    held.up();
+    first.up();
     const next = new Press(map, cmp).down();
-    held.singleClick();
-
-    expect(singleClicked).not.toHaveBeenCalled();
-
+    first.singleClick();
     next.up().singleClick();
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(singleClicked).toHaveBeenCalledOnce();
+
+    expect(held(singleClicked)).toEqual([true, false]);
   });
 
   it('does not carry a long-press over to the next tap', () => {
-    const held = new Press(map, cmp).down();
+    const first = new Press(map, cmp).down();
     vi.advanceTimersByTime(MENU_HOLD_MS);
-    held.up().singleClick();
+    first.up().singleClick();
 
     new Press(map, cmp).down().up().singleClick();
 
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(singleClicked).toHaveBeenCalledOnce();
+    expect(held(singleClicked)).toEqual([true, false]);
+  });
+
+  it('does not tag the next tap after a long-press released with no click', () => {
+    const first = new Press(map, cmp).down();
+    vi.advanceTimersByTime(MENU_HOLD_MS);
+    first.lift();
+
+    new Press(map, cmp).down().up().singleClick();
+
+    expect(held(singleClicked)).toEqual([false]);
   });
 });
