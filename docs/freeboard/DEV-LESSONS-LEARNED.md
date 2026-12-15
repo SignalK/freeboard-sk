@@ -236,8 +236,7 @@ by running the control against this service:
 range and a fixed default before calling it done — a provider that declares a tidy
 three-hour window hides all three. `src/app/lib/chart-time.ts` has the worked
 version (`chartTimeFromCapabilities`, `chartTimelinePosition(…, null)` and
-`chartTimelineInstant`); the Overlays (InfoLayer) time slider has the same
-exposure and has not been hardened.
+`chartTimelineInstant`).
 
 ### Compacting a `mat-form-field` needs `::ng-deep` — component `styles` won't reach it
 
