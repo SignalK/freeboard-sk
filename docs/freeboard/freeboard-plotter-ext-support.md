@@ -82,7 +82,7 @@ package; Freeboard depends on it (`^0.32.0`) and imports its host entry point
 `resources.displayMatch`, `routes`, `charts`, `charts.time`,
 `nightMode`, `display`, `resourceGroups`, `background.iframe`, `ui`, `ui.reload`, `windows`, `panes`,
 `overlays.image`, `overlays.animated`, `overlays.data`, `actions`, `actions.overlay`,
-`map.pick`.
+`actions.handlers`, `map.pick`.
 
 (The authoritative list is `HOST_CAPABILITIES` in
 `src/app/modules/plotterext/types.ts`.)
@@ -1689,6 +1689,62 @@ it has none.
 | `src/app/modules/plotterext/actions.ts` | `overlayFeature` entries, ownership in `ruleApplies` |
 | `src/app/modules/map/fb-map.component.ts` | `overlayTargets`, the select / default / popover flow, menu and pick |
 | `dev-tools/fsk-mcp/src/manifest.ts` | the scratch layer is interactive, and the probe action targets `overlayFeature` |
+
+## The `actions.handlers` capability
+
+An action that declares `handles: "edit"` or `"delete"` takes over Freeboard's
+own Edit or Delete on the stored waypoints, notes, routes and regions it
+matches (spec: *Handling Edit and Delete*). Freeboard's controls stay where they
+are; what changes is what they do.
+
+### Where the hand-off happens
+
+Every Edit and Delete control reaches one of a few `SKResourceService` methods,
+so the hand-off lives there rather than in each popover, panel, dialog and list:
+
+| Control | Method | Hand-off |
+| ------- | ------ | -------- |
+| Edit | `editWaypointInfo`, `editRouteInfo`, `editRegionInfo`, `showNoteEditor({ id })` | after the resource is fetched, before the dialog opens |
+| Delete | `deleteWaypoint`, `deleteRoute`, `deleteRegion`, `deleteNote` | first, before related notes are fetched or a confirmation is shown |
+
+When a handler runs, the method returns without opening anything or writing
+anything. `deleteRoute` then resolves `false`, so callers keep the route's live
+buffer as they do for a cancelled delete. The map popover passes the point the
+user tapped (`at`); everywhere else the target's `position` is the resource's
+own (`handledTarget` in `resource-handlers.ts`).
+
+What is **not** handed off, as the spec says: Move (popover MODIFY, the panels'
+MOVE, Route Points), an unsaved draft route (its EDIT is Save), and the
+extension API's own `route.delete`.
+
+### The model
+
+- `resource-handlers.ts` (pure): `handlesOf`, `isReadOnly`, `ownPosition`,
+  `handledTarget` and `chooseHandler`, which picks the first matching action of
+  an extension in manifest order and, between extensions, the lowest extension
+  id, reporting the others with a `console.warn`.
+- `PlotterExtensionService.resourceHandler` / `runResourceHandler` apply it to
+  the visible actions and invoke the winner through `invokeAction` with
+  `handles` added to the invocation (and to a `publish` action's params).
+  `actionsFor` never returns a handler, so none appears in a popover or the
+  context menu.
+- `SKResourceService` reaches the service lazily (`injector.get`), because
+  `PlotterExtensionService` already injects it.
+- A read-only resource has no handler. The waypoint and route lists disable
+  Delete for one, as the panels and dialogs already did.
+- Deleting a resource "with its attached notes" leaves any note whose Delete is
+  handled (`unhandledNotes`).
+- A refused Move puts a waypoint, region or note back in the cache and
+  republishes it, so the chart shows it where the server has it. Routes already
+  did this.
+
+### Key files
+
+| File | Role |
+| ---- | ---- |
+| `src/app/modules/plotterext/resource-handlers.ts` | matching and the handled target |
+| `src/app/modules/plotterext/plotterext.service.ts` | `resourceHandler`, `runResourceHandler`, `actionsFor` |
+| `src/app/modules/skresources/resources.service.ts` | the hand-off in the edit and delete methods; Move restore |
 
 ## Extending the host API? Update the agent bridge
 
