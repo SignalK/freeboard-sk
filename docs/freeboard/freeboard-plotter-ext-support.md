@@ -1710,8 +1710,18 @@ so the hand-off lives there rather than in each popover, panel, dialog and list:
 When a handler runs, the method returns without opening anything or writing
 anything. `deleteRoute` then resolves `false`, so callers keep the route's live
 buffer as they do for a cancelled delete. The map popover passes the point the
-user tapped (`at`); everywhere else the target's `position` is the resource's
-own (`handledTarget` in `resource-handlers.ts`).
+user tapped (`at`), which becomes the target's `position`. Everywhere else
+nothing was selected and the target has no `position`; `featurePosition` is
+there only for a waypoint or a note that has a position (`handledTarget` in
+`resource-handlers.ts`). Nothing is made up for a route, a region or a note
+attached to another resource.
+
+Without the info panel ("Prefer info panel" off, and always on a narrow
+screen), Freeboard has no separate details view for a route or region: INFO in
+the popover (`resourceProperties`) and a list row (`handleResourceInfo`) open
+the editable `RouteDialog` / `RegionDialog`, i.e. Edit. So on a handled route or
+region they run the Edit handler too. This is deliberate: it is the only Edit
+control a phone user has for them.
 
 What is **not** handed off, as the spec says: Move (popover MODIFY, the panels'
 MOVE, Route Points), an unsaved draft route (its EDIT is Save), and the
@@ -1719,10 +1729,12 @@ extension API's own `route.delete`.
 
 ### The model
 
-- `resource-handlers.ts` (pure): `handlesOf`, `isReadOnly`, `ownPosition`,
-  `handledTarget` and `chooseHandler`, which picks the first matching action of
-  an extension in manifest order and, between extensions, the lowest extension
-  id, reporting the others with a `console.warn`.
+- `resource-handlers.ts` (pure): `handlesOf`, `isReadOnly`, `pointPosition`,
+  `handledTarget` and `chooseHandler`. `chooseHandler` matches on the stored
+  resource itself, never on a position, so an attached note without one is
+  handled like any other. It picks the first matching action of an extension in
+  manifest order and, between extensions, the lowest extension id, reporting
+  the others once with a `console.warn`.
 - `PlotterExtensionService.resourceHandler` / `runResourceHandler` apply it to
   the visible actions and invoke the winner through `invokeAction` with
   `handles` added to the invocation (and to a `publish` action's params).
