@@ -1254,7 +1254,7 @@ describe('AppFacade.resetToServerDefaults', () => {
       providers: [{ provide: SignalKClient, useValue: client }]
     });
     const app: AppFacade = TestBed.inject(AppFacade);
-    const restart = vi.spyOn(app, 'restartApp').mockImplementation(() => {});
+    const restart = vi.spyOn(app, 'restartApp').mockResolvedValue();
     return { app, client, restart };
   };
 
@@ -1541,5 +1541,125 @@ describe('AppFacade.resetToServerDefaults', () => {
     app.saveConfig();
 
     expect(localStorage.getItem(WORKING_COPY_STORAGE_KEY)).toBe(workingCopy);
+  });
+});
+
+describe('AppFacade.restartApp (#1584)', () => {
+  const STORED_CONFIG_KEY = 'freeboard_config';
+
+  /** A logged-in user, whose server saves answer only when told to */
+  const setup = async () => {
+    const saves: Array<Subject<object>> = [];
+    const client = {
+      get: vi.fn(() => EMPTY),
+      setAppId: vi.fn(),
+      setAppVersion: vi.fn(),
+      isLoggedIn: vi.fn(() => concat(of(true), NEVER)),
+      getLoginStatus: vi.fn(() => of({ status: 'loggedIn' })),
+      appDataGet: vi.fn(() => of({})),
+      appDataSet: vi.fn(() => {
+        const save = new Subject<object>();
+        saves.push(save);
+        return save;
+      }),
+      api: { get: vi.fn(() => EMPTY) }
+    };
+    TestBed.configureTestingModule({
+      providers: [{ provide: SignalKClient, useValue: client }]
+    });
+    const app: AppFacade = TestBed.inject(AppFacade);
+    await app.loadUserConfigfromServer();
+    const reload = vi.spyOn(app, 'reloadPage').mockImplementation(() => {});
+    const answer = (n: number) => {
+      saves[n].next({});
+      saves[n].complete();
+    };
+    return { app, client, reload, answer };
+  };
+
+  beforeEach(() =>
+    localStorage.setItem(STORED_CONFIG_KEY, JSON.stringify(defaultConfig()))
+  );
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.removeItem(STORED_CONFIG_KEY);
+    localStorage.removeItem(WORKING_COPY_STORAGE_KEY);
+  });
+
+  it('waits for the server save in flight before it reloads', async () => {
+    const { app, client, reload, answer } = await setup();
+    app.saveConfig();
+    expect(client.appDataSet).toHaveBeenCalledTimes(1);
+
+    const restarted = app.restartApp();
+    await Promise.resolve();
+    expect(reload).not.toHaveBeenCalled();
+
+    answer(0);
+    await restarted;
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a queued save, and waits for it, before it reloads', async () => {
+    const { app, client, reload, answer } = await setup();
+    app.saveConfig();
+    app.config.selections.charts = ['shown-just-now'];
+    app.saveConfig();
+    expect(client.appDataSet).toHaveBeenCalledTimes(1);
+
+    const restarted = app.restartApp();
+    answer(0);
+    expect(client.appDataSet).toHaveBeenCalledTimes(2);
+    expect(client.appDataSet).toHaveBeenLastCalledWith(
+      '/',
+      expect.objectContaining({
+        selections: expect.objectContaining({ charts: ['shown-just-now'] })
+      })
+    );
+    await Promise.resolve();
+    expect(reload).not.toHaveBeenCalled();
+
+    answer(1);
+    await restarted;
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a debounced save now rather than dropping it', async () => {
+    const { app, client, reload, answer } = await setup();
+    vi.useFakeTimers();
+    app.saveConfigDebounced();
+
+    const restarted = app.restartApp();
+    expect(client.appDataSet).toHaveBeenCalledTimes(1);
+    answer(0);
+    await restarted;
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    // the debounced save is not sent a second time
+    vi.runAllTimers();
+    expect(client.appDataSet).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads after the time limit when the server does not answer', async () => {
+    const { app, reload } = await setup();
+    vi.useFakeTimers();
+    app.saveConfig();
+
+    const restarted = app.restartApp();
+    await vi.advanceTimersByTimeAsync(9999);
+    expect(reload).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+    await restarted;
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads at once when nothing is waiting to be saved', async () => {
+    const { app, client, reload } = await setup();
+
+    await app.restartApp();
+
+    expect(client.appDataSet).not.toHaveBeenCalled();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
