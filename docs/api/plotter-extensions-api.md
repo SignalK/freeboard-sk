@@ -122,6 +122,7 @@ extension id (the providing plugin's id is the recommended key):
 | `buttons.visibility` | Host lets an extension show and hide its own toolbar buttons (`buttons.setVisibility`) and honours a button's `visible`. Requires `buttons`. See *Showing and hiding buttons*. |
 | `buttons.decorations` | Host draws the style, custom colours and badge an extension sets on its own toolbar buttons (`buttons.decorate`) and honours a button's manifest `style`, `colors` and `badge`. Requires `buttons`. See *Decorating buttons*. |
 | `actions`           | Host offers manifest `actions` on chart targets — points, stored resources, vessels, aids to navigation, chart features — reports the user's choice (`action.invoked`, `context.invocation`) and lets the extension show and hide its actions (`actions.setVisibility`). See *Actions*. |
+| `actions.handlers`  | Host runs an extension's `handles` actions from its own Edit and Delete controls for the stored waypoints, notes, routes and regions they match, instead of its built-in editor and delete. Requires `actions`. See *Handling Edit and Delete*. |
 | `events.publish`    | Host implements `events.publish` (extension-originated events) and the `scope` option on the `publish` button action. See *Publishing events*. |
 | `state.storage`     | Host honours the `storage` parameter of `state.get` / `state.set` (`'user'` or `'device'`) and reports it in `state.changed`. See *State storage*. |
 | `signalk.stream`    | Host streams Signal K path values to extension contexts over the message bus.                                                     |
@@ -580,6 +581,10 @@ time (see *Showing and hiding actions*).
   other targets.
 - `visible` — whether the action is offered before the extension says
   otherwise (see *Showing and hiding actions*). Default `true`.
+- `handles` — `"edit"` or `"delete"`: the action takes over the host's own
+  Edit or Delete control for the stored resources it matches, instead of being
+  offered as an extension action (capability `actions.handlers`; see *Handling
+  Edit and Delete*). A host without the capability ignores it.
 
 A host omits an action that lacks a required field, and an action none of whose
 targets it supports.
@@ -718,7 +723,9 @@ The host decides where an action appears and which gesture brings it up; the
 extension only says what it applies to. Actions are offered **on the chart**,
 for something the user selected on the map, so every target has a selected
 `position`. (Offering them from the host's lists and panels is not part of this
-version.) There, a host offers an action wherever it offers its own actions for
+version. An action that `handles` Edit or Delete is the exception: it goes
+wherever the host's own control goes — see *Handling Edit and Delete*.) There,
+a host offers an action wherever it offers its own actions for
 that target:
 
 - `position` actions in its location context menu — reached by a right-click,
@@ -827,6 +834,119 @@ await client.subscribe(['action.invoked'], (_name, inv) => show(inv))
 ```
 
 An embedding host has no manifest, so it contributes no actions.
+
+### Handling Edit and Delete
+
+A plugin that serves resources often has rules the host cannot know: a dive
+site's mooring must belong to a site, a site that still has moorings cannot be
+deleted, a guide's locked text is replaced only as a whole. With
+**`actions.handlers`** an extension takes over the host's own **Edit** and
+**Delete** for the resources it serves. The user edits and deletes them as they
+always do, and the extension enforces its rules. Capability:
+**`actions.handlers`** (requires `actions`).
+
+An action takes over a control by naming it in `handles`:
+
+```json
+{
+  "id": "divesite-edit",
+  "title": "Edit dive site",
+  "handles": "edit",
+  "targets": [
+    { "kind": "waypoint", "match": [{ "path": "type", "op": "in", "value": ["divesite:site", "divesite:subSite", "divesite:mooring"] }] }
+  ],
+  "action": { "type": "openWindow", "panel": "editor" }
+}
+```
+
+- **`handles`** is `"edit"` or `"delete"`. One action handles one control; an
+  extension that handles both declares two actions.
+- **`targets`** say which resources the action handles, as for any action.
+  Only the stored kinds `waypoint`, `note`, `route` and `region` can be
+  handled, and of routes only stored ones: a draft that was never saved stays
+  with the host. A host ignores a handler's other target entries.
+
+For a resource that a visible handler matches, the host:
+
+- **keeps its control where it is.** Edit and Delete keep their usual label,
+  icon and place — in a popover, an info panel, a resource list, wherever the
+  host offers them — and stay enabled. A host that offers Edit or Delete only
+  for some resources of a kind (those it created, say) offers them for a
+  handled resource too, wherever it offers them for its own.
+- **runs the action instead of its own.** Choosing the control performs the
+  action with the resource as its target, as *Choosing an action* describes,
+  with `handles` added to the invocation:
+  `{ actionId, target, handles: "edit" }`. The host does not open its editor,
+  does not ask the user to confirm a delete, and does not change or delete
+  anything itself. All of that is the extension's.
+- **does not offer the action anywhere else.** A handler is reached only
+  through the host's control, so the user never sees "Edit" and "Edit dive
+  site" side by side.
+
+**The target.** As for any action, the target carries `kind`, `id`, `href` and
+`name`. When the user chose the control away from the chart (in a list, say)
+nothing was selected on the map, so `position` is the resource's own: a
+waypoint's or note's position, the first point of a route or of a region's
+outer boundary.
+
+**Move stays with the host.** Moving a handled resource, or editing the points
+of a handled route or region on the chart, changes only its geometry, so the
+host does it as usual and saves through the resources API. A provider with
+rules about geometry enforces them when it receives the change. When the server
+refuses it, the host tells the user and shows the resource as the server has
+it; it never fails silently. Taking over Move is not part of this version; a
+host ignores a `handles` value it does not know.
+
+**`readOnly` still means read-only.** A resource the host shows as read-only
+(`properties.readOnly: true` on a note, `feature.properties.readOnly: true` on
+a waypoint, route or region) cannot be edited or deleted by anyone, one at a
+time: the host shows Edit and Delete disabled and never runs a handler for it.
+An extension that wants a resource kept out of the host's editor but still
+editable in its own declares a handler for it, not `readOnly`.
+
+**The host never deletes a handled resource itself.** In a step that deletes
+several resources — the notes attached to a waypoint being deleted, a bulk
+delete — the host leaves handled resources in place. An extension that wants
+attached resources gone with the one it deletes deletes them itself.
+
+**After the change.** A handler writes through the resources API (or its own
+provider). The host keeps what it shows of the resource in step with the
+server, as it does for changes made anywhere else; the extension sends nothing.
+
+**Only the user's controls are handled.** An extension's own calls — such as
+`route.delete` — are not routed to a handler, its own or another extension's.
+
+**Turning a handler off.** A hidden handler (`visible: false`, or
+`actions.setVisibility`) handles nothing, and the host's own Edit or Delete
+applies again. An extension that must keep a resource out of the host's editor
+at all times keeps its handler visible, or serves the resource `readOnly`.
+
+**When two handlers match.** Each control on a resource has at most one
+handler. Within one extension it is the first matching action in manifest
+order. Between extensions it is the one whose extension id (its key in the
+plotter extensions collection) sorts first, so every host and every load
+agrees; the host also logs a warning naming both. Template types are
+namespaced, so two extensions claiming the same resource are misconfigured.
+
+**Hosts without `actions.handlers`** ignore `handles` and offer the action like
+any other: "Edit dive site" appears beside the host's own Edit, which still
+opens the host's editor. Rules that must always hold therefore belong in the
+resource provider, which refuses a write that breaks them. A handler gives the
+user a better way to stay within those rules; it does not replace them.
+
+A delete handler usually opens a small modal window (see *Modal windows*) that
+asks the user to confirm, explains any rule that stops the delete, and deletes
+through the resources API:
+
+```js
+const client = await connectExtension()  // the window a "delete" handler opens
+
+const inv = client.context.invocation  // { actionId, target, handles: 'delete' }
+const site = await fetch(`/signalk/v2/api${inv.target.href}`).then((r) => r.json())
+const blockers = await childrenOf(inv.target.id)
+if (blockers.length) showBlocked(site, blockers)  // "Delete its 3 moorings first"
+else showConfirm(site, () => deleteSite(inv.target.href).then(() => client.call('ui.closeWindow', {})))
+```
 
 ---
 
@@ -1093,8 +1213,9 @@ handled by the protocol layer, not subscribed to.
 - `map.picked` — `{ pickId, target }` or `{ pickId, cancelled, reason }`: a pick
   the context asked for with `map.pick` ended. Delivered only to that context.
   See *Picking on the map*.
-- `action.invoked` — `{ actionId, target }`: the user chose one of the
-  extension's actions. Delivered only to the owning extension's contexts. See
+- `action.invoked` — `{ actionId, target, handles? }`: the user chose one of
+  the extension's actions, or (`handles`, capability `actions.handlers`) the
+  host's own Edit or Delete control on a resource the action handles. Delivered only to the owning extension's contexts. See
   *Actions*.
 - `nightMode.changed` — `{ enabled, auto }`: the host's night-mode state changed.
   Like the route and chart events it is **origin-transparent** — emitted for
