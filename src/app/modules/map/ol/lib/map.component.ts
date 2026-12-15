@@ -38,6 +38,7 @@ import {
   tryDeleteHeldVertexOnHold
 } from './vertex-delete';
 import { isHandleDrag } from './handle-drag';
+import { claimHeldClick, isHeldClick, markHeldPress } from './held-press';
 import {
   hitsAtPixel,
   type MapHits,
@@ -496,6 +497,8 @@ export class MapComponent implements OnInit, OnDestroy {
       event.stopPropagation();
       return;
     }
+    // The press is now a right-click, so its release must not also click.
+    markHeldPress(map);
     this.clearTouchTimer();
     this.emitRightClickEvent(map, event);
   };
@@ -506,6 +509,9 @@ export class MapComponent implements OnInit, OnDestroy {
   // all the drawing queued before it, so it only runs for an event that has a
   // listener.
   private emitClickEvent = pointerGesture((event) => {
+    if (claimHeldClick(event.map, event.originalEvent)) {
+      return;
+    }
     if (this.mapClick.observed) {
       this.ngZone.run(() => this.mapClick.emit(this.augmentClickEvent(event)));
     }
@@ -535,9 +541,11 @@ export class MapComponent implements OnInit, OnDestroy {
     });
   };
   private emitSingleClickEvent = pointerGesture((event) => {
-    this.ngZone.run(() =>
-      this.mapSingleClick.emit(this.augmentClickEvent(event))
-    );
+    if (!isHeldClick(event.originalEvent)) {
+      this.ngZone.run(() =>
+        this.mapSingleClick.emit(this.augmentClickEvent(event))
+      );
+    }
     // Consumers have now seen this click, so a vertex delete it completed is
     // spent and must not suppress the next one (#608).
     clearVertexDeleted(event.map);

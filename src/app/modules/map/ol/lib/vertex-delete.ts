@@ -36,7 +36,8 @@ export function startPointerGesture(map: Pick<Map, 'get' | 'set'>): void {
   map.set(POINTER_GESTURE_SEQ, gestureSeq(map) + 1);
 }
 
-function gestureSeq(map: Pick<Map, 'get'>): number {
+/** The id of the pointer gesture in progress (0 before the first). */
+export function gestureSeq(map: Pick<Map, 'get'>): number {
   return (map.get(POINTER_GESTURE_SEQ) as number) ?? 0;
 }
 
