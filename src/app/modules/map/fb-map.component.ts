@@ -227,6 +227,7 @@ import {
   WORLD_WIDTH_3857
 } from './route-extend';
 import { vertexDeleted } from './ol/lib/vertex-delete';
+import { markHeldPressOpenedMenu } from './ol/lib/held-press';
 import { modifiedLegIndex } from './route-modify-leg';
 import {
   drawnRouteMeta,
@@ -1818,7 +1819,8 @@ export class FBMapComponent implements OnInit, OnDestroy {
           GeoUtils.normaliseCoords(e.lonlat),
           this.clickWorldOffset
         );
-      } else {
+      } else if (!e.heldPress) {
+        // A long-press placed its point already, as a right-click does.
         this.parseClickInMeasureMode(e.lonlat);
       }
     } else if (
@@ -1837,7 +1839,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
       //not interacting, a guard zone edit included
       !this.mapInteract.isDrawing() &&
       !this.mapInteract.isModifying() &&
-      !this.zoneEdit.edit()
+      !this.zoneEdit.edit() &&
+      // Lifting a long-press that opened the chart menu is not a tap (#1593).
+      !e.heldPress?.openedMenu
     ) {
       if (!this.app.config.map.popoverMulti) {
         this.popoverClosed();
@@ -1928,7 +1932,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
         return;
       }
       this.onMapRightClick(tap, tap.map);
-      this.onContextMenu(tap.event, at, tap.zoom);
+      this.onContextMenu(tap.event, at, tap.zoom, tap.map);
     }
   }
 
@@ -1936,8 +1940,14 @@ export class FBMapComponent implements OnInit, OnDestroy {
    * Handle ol-map container context menu event
    * @param at Where the menu acts, when not where the pointer is over this
    * chart (a long press on the split view's second pane)
+   * @param map The chart pressed on, when not this one
    */
-  protected onContextMenu(e: MouseEvent, at?: Position, zoom?: number) {
+  protected onContextMenu(
+    e: MouseEvent,
+    at?: Position,
+    zoom?: number,
+    map?: OlMap
+  ) {
     this.app.debug(`onContextMenu()`, this.app.data.map.atClick);
     this.menuZoom.set(zoom ?? this.mapZoomLevel());
     if (!at && !this.mouse().xy) {
@@ -1963,6 +1973,10 @@ export class FBMapComponent implements OnInit, OnDestroy {
       : null;
     this.contextMenu.menuData = { item: where, host, ext };
     this.contextMenu.openMenu();
+    const pressed = map ?? this.olMap?.getMap();
+    if (pressed) {
+      markHeldPressOpenedMenu(pressed);
+    }
     document
       .getElementsByClassName('cdk-overlay-backdrop')[0]
       .addEventListener('contextmenu', (offEvent) => {
