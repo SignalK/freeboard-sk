@@ -127,6 +127,37 @@ describe('S-57 lookups with a text the attribute pattern drops', () => {
 });
 
 describe('S-57 new objects with their own symbol instructions', () => {
+  it('fall back to a known symbol at a point whose own symbol is unknown', () => {
+    // The symbol sprite is not loaded here, so the chosen instruction is
+    // checked rather than the drawn image.
+    const instructions = style()['GetCSSYMINS01'](
+      new Feature({
+        geometry: new Point([0, 0]),
+        layer: 'NEWOBJ',
+        SYMINS: 'SY(UNKNOWN1)'
+      })
+    );
+
+    expect(instructions).toEqual(['SY(UNKNOWN1)', 'SY(QUESMRK1)']);
+    expect(chartSymbolsXml).toContain('<name>QUESMRK1</name>');
+  });
+
+  it('draw a line whose own line style is unknown', () => {
+    const styles = style().getStyle(
+      new Feature({
+        geometry: new LineString([
+          [0, 0],
+          [1, 1]
+        ]),
+        layer: 'NEWOBJ',
+        SYMINS: 'LC(UNKNOWN1)'
+      }),
+      1
+    );
+
+    expect(hasStroke(styles)).toBe(true);
+  });
+
   it('keep an outline on an area whose own line style is unknown', () => {
     const styles = style().getStyle(
       area('NEWOBJ', { SYMINS: 'LC(UNKNOWN1)' }),
