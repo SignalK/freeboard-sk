@@ -1105,14 +1105,15 @@ export class S57Style {
   }
 
   // Whether an instruction names a line style or colour this chart knows,
-  // so it draws a line.
+  // so it draws a line. Read as getLineStyle and getComplexLineStyle read
+  // it, untrimmed, so a name only trimming would find counts as unknown.
   private drawsLine(instruction: string): boolean {
     const parts = this.instructionMatch.exec(instruction);
     if (parts?.[1] === 'LS') {
-      return !!this.s57Service.getColor(parts[2].split(',')[2]?.trim() ?? '');
+      return !!this.s57Service.getColor(parts[2].split(',')[2] ?? '');
     }
     if (parts?.[1] === 'LC') {
-      const lineStyle = this.s57Service.getLineStyle(parts[2].trim());
+      const lineStyle = this.s57Service.getLineStyle(parts[2]);
       return !!lineStyle && !!this.s57Service.getColor(lineStyle.colorName);
     }
     return false;

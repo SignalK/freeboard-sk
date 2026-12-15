@@ -158,6 +158,14 @@ describe('S-57 new objects with their own symbol instructions', () => {
     expect(hasStroke(styles)).toBe(true);
   });
 
+  it('keep an outline on an area whose own line names its colour with spaces', () => {
+    const instructions = style()['GetCSSYMINS01'](
+      area('NEWOBJ', { SYMINS: 'LS(DASH,2, CHMGD)' })
+    );
+
+    expect(instructions).toEqual(['LS(DASH,2, CHMGD)', 'LS(DASH,2,CHMGD)']);
+  });
+
   it('keep an outline on an area whose own line style is unknown', () => {
     const styles = style().getStyle(
       area('NEWOBJ', { SYMINS: 'LC(UNKNOWN1)' }),
