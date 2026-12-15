@@ -742,7 +742,9 @@ logged-in user's settings come back from the server. It runs a pending debounced
 save at once and waits for the server save under way, and one queued behind it,
 so a change an extension made just before the reload (a chart shown with
 `chart.setVisibility`, say) is kept. The wait is capped at 10 s, so a server that
-does not answer cannot block the reload. Extension contexts stay loaded, and can
+does not answer cannot block the reload. One exception: a change made while a
+settings load is running is held until the load ends, so a reload during a load
+does not wait for it and the change can be lost. Extension contexts stay loaded, and can
 still receive events, until the page unloads.
 
 `hard` is accepted and changes nothing: Freeboard has no service worker, and its
