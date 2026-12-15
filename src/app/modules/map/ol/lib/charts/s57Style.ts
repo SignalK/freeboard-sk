@@ -80,6 +80,33 @@ type TextStyleConfig = {
   offsetY: number;
 };
 
+// A TE format's one conversion (%s, %4.1lf, %03.0lf) filled with the value.
+// Precision and a 0 flag apply; a width without one pads with spaces, which
+// would only push a label off its anchor, so it is left out.
+export function formatS52Text(format: string, value: unknown): string {
+  return format.replace(
+    /%(0?)(\d*)(?:\.(\d+))?l?([sfd])/,
+    (_m, zero: string, width: string, precision: string, conversion) => {
+      const number = Number(value);
+      if (conversion === 's' || !Number.isFinite(number)) {
+        return String(value);
+      }
+      const text =
+        conversion === 'd'
+          ? Math.round(number).toFixed(0)
+          : number.toFixed(precision === undefined ? 6 : Number(precision));
+      if (zero === '' || width === '') {
+        return text;
+      }
+      const sign = text.startsWith('-') ? '-' : '';
+      return (
+        sign +
+        text.slice(sign.length).padStart(Number(width) - sign.length, '0')
+      );
+    }
+  );
+}
+
 // SY(name) or SY(name,ATTRIB), where the attribute (ORIENT) turns the
 // symbol; a feature without it shows the symbol unturned. Whole degrees, so
 // cached styles stay few.
@@ -210,7 +237,7 @@ export class S57Style {
     if (!hasValue(text) || !format) {
       return null;
     }
-    return format.replace(/%[0-9]*.?[0-9]*l?[sfd]/, String(text));
+    return formatS52Text(format, text);
   }
 
   private getTextStyleTEStyle(
