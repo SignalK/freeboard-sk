@@ -12,7 +12,7 @@ import { LineString, Point, Polygon } from 'ol/geom';
 import { Style } from 'ol/style';
 
 import { DefaultOptions, S57Service } from './s57.service';
-import { S57Style, symbolInstruction } from './s57Style';
+import { S57Style, formatS52Text, symbolInstruction } from './s57Style';
 
 const chartSymbolsXml = readFileSync(
   resolve(process.cwd(), 'src/assets/s57/chartsymbols.xml'),
@@ -162,5 +162,22 @@ describe('symbolInstruction()', () => {
     expect(symbolInstruction('FLDSTR01,ORIENT', {})).toEqual({
       name: 'FLDSTR01'
     });
+  });
+});
+
+describe('formatS52Text()', () => {
+  it('applies the precision of a number', () => {
+    expect(formatS52Text('clr %4.1lf', 12)).toBe('clr 12.0');
+    expect(formatS52Text('%4.1lf kn', 2.345)).toBe('2.3 kn');
+  });
+
+  it('pads with zeros where the format asks for them', () => {
+    expect(formatS52Text('%03.0lf deg', 5)).toBe('005 deg');
+    expect(formatS52Text('%03.0lf deg', 0)).toBe('000 deg');
+  });
+
+  it('prints text as it is', () => {
+    expect(formatS52Text('ch %s', '16')).toBe('ch 16');
+    expect(formatS52Text('%s', 0)).toBe('0');
   });
 });
