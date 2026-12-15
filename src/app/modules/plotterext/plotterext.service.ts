@@ -171,6 +171,16 @@ import {
   type SelectedTarget,
   type UsableAction
 } from './actions';
+import {
+  chooseHandler,
+  handledTarget,
+  handlesOf,
+  isReadOnly,
+  mayHandle,
+  HANDLED_COLLECTIONS,
+  type ActionHandles,
+  type HandledCollection
+} from './resource-handlers';
 import { actionButtonLabel, extensionButtonId } from './action-button';
 import { createWindowMethods, parseOpenWindow } from './window-methods';
 import { ExtWindowService } from './windows/window.service';
@@ -521,10 +531,90 @@ export class PlotterExtensionService {
     );
   }
 
-  /** The visible actions that apply to a selected target, in manifest order. */
+  /**
+   * The visible actions that apply to a selected target, in manifest order.
+   * An action that handles Edit or Delete is reached only through the host's
+   * own control, so it is never among them.
+   */
   actionsFor(sel: SelectedTarget): UsableAction[] {
     return this.extensionActions().filter(
-      (a) => this.actionVisible(a) && actionApplies(a, sel)
+      (a) => !handlesOf(a) && this.actionVisible(a) && actionApplies(a, sel)
+    );
+  }
+
+  // ---------- handled Edit and Delete (capability `actions.handlers`) ----------
+
+  /**
+   * The visible action that handles `control` on a stored resource, or
+   * undefined when the host's own Edit or Delete applies. A read-only
+   * resource has none: nobody edits or deletes it.
+   */
+  resourceHandler(
+    control: ActionHandles,
+    collection: HandledCollection,
+    id: string,
+    resource: unknown
+  ): UsableAction | undefined {
+    const kind = HANDLED_COLLECTIONS[collection];
+    if (isReadOnly(kind, resource)) return undefined;
+    return chooseHandler(
+      control,
+      kind,
+      resource,
+      this.extensionActions().filter((a) => this.actionVisible(a)),
+      (winner, others) => {
+        const key = `${control}:${[winner, ...others].join(',')}`;
+        if (this.handlerConflictsWarned.has(key)) return;
+        this.handlerConflictsWarned.add(key);
+        console.warn(
+          `plotterext: ${control} of ${kind} ${id} is claimed by ${[winner, ...others].join(', ')}; ${winner} handles it`
+        );
+      }
+    );
+  }
+
+  /** Handler conflicts already reported, so each is warned once, not per click. */
+  private readonly handlerConflictsWarned = new Set<string>();
+
+  /**
+   * The user chose the host's Edit or Delete on a stored resource: run the
+   * action that handles it, if any, and say whether one ran. When it did, the
+   * host does nothing more: no editor, no confirmation, no write. `at` is the
+   * point the user selected, when the control was chosen on the chart.
+   */
+  runResourceHandler(
+    control: ActionHandles,
+    collection: HandledCollection,
+    id: string,
+    resource: unknown,
+    at?: [number, number]
+  ): boolean {
+    const a = this.resourceHandler(control, collection, id, resource);
+    if (!a) return false;
+    const routeId =
+      collection === 'routes'
+        ? this.routeRegistry.getForRoute(id)?.routeId
+        : undefined;
+    this.runAction(a, {
+      actionId: a.action.id,
+      target: handledTarget(collection, id, resource, at, routeId),
+      handles: control
+    });
+    return true;
+  }
+
+  /**
+   * Whether a visible action could handle `control` on a resource of this
+   * collection at all, before the resource is read.
+   */
+  mayHandleResource(
+    control: ActionHandles,
+    collection: HandledCollection
+  ): boolean {
+    return mayHandle(
+      control,
+      HANDLED_COLLECTIONS[collection],
+      this.extensionActions().filter((a) => this.actionVisible(a))
     );
   }
 
@@ -538,9 +628,19 @@ export class PlotterExtensionService {
     const a = this.extensionActions().find(
       (x) => x.extension === extension && x.action.id === actionId
     );
-    const action = a?.action.action;
-    if (!a || !action || !this.actionVisible(a)) return;
-    const invocation: ActionInvocation = { actionId, target: sel.target };
+    if (!a || !this.actionVisible(a)) return;
+    this.runAction(a, { actionId, target: sel.target });
+  }
+
+  /**
+   * Perform a visible action for an invocation, as a button would (a toggle
+   * opens), then tell the extension's loaded contexts with `action.invoked`.
+   */
+  private runAction(a: UsableAction, invocation: ActionInvocation) {
+    const { extension } = a;
+    const { actionId } = invocation;
+    const action = a.action.action;
+    if (!action) return;
     switch (action.type) {
       case 'publish':
       case 'sendMessage':

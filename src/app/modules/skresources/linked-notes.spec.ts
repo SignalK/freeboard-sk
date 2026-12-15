@@ -1,6 +1,24 @@
 import { describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
 import { SKResourceService } from './resources.service';
+
+/**
+ * No extension handles Edit or Delete here (capability `actions.handlers`).
+ * `plotterExt` is a getter on the prototype, so it is defined, not assigned.
+ */
+function noHandlers(s: SKResourceService) {
+  Object.defineProperty(s, 'plotterExt', {
+    configurable: true,
+    value: {
+      mayHandleResource: () => false,
+      runResourceHandler: () => false,
+      resourceHandler: () => undefined
+    }
+  });
+  Object.assign(s as unknown as Record<string, unknown>, {
+    storedResource: async () => undefined
+  });
+}
 import { isNoteLinkedTo } from './linked-notes';
 
 /**
@@ -43,6 +61,7 @@ function svc(serverNotes: Record<string, unknown>) {
     dialog: { open },
     deleteFromServer
   });
+  noHandlers(s);
   return { s, get, open, showConfirm, deleteFromServer };
 }
 
