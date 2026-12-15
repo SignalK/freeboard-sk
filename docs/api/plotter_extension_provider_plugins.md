@@ -292,6 +292,7 @@ required and optional capabilities and lists your contributions. A real one
 | `overlays.image`    | Draw a map layer the host composites (`overlay.*`)            |
 | `overlays.data`     | Supply data + a MapLibre style the host draws on the map (`overlay.*`) |
 | `actions.overlay`   | Make your data-overlay features selectable, with your actions on them |
+| `actions.handlers`  | Take over the host's own Edit and Delete for the waypoints, notes, routes and regions you serve |
 
 **Contribution fields**
 
@@ -317,7 +318,8 @@ required and optional capabilities and lists your contributions. A real one
   `{ type: 'publish', topic, params?, scope? }` (see *Publishing your own
   events* below; `sendMessage` is its deprecated alias).
 - **Action:** `id`, `title`, `icon?`, `symbol?`, `targets`, `action` (the button action
-  types), `default?`, `visible?` — see *Adding actions to the chart* below.
+  types), `default?`, `visible?`, `handles?` — see *Adding actions to the chart* and
+  *Taking over Edit and Delete* below.
 - **Background:** `id`, `title?`, `type: 'iframe'`, `url`.
 
 **Lifecycle** controls when the host loads a context's iframe:
@@ -1288,6 +1290,56 @@ them with `overlayFeature`:
   its id, so you rarely need to look it up.
 - Only your own overlays' features are your targets; other extensions cannot
   put actions on them.
+
+### Taking over Edit and Delete
+
+A plugin that serves resources often has rules the host can't know: a dive
+site's mooring must belong to a site, a site with moorings can't be deleted.
+With `actions.handlers` you take over the host's own **Edit** and **Delete**
+for the resources you serve. The user presses the same Edit and Delete they
+always do — in a popover, an info panel, a list — and your action runs instead
+of the host's editor or delete.
+
+```jsonc
+{
+  "requires": ["actions", "panels.iframe"],
+  "optional": ["actions.handlers", "windows"],
+  "panels": [
+    { "id": "editor", "title": "Dive site", "type": "iframe", "url": "/plotterext/my-dive-sites/editor.html" },
+    { "id": "delete", "title": "Delete dive site", "type": "iframe", "url": "/plotterext/my-dive-sites/delete.html" }
+  ],
+  "actions": [
+    { "id": "edit-site", "title": "Edit dive site", "handles": "edit",
+      "targets": [{ "kind": "waypoint", "match": [{ "path": "type", "op": "in", "value": ["divesite:site", "divesite:mooring"] }] }],
+      "action": { "type": "openWindow", "panel": "editor" } },
+    { "id": "delete-site", "title": "Delete dive site", "handles": "delete",
+      "targets": [{ "kind": "waypoint", "match": [{ "path": "type", "op": "in", "value": ["divesite:site", "divesite:mooring"] }] }],
+      "action": { "type": "openWindow", "panel": "delete", "modal": true } }
+  ]
+}
+```
+
+- **One action per control.** `handles` is `"edit"` or `"delete"`; the
+  action's `targets` say which resources. Waypoints, notes, routes (stored
+  ones) and regions can be handled.
+- **The host does nothing itself.** It doesn't open its editor, confirm a
+  delete or write anything. Your panel or window does all of it, and writes
+  through the resources API. The host picks up the change like any other.
+  Delete attached notes yourself if they should go too.
+- **Read the target, as for any action.** `context.invocation` (or
+  `action.invoked`) carries `{ actionId, target, handles }`. From a list there
+  is no tap, so `target.position` is the resource's own position.
+- **Move stays with the host.** It saves the new position through the
+  resources API, so enforce position rules in your resource provider. The host
+  tells the user when the server refuses.
+- **Don't use `readOnly` to steer users to your editor.** `readOnly` means
+  nobody edits it, and the host disables Edit and Delete even with a handler.
+  Keep it for what really can't be changed.
+- **Older hosts show it as a normal action**, next to their own Edit, which
+  still opens their editor. Keep the rules that must always hold in your
+  resource provider, so a write that breaks them is refused whoever makes it.
+- **Hiding the action** (`actions.setVisibility`) gives Edit or Delete back
+  to the host.
 
 ## Asking the user to pick something
 
