@@ -1126,8 +1126,8 @@ export class S57Style {
     );
   }
 
-  // A new object's own instructions (SYMINS), with the outline or symbol
-  // S-52 gives a new object when they draw none.
+  // A new object's own instructions (SYMINS), with a new object's outline
+  // or symbol when they draw none.
   private GetCSSYMINS01(feature: FeatureLike): string[] {
     const symins = feature.getProperties()['SYMINS'];
     const retval =
@@ -1137,17 +1137,15 @@ export class S57Style {
             .map((i) => i.trim())
             .filter((i) => this.instructionMatch.test(i) && !i.startsWith('CS'))
         : [];
+    // NEWOBJ01, S-52's new-object symbol and line, is not in this symbol
+    // set, so the question mark and the magenta dashed line stand in.
     const type = feature.getGeometry()?.getType();
     if (type === 'Point' || type === 'MultiPoint') {
       if (!retval.some((i) => this.drawsSymbol(i))) {
-        retval.push('SY(NEWOBJ01)');
+        retval.push('SY(QUESMRK1)');
       }
     } else if (!retval.some((i) => this.drawsLine(i))) {
-      retval.push(
-        type === 'Polygon' || type === 'MultiPolygon'
-          ? 'LS(DASH,2,CHMGD)'
-          : 'LC(NEWOBJ01)'
-      );
+      retval.push('LS(DASH,2,CHMGD)');
     }
     return retval;
   }
