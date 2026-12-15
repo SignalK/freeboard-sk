@@ -3,6 +3,20 @@ import { of } from 'rxjs';
 import { SKResourceService } from './resources.service';
 
 /**
+ * No extension handles Edit or Delete here (capability `actions.handlers`).
+ * `plotterExt` is a getter on the prototype, so it is defined, not assigned.
+ */
+function noHandlers(s: SKResourceService) {
+  Object.defineProperty(s, 'plotterExt', {
+    configurable: true,
+    value: { runResourceHandler: () => false, resourceHandler: () => undefined }
+  });
+  Object.assign(s as unknown as Record<string, unknown>, {
+    storedResource: async () => undefined
+  });
+}
+
+/**
  * Deleting a waypoint is the one moment the app knows it is gone rather than
  * merely not loaded, so it is where its explicit show is dropped. Exercise
  * `deleteWaypoint` on a bare prototype instance with `app` and the server
@@ -22,6 +36,7 @@ function svcWithWaypoints(confirm: boolean, deleteResult: Promise<void>) {
     async () => [];
   const deleteFromServer = vi.fn(() => deleteResult);
   svc.deleteFromServer = deleteFromServer;
+  noHandlers(svc);
   return { svc, selections, parseHttpErrorResponse, deleteFromServer };
 }
 
@@ -73,5 +88,58 @@ describe('deleteWaypoint', () => {
     await settled();
 
     expect(deleteFromServer).toHaveBeenCalledWith('notes', 'n1');
+  });
+});
+
+describe('deleteWaypoint with a handler (actions.handlers)', () => {
+  it('hands the Delete over: no confirmation, nothing deleted', async () => {
+    const { svc, deleteFromServer } = svcWithWaypoints(true, Promise.resolve());
+    const showConfirm = vi.fn();
+    (svc as unknown as { app: Record<string, unknown> }).app.showConfirm =
+      showConfirm;
+    const runResourceHandler = vi.fn(() => true);
+    Object.defineProperty(svc, 'plotterExt', {
+      value: { runResourceHandler, resourceHandler: () => undefined }
+    });
+    const site = { name: 'Molasses Reef' };
+    (svc as unknown as { storedResource: unknown }).storedResource = async () =>
+      site;
+
+    await svc.deleteWaypoint('w1', [-80.37, 25.14]);
+    await settled();
+
+    expect(runResourceHandler).toHaveBeenCalledWith(
+      'delete',
+      'waypoints',
+      'w1',
+      site,
+      [-80.37, 25.14]
+    );
+    expect(showConfirm).not.toHaveBeenCalled();
+    expect(deleteFromServer).not.toHaveBeenCalled();
+  });
+
+  it('leaves an attached note whose Delete an extension handles', async () => {
+    const { svc, deleteFromServer } = svcWithWaypoints(true, Promise.resolve());
+    (svc as unknown as { app: Record<string, unknown> }).app.showConfirm = () =>
+      of({ ok: true, checked: true });
+    (svc as unknown as { fetchRelatedNotes: unknown }).fetchRelatedNotes =
+      async () => [
+        ['n1', { name: 'mine' }],
+        ['n2', { name: 'theirs' }]
+      ];
+    Object.defineProperty(svc, 'plotterExt', {
+      value: {
+        runResourceHandler: () => false,
+        resourceHandler: (_c: string, _t: string, id: string) =>
+          id === 'n2' ? {} : undefined
+      }
+    });
+
+    await svc.deleteWaypoint('w1');
+    await settled();
+
+    expect(deleteFromServer).toHaveBeenCalledWith('notes', 'n1');
+    expect(deleteFromServer).not.toHaveBeenCalledWith('notes', 'n2');
   });
 });

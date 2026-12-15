@@ -223,5 +223,10 @@ export function invocationParams(
     params && typeof params === 'object' && !Array.isArray(params)
       ? (params as Record<string, unknown>)
       : {};
-  return { ...base, actionId: invocation.actionId, target: invocation.target };
+  return {
+    ...base,
+    actionId: invocation.actionId,
+    target: invocation.target,
+    ...(invocation.handles ? { handles: invocation.handles } : {})
+  };
 }

@@ -4099,9 +4099,12 @@ export class FBMapComponent implements OnInit, OnDestroy {
     if (id === null) {
       return;
     }
+    // Where the user selected the feature, for an extension that handles its
+    // Delete (capability `actions.handlers`).
+    const at = this.overlay().target?.target.position;
     switch (type) {
       case 'waypoint':
-        this.skres.deleteWaypoint(id);
+        this.skres.deleteWaypoint(id, at);
         break;
       case 'route': {
         const b = this.routeBuffers.get(id);
@@ -4114,7 +4117,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
           // and only drop the live buffer once the server delete is confirmed so
           // a cancel/failure doesn't lose it. hiddenSaved=false so the registry's
           // hidden event reports a permanent delete, not a hide.
-          const ok = await this.skres.deleteRoute(b?.href ?? id);
+          const ok = await this.skres.deleteRoute(b?.href ?? id, at);
           if (ok && b) {
             this.routeBuffers.delete(id, false);
           }
@@ -4122,10 +4125,10 @@ export class FBMapComponent implements OnInit, OnDestroy {
         break;
       }
       case 'note':
-        this.skres.deleteNote(id);
+        this.skres.deleteNote(id, at);
         break;
       case 'region':
-        this.skres.deleteRegion(id);
+        this.skres.deleteRegion(id, at);
         break;
     }
   }
