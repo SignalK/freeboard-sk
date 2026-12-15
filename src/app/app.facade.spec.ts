@@ -1546,6 +1546,8 @@ describe('AppFacade.resetToServerDefaults', () => {
 
 describe('AppFacade.restartApp (#1584)', () => {
   const STORED_CONFIG_KEY = 'freeboard_config';
+  /** every promise hop the reload could take, so a wait that ends early shows */
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
 
   /** A logged-in user, whose server saves answer only when told to */
   const setup = async () => {
@@ -1592,7 +1594,7 @@ describe('AppFacade.restartApp (#1584)', () => {
     expect(client.appDataSet).toHaveBeenCalledTimes(1);
 
     const restarted = app.restartApp();
-    await Promise.resolve();
+    await settle();
     expect(reload).not.toHaveBeenCalled();
 
     answer(0);
@@ -1616,7 +1618,7 @@ describe('AppFacade.restartApp (#1584)', () => {
         selections: expect.objectContaining({ charts: ['shown-just-now'] })
       })
     );
-    await Promise.resolve();
+    await settle();
     expect(reload).not.toHaveBeenCalled();
 
     answer(1);
@@ -1638,6 +1640,42 @@ describe('AppFacade.restartApp (#1584)', () => {
     // the debounced save is not sent a second time
     vi.runAllTimers();
     expect(client.appDataSet).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes a debounced save started while it waits', async () => {
+    const { app, client, reload, answer } = await setup();
+    vi.useFakeTimers();
+    app.saveConfig();
+
+    const restarted = app.restartApp();
+    // a map move that lands while the first save is out
+    app.config.selections.charts = ['moved-just-now'];
+    app.saveConfigDebounced();
+    answer(0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(client.appDataSet).toHaveBeenCalledTimes(2);
+    expect(client.appDataSet).toHaveBeenLastCalledWith(
+      '/',
+      expect.objectContaining({
+        selections: expect.objectContaining({ charts: ['moved-just-now'] })
+      })
+    );
+    expect(reload).not.toHaveBeenCalled();
+
+    answer(1);
+    await restarted;
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reloads when the save before it fails', async () => {
+    const { app, reload } = await setup();
+    vi.spyOn(app, 'saveConfig').mockImplementation(() => {
+      throw new Error('QuotaExceededError');
+    });
+    app.saveConfigDebounced();
+
+    await expect(app.restartApp()).rejects.toThrow('QuotaExceededError');
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('reloads after the time limit when the server does not answer', async () => {
