@@ -123,7 +123,10 @@ const FSK: AppInfoDef = {
 
 const SERVER_APPDATA_VERSION = '1.0.0';
 
-/** how long a reset waits for each answer from the server */
+/**
+ * How long a reset waits for each answer from the server, and how long a
+ * reload waits for the settings saves under way
+ */
 const RESET_CLEAR_TIMEOUT_MS = 10000;
 
 // Development SK server host details
@@ -1326,7 +1329,7 @@ export class AppFacade extends InfoService {
 
   private async runReset(): Promise<boolean> {
     this.resettingConfig = true;
-    clearTimeout(this.saveCfgTimer);
+    this.cancelDebouncedSave();
     const loggedIn = await this.askLoggedIn();
     // a shared demo account keeps its settings; only this browser resets
     const demo = loggedIn
@@ -1346,7 +1349,8 @@ export class AppFacade extends InfoService {
       return false;
     }
     this.clearConfig();
-    this.restartApp();
+    // resettingConfig stays set, so the reload saves nothing back
+    void this.restartApp();
     return true;
   }
 
@@ -1372,15 +1376,7 @@ export class AppFacade extends InfoService {
    * the save under way does not land within the time limit.
    */
   private async userConfigStored(): Promise<boolean | undefined> {
-    let limit: ReturnType<typeof setTimeout> | undefined;
-    const settled = await Promise.race([
-      this.serverSaveSettled().then(() => true),
-      new Promise<false>((resolve) => {
-        limit = setTimeout(() => resolve(false), RESET_CLEAR_TIMEOUT_MS);
-      })
-    ]);
-    clearTimeout(limit);
-    if (!settled) {
+    if (!(await this.serverSaveSettledWithin(RESET_CLEAR_TIMEOUT_MS))) {
       return undefined;
     }
     return firstValueFrom(
@@ -1428,8 +1424,37 @@ export class AppFacade extends InfoService {
     });
   }
 
-  /** reload Freeboard so every part starts from the settings now in force */
-  restartApp() {
+  /**
+   * Reload Freeboard so every part starts from the settings now in force.
+   * A logged-in user's settings come back from the server, so a change made
+   * just before must reach it first: a debounced save runs now, and the
+   * reload waits for the server save under way, one queued behind it, and a
+   * debounced save started while it waits. A server that does not answer
+   * holds the reload up to the time limit, and a failed save never stops it.
+   *
+   * A change made while a settings load runs is held until the load ends
+   * (see saveConfig()), so a reload during a load does not wait for it.
+   */
+  async restartApp(): Promise<void> {
+    const deadline = Date.now() + RESET_CLEAR_TIMEOUT_MS;
+    try {
+      for (;;) {
+        if (this.cancelDebouncedSave()) {
+          this.saveConfig();
+        }
+        const left = deadline - Date.now();
+        if (this.serverSave === 'idle' || left <= 0) {
+          break;
+        }
+        await this.serverSaveSettledWithin(left);
+      }
+    } finally {
+      this.reloadPage();
+    }
+  }
+
+  /** Apart from restartApp() so a spec can stand in for it */
+  reloadPage() {
     window.location.reload();
   }
 
@@ -1462,6 +1487,19 @@ export class AppFacade extends InfoService {
     return this.serverSave === 'idle'
       ? Promise.resolve()
       : new Promise((settled) => this.serverSaveIdle.push(settled));
+  }
+
+  /** Whether the server save under way settles within `ms` */
+  private async serverSaveSettledWithin(ms: number): Promise<boolean> {
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const settled = await Promise.race([
+      this.serverSaveSettled().then(() => true),
+      new Promise<false>((resolve) => {
+        limit = setTimeout(() => resolve(false), ms);
+      })
+    ]);
+    clearTimeout(limit);
+    return settled;
   }
 
   private saveConfigToServer() {
@@ -1500,7 +1538,18 @@ export class AppFacade extends InfoService {
    * pans or rapid UI toggles) into a single localStorage write + server PUT. */
   saveConfigDebounced(ms = 1000) {
     clearTimeout(this.saveCfgTimer);
-    this.saveCfgTimer = setTimeout(() => this.saveConfig(), ms);
+    this.saveCfgTimer = setTimeout(() => {
+      this.saveCfgTimer = undefined;
+      this.saveConfig();
+    }, ms);
+  }
+
+  /** Cancel the debounced save; true when one was waiting to run */
+  private cancelDebouncedSave(): boolean {
+    const pending = this.saveCfgTimer !== undefined;
+    clearTimeout(this.saveCfgTimer);
+    this.saveCfgTimer = undefined;
+    return pending;
   }
 
   private configLoading = false;

@@ -733,9 +733,19 @@ extensions. A theme flip arrives from an effect on the resolved theme, which
 
 `ui.reload({ hard? })` reloads Freeboard's page, so an extension can offer a
 refresh control on a touch-only or kiosk display. The handler (a pure factory in
-`reload-methods.ts`) answers `{}` and then calls `location.reload()` on a later
-task, so the response reaches the caller before the page unloads. Embedded in
-another app, that reloads only Freeboard's frame.
+`reload-methods.ts`) answers `{}` and then, on a later task, calls
+`AppFacade.restartApp()`, so the response reaches the caller before the page
+unloads. Embedded in another app, that reloads only Freeboard's frame.
+
+`restartApp()` saves Freeboard's settings before it reloads, because a
+logged-in user's settings come back from the server. It runs a pending debounced
+save at once and waits for the server save under way, and one queued behind it,
+so a change an extension made just before the reload (a chart shown with
+`chart.setVisibility`, say) is kept. The wait is capped at 10 s, so a server that
+does not answer cannot block the reload. One exception: a change made while a
+settings load is running is held until the load ends, so a reload during a load
+does not wait for it and the change can be lost. Extension contexts stay loaded, and can
+still receive events, until the page unloads.
 
 `hard` is accepted and changes nothing: Freeboard has no service worker, and its
 bundles have hashed names, so a normal reload already fetches a new build.
