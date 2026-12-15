@@ -83,12 +83,20 @@ type TextStyleConfig = {
 // A TE format's one conversion (%s, %4.1lf, %03.0lf) filled with the value.
 // Precision and a 0 flag apply; a width without one pads with spaces, which
 // would only push a label off its anchor, so it is left out.
+const MAX_FORMAT_DIGITS = 100;
+
 export function formatS52Text(format: string, value: unknown): string {
   return format.replace(
     /%(0?)(\d*)(?:\.(\d+))?l?([sfd])/,
     (_m, zero: string, width: string, precision: string, conversion) => {
       const number = Number(value);
-      if (conversion === 's' || !Number.isFinite(number)) {
+      // toFixed takes 0 to 100 digits; a width past that is no chart label
+      if (
+        conversion === 's' ||
+        !Number.isFinite(number) ||
+        Number(precision ?? 0) > MAX_FORMAT_DIGITS ||
+        Number(width || 0) > MAX_FORMAT_DIGITS
+      ) {
         return String(value);
       }
       const text =

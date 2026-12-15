@@ -215,6 +215,11 @@ describe('formatS52Text()', () => {
     expect(formatS52Text('%03.0lf deg', 0)).toBe('000 deg');
   });
 
+  it('prints the value as it is where the format asks for too many digits', () => {
+    expect(formatS52Text('%4.101lf', 2.5)).toBe('2.5');
+    expect(formatS52Text('%0101.1lf', 2.5)).toBe('2.5');
+  });
+
   it('prints text as it is', () => {
     expect(formatS52Text('ch %s', '16')).toBe('ch 16');
     expect(formatS52Text('%s', 0)).toBe('0');
