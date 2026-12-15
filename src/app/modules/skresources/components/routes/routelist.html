@@ -124,7 +124,11 @@
               <button
                 mat-icon-button
                 (click)="itemDelete(r[0])"
-                [disabled]="r[0] === activeRoute() || disableRefresh()"
+                [disabled]="
+                  r[0] === activeRoute() ||
+                  disableRefresh() ||
+                  r[1].feature.properties?.readOnly === true
+                "
                 matTooltip="Delete Route"
                 matTooltipPosition="above"
               >
