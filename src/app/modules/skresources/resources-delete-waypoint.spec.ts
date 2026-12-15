@@ -143,3 +143,42 @@ describe('deleteWaypoint with a handler (actions.handlers)', () => {
     expect(deleteFromServer).not.toHaveBeenCalledWith('notes', 'n2');
   });
 });
+
+describe('a Delete the host cannot check for a handler', () => {
+  it('stops with the error when the resource cannot be read', async () => {
+    const { svc, deleteFromServer, parseHttpErrorResponse } = svcWithWaypoints(
+      true,
+      Promise.resolve()
+    );
+    const showConfirm = vi.fn();
+    (svc as unknown as { app: Record<string, unknown> }).app.showConfirm =
+      showConfirm;
+    (svc as unknown as { storedResource: unknown }).storedResource = () =>
+      Promise.reject(new Error('offline'));
+
+    await svc.deleteWaypoint('w1');
+    await settled();
+
+    expect(parseHttpErrorResponse).toHaveBeenCalledOnce();
+    expect(showConfirm).not.toHaveBeenCalled();
+    expect(deleteFromServer).not.toHaveBeenCalled();
+  });
+});
+
+describe('a handled note Delete from the related-notes list', () => {
+  it('forgets the list, so a later note dialog does not reopen it', async () => {
+    const { svc } = svcWithWaypoints(true, Promise.resolve());
+    Object.defineProperty(svc, 'plotterExt', {
+      value: {
+        runResourceHandler: () => true,
+        resourceHandler: () => undefined
+      }
+    });
+    const s = svc as unknown as { reOpen: unknown };
+    s.reOpen = { key: 'waypoint', value: 'w1' };
+
+    await svc.deleteNote('n1');
+
+    expect(s.reOpen).toEqual({ key: null, value: null });
+  });
+});

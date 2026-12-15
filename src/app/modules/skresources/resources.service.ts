@@ -311,29 +311,36 @@ export class SKResourceService {
 
   /**
    * The stored resource a handler is matched against: the cached copy, or the
-   * server's when it is not cached (a list can show what the map has not loaded).
+   * server's when it is not cached (a list can show what the map has not
+   * loaded). Rejects when it is not cached and cannot be fetched.
    */
   private async storedResource(
     collection: HandledCollection,
     id: string
   ): Promise<unknown> {
     return (
-      this.fromCache(collection, id)?.[1] ??
-      this.fromServer(collection, id).catch(() => undefined)
+      this.fromCache(collection, id)?.[1] ?? this.fromServer(collection, id)
     );
   }
 
   /**
    * Hand the user's Delete on a stored resource to the extension that handles
-   * it (capability `actions.handlers`). True when one did: the host then
-   * neither confirms nor deletes anything.
+   * it (capability `actions.handlers`). True when the host must not go on with
+   * its own Delete: an extension handled it, or the resource could not be read
+   * to tell whether one does.
    */
   private async deleteHandedOff(
     collection: HandledCollection,
     id: string,
     at?: [number, number]
   ): Promise<boolean> {
-    const resource = await this.storedResource(collection, id);
+    let resource: unknown;
+    try {
+      resource = await this.storedResource(collection, id);
+    } catch (err) {
+      this.app.parseHttpErrorResponse(err);
+      return true;
+    }
     return this.plotterExt.runResourceHandler(
       'delete',
       collection,
@@ -5037,6 +5044,9 @@ export class SKResourceService {
         const res = await this.fromServer('notes', e.id);
         this.app.sIsFetching.set(false);
         if (this.plotterExt.runResourceHandler('edit', 'notes', e.id, res)) {
+          // The extension's window is where the user is now: a host list
+          // reopening over it later would be stale.
+          this.reOpen = { key: null, value: null };
           return;
         }
         data.noteId = e.id;
@@ -5110,6 +5120,7 @@ export class SKResourceService {
       return;
     }
     if (await this.deleteHandedOff('notes', id, at)) {
+      this.reOpen = { key: null, value: null };
       return;
     }
     this.app
