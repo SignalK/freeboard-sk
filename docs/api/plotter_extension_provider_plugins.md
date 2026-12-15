@@ -1327,8 +1327,10 @@ of the host's editor or delete.
   through the resources API. The host picks up the change like any other.
   Delete attached notes yourself if they should go too.
 - **Read the target, as for any action.** `context.invocation` (or
-  `action.invoked`) carries `{ actionId, target, handles }`. From a list there
-  is no tap, so `target.position` is the resource's own position.
+  `action.invoked`) carries `{ actionId, target, handles }`. From a list or a
+  dialog there is no tap, so the target has no `position`. Use
+  `featurePosition` (a waypoint, a note with a position) or fetch `href`; a
+  note attached to a route or region may have no location at all.
 - **Move stays with the host.** It saves the new position through the
   resources API, so enforce position rules in your resource provider. The host
   tells the user when the server refuses.

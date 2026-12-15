@@ -670,7 +670,9 @@ Every target carries:
 - `kind` — one of the kinds above.
 - `position` — the point the user selected, `[lon, lat]`. Longitudes are
   always in `[-180, 180]`, as in *Bounding boxes*, whichever copy of the world
-  the user was looking at.
+  the user was looking at. The one target without it is a handled Edit or
+  Delete chosen away from the chart, where nothing was selected (see *Handling
+  Edit and Delete*).
 - `name` — the target's name, when the host knows one: the resource's name,
   the vessel's or aid's name, the chart feature's object name, or the overlay
   feature's `titleProperty`.
@@ -724,7 +726,8 @@ extension only says what it applies to. Actions are offered **on the chart**,
 for something the user selected on the map, so every target has a selected
 `position`. (Offering them from the host's lists and panels is not part of this
 version. An action that `handles` Edit or Delete is the exception: it goes
-wherever the host's own control goes — see *Handling Edit and Delete*.) There,
+wherever the host's own control goes, and away from the chart its target has
+no `position` — see *Handling Edit and Delete*.) There,
 a host offers an action wherever it offers its own actions for
 that target:
 
@@ -884,10 +887,14 @@ For a resource that a visible handler matches, the host:
   site" side by side.
 
 **The target.** As for any action, the target carries `kind`, `id`, `href` and
-`name`. When the user chose the control away from the chart (in a list, say)
-nothing was selected on the map, so `position` is the resource's own: a
-waypoint's or note's position, the first point of a route or of a region's
-outer boundary.
+`name`, and `featurePosition` when the resource is a point with a position of
+its own: a waypoint, or a note that has one. `position` is the point the user
+selected, so it is there when the control was chosen on the chart. Away from
+the chart (in a list or a dialog) nothing was selected, and the target has no
+`position`. A host never makes one up: not a point of a route or region, and
+not the position of the resource a note is attached to. An extension that
+needs a location takes `featurePosition` when there is one, or fetches the
+resource by its `href`.
 
 **Move stays with the host.** Moving a handled resource, or editing the points
 of a handled route or region on the chart, changes only its geometry, so the
