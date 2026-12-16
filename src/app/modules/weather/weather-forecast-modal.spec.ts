@@ -5,7 +5,7 @@ import {
   MatBottomSheetRef
 } from '@angular/material/bottom-sheet';
 import { SignalKClient } from 'signalk-client-angular';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AppFacade } from 'src/app/app.facade';
@@ -31,6 +31,7 @@ const THREE = {
 describe('WeatherForecastModal provider choice', () => {
   let calls: string[];
   let providersReply: () => Observable<unknown>;
+  let forecastReply: (path: string) => Observable<unknown>;
 
   const forecastCalls = () => calls.filter((c) => c.includes('/forecasts/'));
 
@@ -43,9 +44,32 @@ describe('WeatherForecastModal provider choice', () => {
     return fixture;
   }
 
+  async function choose(
+    fixture: Awaited<ReturnType<typeof open>>,
+    name: string
+  ) {
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLElement>('.mat-mdc-select-trigger')
+      ?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const option = Array.from(
+      document.querySelectorAll<HTMLElement>('mat-option')
+    ).find((o) => o.textContent?.includes(name));
+    expect(option).toBeDefined();
+    option?.click();
+    fixture.detectChanges();
+  }
+
+  const rowCount = (fixture: Awaited<ReturnType<typeof open>>) =>
+    (fixture.nativeElement as HTMLElement).querySelectorAll(
+      '.meteo-row:first-child .meteo-row-value'
+    ).length;
+
   beforeEach(() => {
     calls = [];
     providersReply = () => of(THREE);
+    forecastReply = () => of(FORECAST);
     TestBed.configureTestingModule({
       providers: [
         {
@@ -56,7 +80,7 @@ describe('WeatherForecastModal provider choice', () => {
                 calls.push(path);
                 return path.endsWith('/_providers')
                   ? providersReply()
-                  : of(FORECAST);
+                  : forecastReply(path);
               }
             }
           }
@@ -109,25 +133,24 @@ describe('WeatherForecastModal provider choice', () => {
 
   it('re-fetches from the chosen provider and remembers it', async () => {
     const fixture = await open();
-    (fixture.nativeElement as HTMLElement)
-      .querySelector<HTMLElement>('.mat-mdc-select-trigger')
-      ?.click();
-    fixture.detectChanges();
-    await fixture.whenStable();
-    const smhi = Array.from(
-      document.querySelectorAll<HTMLElement>('mat-option')
-    ).find((o) => o.textContent?.includes('SMHI'));
-    expect(smhi).toBeDefined();
-    smhi?.click();
-    fixture.detectChanges();
+    await choose(fixture, 'SMHI');
 
     expect(forecastCalls().at(-1)).toContain('&provider=signalk-smhi');
     expect(localStorage.getItem(FORECAST_PROVIDER_KEY)).toBe('signalk-smhi');
-    expect(
-      (fixture.nativeElement as HTMLElement).querySelectorAll(
-        '.meteo-row:first-child .meteo-row-value'
-      ).length
-    ).toBe(1);
+    expect(rowCount(fixture)).toBe(1);
+  });
+
+  it('drops a late reply from the provider switched away from', async () => {
+    const slowDmi = new Subject<unknown>();
+    forecastReply = (path) =>
+      path.includes('signalk-dmi') ? slowDmi : of(FORECAST);
+    const fixture = await open();
+    await choose(fixture, 'SMHI');
+
+    slowDmi.next([...FORECAST, ...FORECAST, ...FORECAST]);
+    fixture.detectChanges();
+
+    expect(rowCount(fixture)).toBe(1);
   });
 
   it('names a lone provider and asks for the forecast as before', async () => {
