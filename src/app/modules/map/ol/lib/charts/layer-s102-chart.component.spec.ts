@@ -1,9 +1,10 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Style } from 'ol/style';
 import type { Catalogue } from '@dirkwa/s-100/render';
+import type { S102Grid } from '@dirkwa/s-100/s102';
 
 import { AppFacade } from 'src/app/app.facade';
 import { SKStreamFacade } from 'src/app/modules';
@@ -12,9 +13,14 @@ import { S101Service } from './s101.service';
 import { S102Service } from './s102.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S102ChartLayerComponent } from './layer-s102-chart.component';
+import { drawGrids, type SurfaceStyle } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
 
 interface Entry {
+  name: string;
+  requests: number;
+  handle: unknown;
+  drawings: unknown[];
   grids: unknown[];
   verticalDatum: number;
   images: unknown[];
@@ -53,6 +59,31 @@ describe('S-102 chart palette', () => {
   let s57: { options: Options; refresh: Subject<void> };
   let layer: LayerInternals;
   let entry: Entry;
+  // What the worker holds for the dataset, which it draws.
+  let grids: S102Grid[] = [];
+  const drawn = (style: SurfaceStyle) =>
+    drawGrids(grids, 12, style).map((d) => ({
+      url: 'data:,',
+      extent: d.extent,
+      contour: d.contour
+    }));
+  let worker: {
+    draw: (handle: unknown, style: SurfaceStyle) => Promise<unknown>;
+    drop: () => void;
+    forget: () => void;
+    holds: () => boolean;
+  };
+  // The worker draws apart from the page: its drawing lands a task later.
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  const grid: S102Grid = {
+    bounds: [0, 0, 0.01, 0.01],
+    origin: [0, 0],
+    spacing: [0.01, 0.01],
+    columns: 2,
+    rows: 2,
+    depth: Float32Array.of(1, 3, 1, 3),
+    uncertainty: new Float32Array(0)
+  };
 
   const contourColor = () => layer.contourStyle?.getStroke()?.getColor();
   const changeSettings = (options: Partial<Options>) => {
@@ -63,13 +94,20 @@ describe('S-102 chart palette', () => {
   beforeEach(() => {
     night = signal(false);
     s57 = { options: { ...DefaultOptions }, refresh: new Subject<void>() };
+    grids = [];
+    worker = {
+      draw: (_handle, style) => Promise.resolve(drawn(style)),
+      drop: () => undefined,
+      forget: () => undefined,
+      holds: () => true
+    };
     TestBed.configureTestingModule({
       providers: [
         WaterLevelService,
         { provide: ChangeDetectorRef, useValue: { detach: () => undefined } },
         { provide: MapComponent, useValue: { getMap: () => undefined } },
         { provide: S101Service, useValue: {} },
-        { provide: S102Service, useValue: {} },
+        { provide: S102Service, useValue: worker },
         { provide: S57Service, useValue: s57 },
         {
           provide: AppFacade,
@@ -87,11 +125,15 @@ describe('S-102 chart palette', () => {
     // The depth shades for the default settings, as the catalogue's rules gave them.
     layer.lookups = { key: '[]', lookups: [] };
     entry = {
+      name: 'quebec',
+      handle: { worker: 1, id: 1 },
+      drawings: [],
       grids: [],
       verticalDatum: 12,
       images: [],
       contour: [],
       drawn: '',
+      requests: 0,
       shown: true,
       hiddenOrder: 0,
       maximumDisplayScale: 4000
@@ -103,99 +145,153 @@ describe('S-102 chart palette', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('keeps the charted contour when only one of two panes shows high water', () => {
+  it('keeps the charted contour when only one of two panes shows high water', async () => {
     const levels = TestBed.inject(WaterLevelService);
     const depth = 'quebec-s102';
     const both = new Set([depth, 'level']);
     const alone = new Set([depth]);
-    const position = (main: Set<string>, secondary: Set<string> | null) => {
+    const position = async (
+      main: Set<string>,
+      secondary: Set<string> | null
+    ) => {
       levels.setPlacement({ drawn: both, main, secondary });
       layer.draw(entry);
+      await settled();
     };
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
-      'data:,'
-    );
-    try {
-      entry.grids = [
-        {
-          bounds: [0, 0, 0.01, 0.01],
-          origin: [0, 0],
-          spacing: [0.01, 0.01],
-          columns: 2,
-          rows: 2,
-          depth: Float32Array.of(1, 3, 1, 3),
-          uncertainty: new Float32Array(4)
-        }
-      ];
-      entry.drawn = '';
-      position(alone, both);
-      const tide = {
-        chartId: 'level',
-        bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
-        geometry: {
-          kind: 'grid' as const,
-          origin: [0, 0] as [number, number],
-          spacing: [0.01, 0.01] as [number, number],
-          columns: 2,
-          rows: 2
-        },
-        verticalDatum: 12,
-        time: '2026-01-01T12:00:00Z',
-        height: new Float32Array(4).fill(2)
-      };
-      levels.set({}, tide);
-      changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
-      expect(entry.contour).toHaveLength(1);
-      position(both, both);
-      expect(entry.contour).toHaveLength(0);
-      position(both, alone);
-      expect(entry.contour).toHaveLength(1);
-      position(both, null);
-      expect(entry.contour).toHaveLength(0);
-    } finally {
-      vi.restoreAllMocks();
-    }
+    grids = [grid];
+    entry.grids = [grid];
+    entry.drawn = '';
+    await position(alone, both);
+    const tide = {
+      chartId: 'level',
+      bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
+      geometry: {
+        kind: 'grid' as const,
+        origin: [0, 0] as [number, number],
+        spacing: [0.01, 0.01] as [number, number],
+        columns: 2,
+        rows: 2
+      },
+      verticalDatum: 12,
+      time: '2026-01-01T12:00:00Z',
+      height: new Float32Array(4).fill(2)
+    };
+    levels.set({}, tide);
+    changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
+    await settled();
+    expect(entry.contour).toHaveLength(1);
+    await position(both, both);
+    expect(entry.contour).toHaveLength(0);
+    await position(both, alone);
+    expect(entry.contour).toHaveLength(1);
+    await position(both, null);
+    expect(entry.contour).toHaveLength(0);
   });
 
-  it('hides a surface and its contour, and shows them again as drawn', () => {
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
-      'data:,'
-    );
-    try {
-      entry.grids = [
-        {
-          bounds: [0, 0, 0.01, 0.01],
-          origin: [0, 0],
-          spacing: [0.01, 0.01],
-          columns: 2,
-          rows: 2,
-          depth: Float32Array.of(1, 3, 1, 3),
-          uncertainty: new Float32Array(0)
-        }
-      ];
-      changeSettings({ safetyDepth: 2 });
-      const [image] = entry.images as { getVisible(): boolean }[];
-      const contour = [...entry.contour];
-      expect(contour).toHaveLength(1);
-      expect(layer.contourSource.getFeatures()).toEqual(contour);
-      layer.show(entry, false);
-      expect(image.getVisible()).toBe(false);
-      expect(layer.contourSource.getFeatures()).toHaveLength(0);
-      layer.show(entry, true);
-      expect(entry.images[0]).toBe(image);
-      expect(image.getVisible()).toBe(true);
-      expect(layer.contourSource.getFeatures()).toEqual(contour);
-    } finally {
-      vi.restoreAllMocks();
-    }
+  it('hides a surface and its contour, and shows them again as drawn', async () => {
+    grids = [grid];
+    entry.grids = [grid];
+    changeSettings({ safetyDepth: 2 });
+    await settled();
+    const [image] = entry.images as { getVisible(): boolean }[];
+    const contour = [...entry.contour];
+    expect(contour).toHaveLength(1);
+    expect(layer.contourSource.getFeatures()).toEqual(contour);
+    layer.show(entry, false);
+    expect(image.getVisible()).toBe(false);
+    expect(layer.contourSource.getFeatures()).toHaveLength(0);
+    layer.show(entry, true);
+    expect(entry.images[0]).toBe(image);
+    expect(image.getVisible()).toBe(true);
+    expect(layer.contourSource.getFeatures()).toEqual(contour);
+  });
+
+  it('puts only the latest drawing on the map, whichever comes back first', async () => {
+    grids = [grid];
+    entry.grids = [grid];
+    const answers: (() => void)[] = [];
+    worker.draw = (_handle, style) =>
+      new Promise((resolve) => answers.push(() => resolve(drawn(style))));
+    changeSettings({ safetyDepth: 5 });
+    changeSettings({ safetyDepth: 2 });
+    // The drawing for 2 comes back before the one for 5 it replaced.
+    answers[1]();
+    await settled();
+    answers[0]();
+    await settled();
+    // Depths 1 and 3 cross 2 but not 5.
+    expect(entry.contour).toHaveLength(1);
+    expect(entry.images).toHaveLength(1);
+  });
+
+  it('draws a surface again for each new water level that reaches it', async () => {
+    const levels = TestBed.inject(WaterLevelService);
+    grids = [grid];
+    entry.grids = [grid];
+    const series = {};
+    const tide = (height: number, time: string) => ({
+      chartId: 'level',
+      bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
+      geometry: {
+        kind: 'grid' as const,
+        origin: [0, 0] as [number, number],
+        spacing: [0.01, 0.01] as [number, number],
+        columns: 2,
+        rows: 2
+      },
+      verticalDatum: 12,
+      time,
+      height: new Float32Array(4).fill(height)
+    });
+    changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
+    await settled();
+    expect(entry.contour).toHaveLength(1);
+    // High water: 3 m and 5 m, nothing shallower than 2 m.
+    levels.set(series, tide(2, '2026-01-01T12:00:00Z'));
+    layer.draw(entry);
+    await settled();
+    expect(entry.contour).toHaveLength(0);
+    // Half a metre below the datum: 0.5 m and 2.5 m, 2 m crossed again.
+    levels.set(series, tide(-0.5, '2026-01-01T18:00:00Z'));
+    layer.draw(entry);
+    await settled();
+    expect(entry.contour).toHaveLength(1);
+  });
+
+  it('draws again after a drawing failed', async () => {
+    grids = [grid];
+    entry.grids = [grid];
+    worker.draw = () => Promise.reject(new Error('out of memory'));
+    changeSettings({ safetyDepth: 2 });
+    await settled();
+    worker.draw = (_handle, style) => Promise.resolve(drawn(style));
+    layer.draw(entry);
+    await settled();
+    expect(entry.contour).toHaveLength(1);
+  });
+
+  it('lets go of every dataset a failed worker kept, to read them again', async () => {
+    worker.holds = () => false;
+    worker.draw = () =>
+      Promise.reject(new Error('S-102 dataset lost with its worker'));
+    layer.loaded.set('other', {
+      ...entry,
+      name: 'other',
+      images: [],
+      drawings: [],
+      contour: []
+    });
+    changeSettings({ safetyDepth: 2 });
+    await settled();
+    expect([...layer.loaded.keys()]).toEqual([]);
   });
 
   it('keeps only the four most recently hidden datasets', () => {
     const hidden = (hiddenOrder: number): Entry => ({
       ...entry,
+      name: `hidden ${hiddenOrder}`,
       images: [],
+      drawings: [],
       contour: [],
       shown: false,
       hiddenOrder
@@ -204,14 +300,14 @@ describe('S-102 chart palette', () => {
     for (let i = 1; i <= 6; i++) {
       layer.loaded.set(`hidden ${i}`, hidden(i));
     }
-    layer.loaded.set('shown', entry);
+    layer.loaded.set('quebec', entry);
     layer.dropHiddenDatasets();
     expect([...layer.loaded.keys()].sort()).toEqual([
       'hidden 3',
       'hidden 4',
       'hidden 5',
       'hidden 6',
-      'shown'
+      'quebec'
     ]);
   });
 

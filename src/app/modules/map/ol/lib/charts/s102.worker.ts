@@ -1,12 +1,21 @@
 /// <reference lib="webworker" />
-// Reads S-102 datasets and runs the S-102 portrayal catalogue off the main
-// thread: HDF5 parsing and the Lua rules both take a while.
-import { readS102 } from '@dirkwa/s-100/s102';
+// Reads S-102 datasets, draws them and runs the S-102 portrayal catalogue
+// off the main thread: HDF5 parsing, shading every node, tracing the safety
+// contour and the Lua rules all take a while. The datasets stay here; the
+// page gets their shapes, and their drawings.
+import { readS102, type S102Dataset } from '@dirkwa/s-100/s102';
+import type { CoverageImage } from '@dirkwa/s-100/coverage-fill';
 import { Portrayer, type ContextParameter } from '@dirkwa/s-100/portray';
 import { coverageDatasetToLua } from '@dirkwa/s-100/lua-data';
 import { parseInstructions } from '@dirkwa/s-100/instructions';
 
 import { LatestByKey, TaskQueue } from './portrayal-queue';
+import {
+  drawGrids,
+  gridShape,
+  type GridShape,
+  type SurfaceStyle
+} from './s102-drawing';
 
 /** What the catalogue's rules need to run. */
 export interface S102Rules {
@@ -18,9 +27,88 @@ export interface S102Rules {
   wasmUri: string;
 }
 
+/** A dataset read and kept in the worker, as the page knows it. */
+export interface S102Surface {
+  /** Names the dataset in the worker, to draw or drop it. */
+  handle: number;
+  verticalDatum: number;
+  grids: GridShape[];
+}
+
+/** One grid of a surface, drawn. */
+export interface DrawnGrid {
+  /** The image as PNG, where the worker can encode one; else its pixels. */
+  png?: Blob;
+  pixels?: CoverageImage;
+  /** West, south, east, north in degrees: where the image lies. */
+  extent: [number, number, number, number];
+  /** The safety contour, as lon/lat polylines. */
+  contour: [number, number][][];
+}
+
 export type S102Request =
   | { id: number; read: Uint8Array }
+  | { id: number; draw: { handle: number; style: SurfaceStyle } }
+  | { id: number; drop: number }
   | { id: number; portray: S102Rules; params: ContextParameter[] };
+
+const datasets = new Map<number, S102Dataset>();
+let nextHandle = 1;
+
+function read(bytes: Uint8Array): Promise<S102Surface> {
+  return readS102(bytes).then((ds) => {
+    // Only the depths are drawn: the uncertainty grids, as large, go now.
+    for (const grid of ds.grids) {
+      grid.uncertainty = new Float32Array(0);
+    }
+    const handle = nextHandle++;
+    datasets.set(handle, ds);
+    return {
+      handle,
+      verticalDatum: ds.verticalDatum,
+      grids: ds.grids.map(gridShape)
+    };
+  });
+}
+
+async function draw(handle: number, style: SurfaceStyle): Promise<DrawnGrid[]> {
+  const ds = datasets.get(handle);
+  if (!ds) {
+    throw new Error(`S-102 surface ${handle} is not here`);
+  }
+  return Promise.all(
+    drawGrids(ds.grids, ds.verticalDatum, style).map(async (d) => ({
+      ...(await encoded(d.image)),
+      extent: d.extent,
+      contour: d.contour
+    }))
+  );
+}
+
+/** The image as PNG where the worker has a canvas of its own, else as pixels. */
+async function encoded(
+  image: CoverageImage
+): Promise<Pick<DrawnGrid, 'png' | 'pixels'>> {
+  if (typeof OffscreenCanvas === 'undefined') {
+    return { pixels: image };
+  }
+  const canvas = new OffscreenCanvas(image.width, image.height);
+  const context = canvas.getContext('2d');
+  if (!context) {
+    return { pixels: image };
+  }
+  context.putImageData(
+    new ImageData(image.data, image.width, image.height),
+    0,
+    0
+  );
+  const png = await canvas.convertToBlob({ type: 'image/png' });
+  // Safari counts a canvas against its memory for canvases until it is
+  // collected: give the pixels back now.
+  canvas.width = 1;
+  canvas.height = 1;
+  return { png };
+}
 
 const DATASET = coverageDatasetToLua([{ id: '1', code: 'BathymetryCoverage' }]);
 
@@ -50,28 +138,32 @@ async function portrayLookups(rules: S102Rules, params: ContextParameter[]) {
   return coverage?.lookups ?? [];
 }
 
+const failed = (id: number) => (err: unknown) =>
+  postMessage({ id, error: String(err) });
+
 addEventListener('message', (e: MessageEvent<S102Request>) => {
   const msg = e.data;
   if ('read' in msg) {
-    readS102(msg.read).then(
-      (ds) => {
-        // Only the depths are drawn: the uncertainty grids, as large, stay
-        // here to be collected.
-        const grids = ds.grids.map((g) => ({
-          ...g,
-          uncertainty: new Float32Array(0)
-        }));
-        postMessage(
-          { id: msg.id, dataset: { ...ds, grids } },
-          grids.map((g) => g.depth.buffer)
-        );
-      },
-      (err: unknown) => postMessage({ id: msg.id, error: String(err) })
+    read(msg.read).then(
+      (surface) => postMessage({ id: msg.id, surface }),
+      failed(msg.id)
     );
+  } else if ('draw' in msg) {
+    draw(msg.draw.handle, msg.draw.style).then(
+      (drawn) =>
+        postMessage(
+          { id: msg.id, drawn },
+          drawn.flatMap((d) => (d.pixels ? [d.pixels.data.buffer] : []))
+        ),
+      failed(msg.id)
+    );
+  } else if ('drop' in msg) {
+    datasets.delete(msg.drop);
+    postMessage({ id: msg.id });
   } else {
     portray(msg.portray, msg.params).then(
       (lookups) => postMessage({ id: msg.id, lookups }),
-      (err: unknown) => postMessage({ id: msg.id, error: String(err) })
+      failed(msg.id)
     );
   }
 });

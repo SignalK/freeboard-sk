@@ -22,15 +22,11 @@ import ImageStatic from 'ol/source/ImageStatic';
 import VectorSource from 'ol/source/Vector';
 import { Stroke, Style } from 'ol/style';
 import { unByKey } from 'ol/Observable';
-import { releaseCanvas } from 'ol/dom';
 import { fromLonLat, toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
-import { coverageImage } from '@dirkwa/s-100/coverage-fill';
-import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
 import type { CoverageLookup } from '@dirkwa/s-100/instructions';
 import { scaleAt, type Catalogue } from '@dirkwa/s-100/render';
-import type { S102Grid } from '@dirkwa/s-100/s102';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
@@ -53,27 +49,45 @@ import {
   S102Service,
   surfaceIndex,
   type S102DatasetEntry,
-  type S102DatasetList
+  type S102DatasetList,
+  type SurfaceHandle,
+  type SurfaceImage
 } from './s102.service';
-import { adjustedDepths, WaterLevelService } from './water-level.service';
+import { levelsReaching, type GridShape } from './s102-drawing';
+import { WaterLevelService } from './water-level.service';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
 // Datasets out of every pane's view kept for panning back.
 const KEEP_HIDDEN_DATASETS = 4;
 
+// For how many failed workers the datasets they lost are read again at
+// once; beyond that, a worker that keeps failing as it draws waits for the
+// next move of the map.
+const PROMPT_REREADS = 3;
+
 // The layer property naming the largest display scale of a surface's dataset.
 const MAXIMUM_DISPLAY_SCALE = 'maximumDisplayScale';
 
 interface LoadedDataset {
-  grids: S102Grid[];
+  name: string;
+  /** Names the dataset in the S-102 worker, which keeps its depths. */
+  handle: SurfaceHandle;
+  grids: GridShape[];
   verticalDatum: number;
   /** Orders the surfaces: those for smaller scales lie under those for larger. */
   maximumDisplayScale: number;
   images: ImageLayer<ImageStatic>[];
+  /** What the images show, kept to give their memory back. */
+  drawings: SurfaceImage[];
   contour: Feature[];
-  /** The depth settings and water levels the images and the contour were drawn with. */
+  /**
+   * The depth settings and water levels of the last drawing asked for; the
+   * images and the contour follow once the worker has drawn it.
+   */
   drawn: string;
+  /** Counts the drawings asked for: only the latest goes on the map. */
+  requests: number;
   shown: boolean;
   /** Orders the hidden datasets: the larger, the more recently hidden. */
   hiddenOrder: number;
@@ -111,6 +125,8 @@ export class S102ChartLayerComponent implements OnDestroy {
   /** The datasets the panes showed at the last update. */
   private wanted = new Set<string>();
   private hidings = 0;
+  /** The failed workers whose datasets were read again at once. */
+  private rereads = new Set<number>();
   // One dataset at a time is read, so those the view has left by their turn are not.
   private reads = new TaskQueue();
   private moveKey?: EventsKey;
@@ -155,6 +171,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     this.refreshSub?.unsubscribe();
     this.waterLevelSub?.unsubscribe();
+    this.releaseAll();
     const map = this.mapComponent.getMap();
     if (this.group && map) {
       map.removeLayer(this.group);
@@ -215,12 +232,7 @@ export class S102ChartLayerComponent implements OnDestroy {
 
   /** The chart now lists its datasets elsewhere: drops what came from the old list. */
   private restart(map: Map, chart: FBChart) {
-    for (const entry of this.loaded.values()) {
-      if (!(entry instanceof Promise)) {
-        this.remove(entry);
-      }
-    }
-    this.loaded.clear();
+    this.releaseAll();
     this.datasets = [];
     this.catalogue = undefined;
     this.lookups = undefined;
@@ -345,10 +357,38 @@ export class S102ChartLayerComponent implements OnDestroy {
     for (const name of hiddenCellsToDrop(hidden, KEEP_HIDDEN_DATASETS)) {
       const entry = this.loaded.get(name);
       if (entry && !(entry instanceof Promise)) {
-        this.remove(entry);
+        this.release(entry);
       }
-      this.loaded.delete(name);
     }
+  }
+
+  /** Takes a dataset off the map and out of the worker. */
+  private release(entry: LoadedDataset) {
+    this.remove(entry);
+    this.loaded.delete(entry.name);
+    this.s102.drop(entry.handle);
+  }
+
+  /** Reads again the datasets a failed worker kept. */
+  private rereadLost(failed: number) {
+    for (const entry of [...this.loaded.values()]) {
+      if (!(entry instanceof Promise) && entry.handle.worker === failed) {
+        this.release(entry);
+      }
+    }
+    if (!this.rereads.has(failed) && this.rereads.size < PROMPT_REREADS) {
+      this.rereads.add(failed);
+      this.update();
+    }
+  }
+
+  private releaseAll() {
+    for (const entry of [...this.loaded.values()]) {
+      if (!(entry instanceof Promise)) {
+        this.release(entry);
+      }
+    }
+    this.loaded.clear();
   }
 
   private async loadDataset(dataset: S102DatasetEntry) {
@@ -365,6 +405,9 @@ export class S102ChartLayerComponent implements OnDestroy {
         () => this.s102.read(bytes)
       );
       if (!this.current(generation)) {
+        if (read) {
+          this.s102.drop(read.handle);
+        }
         return;
       }
       if (!read) {
@@ -372,6 +415,8 @@ export class S102ChartLayerComponent implements OnDestroy {
         return;
       }
       const entry: LoadedDataset = {
+        name: dataset.name,
+        handle: read.handle,
         grids: read.grids,
         verticalDatum: read.verticalDatum,
         // One naming no largest scale lies under every other, as it never
@@ -379,8 +424,10 @@ export class S102ChartLayerComponent implements OnDestroy {
         maximumDisplayScale:
           dataset.maximumDisplayScale ?? Number.POSITIVE_INFINITY,
         images: [],
+        drawings: [],
         contour: [],
         drawn: '',
+        requests: 0,
         shown: false,
         hiddenOrder: 0
       };
@@ -415,7 +462,10 @@ export class S102ChartLayerComponent implements OnDestroy {
     if (!shown) {
       entry.hiddenOrder = ++this.hidings;
       this.contourSource.removeFeatures(entry.contour);
-    } else if (!this.draw(entry)) {
+    } else {
+      // The contour shows with the images it was drawn with until a new
+      // drawing, if one is asked for here, replaces both.
+      this.draw(entry);
       this.contourSource.addFeatures(entry.contour);
     }
     for (const layer of entry.images) {
@@ -424,9 +474,9 @@ export class S102ChartLayerComponent implements OnDestroy {
   }
 
   /**
-   * Draws a dataset in the current depth settings, unless it is drawn so
-   * already; whether it drew. Until the catalogue's rules have given the
-   * depth shades nothing is drawn; they draw again.
+   * Has the worker draw a dataset in the current depth settings, unless that
+   * drawing was asked for already; whether it asked. Until the catalogue's
+   * rules have given the depth shades nothing is drawn; they draw again.
    */
   private draw(entry: LoadedDataset): boolean {
     const settings = this.s57.options;
@@ -448,34 +498,78 @@ export class S102ChartLayerComponent implements OnDestroy {
     // The safety contour in the catalogue's colour for it (S-52 DEPSC).
     const contourColor = palette.DEPSC ?? '#808080';
     // Depths as the water stands, where an S-104 chart on the map shows its level.
-    const depths = entry.grids.map((grid) =>
-      settings.waterLevelAdjustment
-        ? adjustedDepths(
-            grid,
-            entry.verticalDatum,
-            this.waterLevels.list(this.chart()[0])
-          )
-        : undefined
-    );
+    const levels = settings.waterLevelAdjustment
+      ? levelsReaching(
+          entry.grids,
+          entry.verticalDatum,
+          this.waterLevels.list(this.chart()[0])
+        )
+      : [];
     const key = `${depthSettingsKey(settings)}|${paletteName}|${
       this.lookups?.key ?? ''
-    }|${depths.some((d) => d) ? this.waterLevels.version : ''}`;
+    }|${levels.length ? this.waterLevels.version : ''}`;
     if (entry.drawn === key) {
       return false;
     }
-    this.contourStyle = new Style({
+    entry.drawn = key;
+    const request = ++entry.requests;
+    const contourStyle = new Style({
       stroke: new Stroke({ color: contourColor, width: SAFETY_CONTOUR_WIDTH })
     });
+    this.contourStyle = contourStyle;
+    const generation = this.generation;
+    this.s102
+      .draw(entry.handle, {
+        lookups,
+        palette,
+        safetyDepth: settings.safetyDepth,
+        levels
+      })
+      .then(
+        (images) =>
+          this.place(entry, request, generation, images, contourStyle),
+        (err: unknown) => {
+          if (
+            !this.current(generation) ||
+            this.loaded.get(entry.name) !== entry
+          ) {
+            return;
+          }
+          if (!this.s102.holds(entry.handle)) {
+            this.rereadLost(entry.handle.worker);
+          } else if (entry.requests === request) {
+            console.warn(`S-102 dataset ${entry.name}:`, err);
+            // The next redraw tries again.
+            entry.drawn = '';
+          }
+        }
+      );
+    return true;
+  }
+
+  /** Puts a drawing on the map, unless a later one was asked for or the dataset is gone. */
+  private place(
+    entry: LoadedDataset,
+    request: number,
+    generation: number,
+    images: SurfaceImage[],
+    contourStyle: Style
+  ) {
+    if (
+      !this.current(generation) ||
+      entry.requests !== request ||
+      this.loaded.get(entry.name) !== entry
+    ) {
+      images.forEach((image) => this.s102.forget(image));
+      return;
+    }
     this.remove(entry);
-    const grids = entry.grids.map((grid, i) => {
-      const depth = depths[i];
-      return depth ? { ...grid, depth } : grid;
-    });
-    entry.images = grids.map((grid) => {
+    entry.drawings = images;
+    entry.images = images.map((image) => {
       const layer = new ImageLayer({
         source: new ImageStatic({
-          url: imageUrl(grid, lookups, palette),
-          imageExtent: gridExtent(grid),
+          url: image.url,
+          imageExtent: image.extent,
           projection: 'EPSG:4326',
           // Each pixel is a grid node: blending neighbours would blur the shades' edges.
           interpolate: false
@@ -486,16 +580,20 @@ export class S102ChartLayerComponent implements OnDestroy {
       this.insertImage(layer, entry.maximumDisplayScale);
       return layer;
     });
-    entry.contour = grids.flatMap((grid) =>
-      depthContour(grid, settings.safetyDepth).map(
-        (line) => new Feature(new LineString(line.map((p) => fromLonLat(p))))
-      )
+    // Each contour keeps the colour of its drawing's palette: the images of
+    // a surface still being drawn again keep theirs too.
+    entry.contour = images.flatMap((image) =>
+      image.contour.map((line) => {
+        const feature = new Feature(
+          new LineString(line.map((p) => fromLonLat(p)))
+        );
+        feature.setStyle(contourStyle);
+        return feature;
+      })
     );
     if (entry.shown) {
       this.contourSource.addFeatures(entry.contour);
     }
-    entry.drawn = key;
-    return true;
   }
 
   private insertImage(layer: ImageLayer<ImageStatic>, scale: number) {
@@ -516,38 +614,10 @@ export class S102ChartLayerComponent implements OnDestroy {
       this.group?.getLayers().remove(layer);
       layer.dispose();
     }
+    entry.drawings.forEach((image) => this.s102.forget(image));
     this.contourSource.removeFeatures(entry.contour);
     entry.images = [];
+    entry.drawings = [];
     entry.contour = [];
   }
-}
-
-function imageUrl(
-  grid: S102Grid,
-  lookups: CoverageLookup[],
-  palette: Record<string, string>
-): string {
-  const image = coverageImage(
-    grid.depth,
-    grid.columns,
-    grid.rows,
-    lookups,
-    palette
-  );
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  const context = canvas.getContext('2d');
-  context?.putImageData(
-    new ImageData(image.data, image.width, image.height),
-    0,
-    0
-  );
-  const url = canvas.toDataURL();
-  // A canvas holds its pixels until it is collected, and Safari counts them
-  // against a page's canvas memory: give them back now.
-  if (context) {
-    releaseCanvas(context);
-  }
-  return url;
 }
