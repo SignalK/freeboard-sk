@@ -1219,8 +1219,8 @@ export class AppComponent {
     this.signalk.getLoginStatus().subscribe({
       next: (r) => {
         this.app.data.loginRequired = r.authenticationRequired ?? false;
-        // the request carries the cached token, so this is the token's
-        // state; an admin-only probe would count every non-admin as logged out
+        // the request carries the session cookie, or the token held for
+        // this session, so this is that login's state; an admin-only probe would count every non-admin as logged out
         this.app.isLoggedIn.set(r.status === 'loggedIn');
       },
       // an unreachable server leaves the login state as it is
@@ -1881,7 +1881,7 @@ export class AppComponent {
           this.signalk.login(res.user, res.pwd).subscribe({
             next: (r) => {
               // ** authenticated
-              this.app.setAuthToken((r as { token: string }).token);
+              this.app.applyLoginToken((r as { token: string }).token);
               void this.loadUserConfig().finally(() => {
                 // also when the settings stay as they were: signed in, the
                 // server may hand out resources it withheld before
@@ -1930,7 +1930,6 @@ export class AppComponent {
             }
           });
         } else {
-          this.app.hasAuthToken.set(false); // show login menu item
           this.signalk.isLoggedIn().subscribe((r: boolean) => {
             this.app.isLoggedIn.set(r);
           });

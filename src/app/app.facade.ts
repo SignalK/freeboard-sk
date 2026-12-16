@@ -129,13 +129,6 @@ const SERVER_APPDATA_VERSION = '1.0.0';
  */
 const RESET_CLEAR_TIMEOUT_MS = 10000;
 
-// Development SK server host details
-const DEV_SERVER = {
-  host: 'localhost', // host name || ip address
-  port: 3000, // port number
-  ssl: false
-};
-
 @Injectable({ providedIn: 'root' })
 export class AppFacade extends InfoService {
   // Signal K API version to use
@@ -152,9 +145,12 @@ export class AppFacade extends InfoService {
   };
 
   /**
-   * Auth token supplied for this session only (via the `token` url param).
-   * Held in memory, never written to the cookie, so a link cannot overwrite
-   * the persisted session token.
+   * Auth token held for this session only: in memory, never written
+   * anywhere. It comes from the `token` url param, or from a sign-in to a
+   * server other than the one that served the app, which its session cookie
+   * cannot reach. Served by the server it talks to, the server's HttpOnly
+   * session cookie authenticates every request and stream, so no token is
+   * held at all (#1388).
    */
   private sessionToken?: string;
 
@@ -210,7 +206,6 @@ export class AppFacade extends InfoService {
 
   // signals
   kioskMode = signal<boolean>(false); // kiosk mode flag
-  hasAuthToken = signal<boolean>(false); // auth token has been presented
   isLoggedIn = signal<boolean>(false); // logged in to SK Server
   skAuthChange = signal<string | undefined>(undefined); // Signal K cookie change event
 
@@ -406,8 +401,9 @@ export class AppFacade extends InfoService {
     /** Initialise IconRegistry */
     this.initAppIcons();
 
-    /** sets hostDef, kiosk flag and persists token */
+    /** sets hostDef, kiosk flag and session token */
     this.parseLaunchUrl();
+    this.clearLegacyTokenCookies();
 
     /** test for launch within iframe */
     if (!this.isTopWindow()) {
@@ -960,21 +956,14 @@ export class AppFacade extends InfoService {
     this.hostDef.name =
       typeof this.hostDef.params?.host !== 'undefined'
         ? this.hostDef.params.host
-        : this.devMode && DEV_SERVER.host
-          ? DEV_SERVER.host
-          : loc.hostname;
+        : loc.hostname;
 
-    this.hostDef.ssl =
-      loc.protocol === 'https:' || (this.devMode && DEV_SERVER.ssl)
-        ? true
-        : false;
+    this.hostDef.ssl = loc.protocol === 'https:';
 
     this.hostDef.port =
       typeof this.hostDef.params.port !== 'undefined'
         ? parseInt(this.hostDef.params.port)
-        : this.devMode && DEV_SERVER.port
-          ? DEV_SERVER.port
-          : parseInt(loc.port);
+        : parseInt(loc.port);
 
     // if no port specified then set to 80 | 443
     this.hostDef.port = isNaN(this.hostDef.port)
@@ -995,7 +984,7 @@ export class AppFacade extends InfoService {
 
     //** token from url params applies to this session only (never persisted)
     if (typeof this.hostDef.params.token !== 'undefined') {
-      this.setAuthToken(this.hostDef.params.token, false);
+      this.setAuthToken(this.hostDef.params.token);
     }
 
     this.debug('host:', this.hostDef);
@@ -1034,73 +1023,72 @@ export class AppFacade extends InfoService {
   }
 
   /**
-   * Apply auth token for the session.
-   * @param value token issued by the server at hostDef.url (null = clear)
-   * @param persist true = also persist token in a cookie bound to hostDef.url
-   *  (the server that issued it), false = hold for this session only.
+   * Hold a token for this session (null = drop it). The token stays in
+   * memory only and is presented explicitly on requests and streams.
+   * @param value token issued by the server at hostDef.url
    */
-  setAuthToken(value: string | null, persist = true) {
-    if (value) {
-      this.signalk.authToken = value;
-      this.worker.postMessage({
-        cmd: 'auth',
-        options: {
-          token: value
-        }
-      });
-      if (persist) {
-        this.sessionToken = undefined;
-        document.cookie = `sktoken=${value}; SameSite=Strict`;
-        document.cookie = `sktokenhost=${this.hostDef.url}; SameSite=Strict`;
-      } else {
-        this.sessionToken = value;
-      }
-      this.hasAuthToken.set(true); // hide login menu item
-    } else {
-      this.hasAuthToken.set(false); // show login menu item
-      this.sessionToken = undefined;
-      // the client takes null as no token, though its setter is typed string
-      this.signalk.authToken = null!;
+  setAuthToken(value: string | null) {
+    this.holdToken(value ?? undefined);
+    if (!value) {
       this.isLoggedIn.set(false);
-      document.cookie = `sktoken=${null}; SameSite=Strict; max-age=0;`;
-      document.cookie = `sktokenhost=${null}; SameSite=Strict; max-age=0;`;
-      this.worker.postMessage({
-        cmd: 'auth',
-        options: {
-          token: null
-        }
-      });
     }
+  }
+
+  /**
+   * Apply the token a sign-in returned. Served by that server, the session
+   * cookie the same response set carries the login, so no token is kept,
+   * and a `token` url param is dropped: presented explicitly, it would
+   * outrank the new session on the stream. Pointed at another server, which
+   * the cookie cannot reach, the token is held for this session only, so a
+   * reload asks to sign in again.
+   */
+  applyLoginToken(token: string) {
+    this.holdToken(this.isServedByHost() ? undefined : token);
+  }
+
+  /**
+   * Sign out: the server ends its session and clears its cookie, which signs
+   * out every app using it, and any token held for this session is dropped.
+   */
+  signOut() {
+    // the request is built here, with any token still held
+    this.signalk.logout();
+    this.setAuthToken(null);
+  }
+
+  private holdToken(value: string | undefined) {
+    this.sessionToken = value;
+    // the client takes null as no token, though its setter is typed string
+    this.signalk.authToken = (value ?? null)!;
+    this.worker.postMessage({
+      cmd: 'auth',
+      options: {
+        token: value ?? null
+      }
+    });
   }
 
   /** Start watching for change in skLoginInfo cookie */
   watchSKLogin() {
     if (this.watchingSKLogin) return;
     this.watchingSKLogin = window.setInterval(() => {
-      const currentCookie = this.getCookie(document.cookie, 'skLoginInfo');
+      const currentCookie = this.getLoginInfoCookie(document.cookie);
       this.skAuthChange.set(currentCookie);
     }, 2000);
   }
 
   /**
-   * Return the auth token to present to the server at hostDef.url:
-   * the session token (url param) if supplied, else the persisted token
-   * provided it was issued by that same server. A token is never presented
-   * to a server other than the one it was issued for.
+   * Return the token to present explicitly to the server at hostDef.url:
+   * the one held for this session, if any. Undefined when the server's
+   * session cookie carries authentication.
    */
   getFBToken(): string | undefined {
-    if (this.sessionToken) {
-      return this.sessionToken;
-    }
-    const token = this.getCookie(document.cookie, 'sktoken');
-    if (!token) {
-      return undefined;
-    }
-    // a token persisted before host binding was introduced belongs to the
-    // origin that served the app
-    const issuer =
-      this.getCookie(document.cookie, 'sktokenhost') ?? this.servingOrigin();
-    return issuer === this.hostDef.url ? token : undefined;
+    return this.sessionToken;
+  }
+
+  /** whether the server at hostDef.url is the one that served the app */
+  private isServedByHost(): boolean {
+    return this.hostDef.url === this.servingOrigin();
   }
 
   /** origin the app was served from, in hostDef.url form (explicit port) */
@@ -1111,24 +1099,27 @@ export class AppFacade extends InfoService {
     return `${ssl ? 'https:' : 'http:'}//${loc.hostname}:${port}`;
   }
 
-  /** return the requested cookie */
-  private getCookie(
-    cookies: string,
-    sel: 'sktoken' | 'sktokenhost' | 'skLoginInfo'
-  ) {
+  /**
+   * Remove the token cookies earlier versions wrote: script-readable copies
+   * of the token that the server's session cookie now replaces.
+   */
+  private clearLegacyTokenCookies() {
+    for (const name of ['sktoken', 'sktokenhost']) {
+      document.cookie = `${name}=; SameSite=Strict; max-age=0`;
+    }
+  }
+
+  /** return the server's skLoginInfo cookie */
+  private getLoginInfoCookie(cookies: string): string | undefined {
     if (!cookies) {
       return undefined;
     }
-    const tk = new Map();
+    const tk = new Map<string, string>();
     cookies.split(';').forEach((i) => {
       const c = i.trim().split('=');
       tk.set(c[0], c[1]);
     });
-    if (tk.has(sel)) {
-      return tk.get(sel);
-    } else {
-      return undefined;
-    }
+    return tk.get('skLoginInfo');
   }
 
   /** return True / Magenetic preference */
