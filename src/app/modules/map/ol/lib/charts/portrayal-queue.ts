@@ -7,8 +7,23 @@ export class TaskQueue {
 
   run<T>(task: () => Promise<T>): Promise<T> {
     const result = this.last.then(task);
-    this.last = result.catch(() => undefined);
+    // Waits for the task without holding on to what it gave.
+    this.last = result.then(
+      () => undefined,
+      () => undefined
+    );
     return result;
+  }
+
+  /**
+   * Runs `task` in its turn unless `wanted` then says it is no longer
+   * needed; it then gives undefined.
+   */
+  runIfWanted<T>(
+    wanted: () => boolean,
+    task: () => Promise<T>
+  ): Promise<T | undefined> {
+    return this.run(async () => (wanted() ? task() : undefined));
   }
 }
 

@@ -20,6 +20,9 @@ interface Entry {
   images: unknown[];
   contour: unknown[];
   drawn: string;
+  shown: boolean;
+  hiddenOrder: number;
+  maximumDisplayScale: number;
 }
 
 /** The parts of the layer the palette runs through. */
@@ -85,7 +88,10 @@ describe('S-102 chart palette', () => {
       verticalDatum: 12,
       images: [],
       contour: [],
-      drawn: ''
+      drawn: '',
+      shown: true,
+      hiddenOrder: 0,
+      maximumDisplayScale: 4000
     };
     layer.loaded.set('quebec', entry);
     layer.draw(entry);

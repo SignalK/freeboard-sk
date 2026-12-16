@@ -18,11 +18,15 @@ export interface S101CellList {
   cells: S101CellEntry[];
 }
 
-export interface S101CellEntry {
+/** A cell or dataset of a chart: where it lies and the scales it is made for. */
+export interface ScaledEntry {
   name: string;
   bounds: [number, number, number, number];
   minimumDisplayScale?: number;
   maximumDisplayScale?: number;
+}
+
+export interface S101CellEntry extends ScaledEntry {
   optimumDisplayScale?: number;
   /** The base cell, then its updates in order; relative to the list's URL. */
   files: string[];
@@ -218,11 +222,11 @@ const FALLBACK_SCALE_FACTOR = 4;
  * the smallest scale, so a chart zoomed out still shows, up to
  * `FALLBACK_SCALE_FACTOR` times their scale.
  */
-export function cellsInView(
-  cells: S101CellEntry[],
+export function cellsInView<T extends ScaledEntry>(
+  cells: T[],
   view: Extent,
   scale: number
-): S101CellEntry[] {
+): T[] {
   return viewCells(cells, view, scale).drawn;
 }
 
@@ -230,19 +234,19 @@ export function cellsInView(
  * The cells whose coverage outline alone shows at `scale` in `view`: those
  * the fallback would draw, once the view is beyond its limit.
  */
-export function outlinesInView(
-  cells: S101CellEntry[],
+export function outlinesInView<T extends ScaledEntry>(
+  cells: T[],
   view: Extent,
   scale: number
-): S101CellEntry[] {
+): T[] {
   return viewCells(cells, view, scale).outlined;
 }
 
-function viewCells(
-  cells: S101CellEntry[],
+function viewCells<T extends ScaledEntry>(
+  cells: T[],
   view: Extent,
   scale: number
-): { drawn: S101CellEntry[]; outlined: S101CellEntry[] } {
+): { drawn: T[]; outlined: T[] } {
   const inView = cells.filter((c) => reaches(c.bounds, view));
   const fitting = inView.filter(
     (c) => c.minimumDisplayScale === undefined || scale <= c.minimumDisplayScale
@@ -266,10 +270,10 @@ export interface PaneView {
 }
 
 /** The cells any of the panes draws (see `cellsInView`), each once. */
-export function cellsInPanes(
-  cells: S101CellEntry[],
+export function cellsInPanes<T extends ScaledEntry>(
+  cells: T[],
   panes: PaneView[]
-): S101CellEntry[] {
+): T[] {
   const wanted = new Set(
     panes.flatMap((p) => cellsInView(cells, p.extent, p.scale))
   );
