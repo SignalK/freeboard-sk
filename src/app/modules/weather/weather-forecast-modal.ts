@@ -103,7 +103,6 @@ interface WeatherData {
             <mat-select
               [value]="selectedProvider?.id"
               (valueChange)="selectProvider($event)"
-              aria-label="Weather provider"
             >
               @for (p of providers; track p.id) {
                 <mat-option [value]="p.id">{{ p.name }}</mat-option>
