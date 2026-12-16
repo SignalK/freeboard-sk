@@ -546,7 +546,20 @@ describe('AppFacade auth: the server session cookie, not a stored token (#1388)'
   it('stays signed in when the server does not take the sign-out', () => {
     const client = TestBed.inject(SignalKClient);
     vi.spyOn(client, 'logout').mockReturnValue(of(false));
-    vi.spyOn(client, 'isLoggedIn').mockReturnValue(of(true));
+    vi.spyOn(client, 'getLoginStatus').mockReturnValue(
+      of({ status: 'loggedIn' })
+    );
+    app.isLoggedIn.set(true);
+    app.signOut();
+    expect(app.isLoggedIn()).toBe(true);
+  });
+
+  it('keeps the login state when neither sign-out nor status get an answer', () => {
+    const client = TestBed.inject(SignalKClient);
+    vi.spyOn(client, 'logout').mockReturnValue(of(false));
+    vi.spyOn(client, 'getLoginStatus').mockReturnValue(
+      throwError(() => new Error('offline'))
+    );
     app.isLoggedIn.set(true);
     app.signOut();
     expect(app.isLoggedIn()).toBe(true);

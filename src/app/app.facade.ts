@@ -1060,13 +1060,22 @@ export class AppFacade extends InfoService {
   signOut() {
     // sent now, while any held token can still go with the request
     const done = this.signalk.logout();
-    this.setAuthToken(null);
-    done.pipe(take(1)).subscribe(() => {
-      // a sign-out the server did not take leaves its session in place
+    this.holdToken(undefined);
+    done.pipe(take(1)).subscribe((signedOut) => {
+      if (signedOut) {
+        this.isLoggedIn.set(false);
+        return;
+      }
+      // not taken: ask the server, and leave the state as it is when the
+      // server can't be asked either
       this.signalk
-        .isLoggedIn()
+        .getLoginStatus()
         .pipe(take(1))
-        .subscribe((loggedIn) => this.isLoggedIn.set(loggedIn));
+        .subscribe({
+          next: (r: { status?: string }) =>
+            this.isLoggedIn.set(r?.status === 'loggedIn'),
+          error: () => this.debug('signOut: login status not available')
+        });
     });
   }
 

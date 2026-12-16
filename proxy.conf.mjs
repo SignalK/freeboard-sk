@@ -20,7 +20,6 @@ export default {
     // keep the Host header: the server builds the stream endpoints it
     // advertises from it, so they point back at the dev server
     changeOrigin: false,
-    ws: true,
-    secure: false
+    ws: true
   }
 };
