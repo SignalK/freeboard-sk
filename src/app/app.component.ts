@@ -301,6 +301,11 @@ export class AppComponent {
 
   private timers: ReturnType<typeof setInterval>[] = [];
   private userConfigLoaded: Promise<boolean> = Promise.resolve(false);
+  /**
+   * The user signed in when the settings were loaded; null until the first
+   * load, so the login poll can't start a load before the connection does.
+   */
+  private settingsUser: string | undefined | null = null;
   private trackApiNoticeShown = false; // this session
 
   // external resources
@@ -1216,6 +1221,14 @@ export class AppComponent {
   // ************************************************
   /** Handle SignalK Auth token value change */
   protected handleSKAuthChange() {
+    const user = this.app.signedInUser();
+    if (this.settingsUser !== null && user && user !== this.settingsUser) {
+      // signed in as someone else in another app: their settings replace
+      // these before the next save, which would otherwise store these in
+      // their account
+      this.settingsUser = user;
+      untracked(() => this.refreshAfterSignIn());
+    }
     this.signalk.getLoginStatus().subscribe({
       next: (r) => {
         this.app.data.loginRequired = r.authenticationRequired ?? false;
@@ -1245,6 +1258,7 @@ export class AppComponent {
           // the client accepts no token, though its setter is typed string
           this.signalk.authToken = this.app.getFBToken() as string;
           this.app.watchSKLogin();
+          this.settingsUser = this.app.signedInUser();
           this.userConfigLoaded = this.loadUserConfig().finally(() => {
             this.loadSymbolsThenFetchResources();
             // after user config is final so persisted widget placements
@@ -1883,16 +1897,8 @@ export class AppComponent {
             next: (r) => {
               // ** authenticated
               this.app.applyLoginToken((r as { token: string }).token);
-              void this.loadUserConfig().finally(() => {
-                // also when the settings stay as they were: signed in, the
-                // server may hand out resources it withheld before
-                this.loadSymbolsThenFetchResources();
-                // signed in: the screen's layout can settle now, even when
-                // the user has no settings stored yet; then re-run plotter
-                // extension discovery, so auth-gated extensions and the
-                // server-stored widget layout appear without a page reload
-                void this.layouts.init().finally(() => this.plotterExt.init());
-              });
+              this.settingsUser = res.user;
+              this.refreshAfterSignIn();
               if (onConnect) {
                 this.queryAfterConnect();
               }
@@ -2008,6 +2014,20 @@ export class AppComponent {
     // requested view isn't immediately re-centered on the vessel.
     this.app.uiConfig.update((c) => (c.mapMove ? { ...c, mapMove: false } : c));
     this.centerMainChart(req.center, req.zoom);
+  }
+
+  /** Load a newly signed-in user's settings and what depends on them */
+  private refreshAfterSignIn() {
+    void this.loadUserConfig().finally(() => {
+      // also when the settings stay as they were: signed in, the
+      // server may hand out resources it withheld before
+      this.loadSymbolsThenFetchResources();
+      // signed in: the screen's layout can settle now, even when
+      // the user has no settings stored yet; then re-run plotter
+      // extension discovery, so auth-gated extensions and the
+      // server-stored widget layout appear without a page reload
+      void this.layouts.init().finally(() => this.plotterExt.init());
+    });
   }
 
   /**

@@ -1109,6 +1109,23 @@ export class AppFacade extends InfoService {
     return this.sessionToken;
   }
 
+  /** the user the server's session is signed in as, from its skLoginInfo cookie */
+  signedInUser(): string | undefined {
+    const info = this.getLoginInfoCookie(document.cookie);
+    if (!info) {
+      return undefined;
+    }
+    try {
+      const login = JSON.parse(decodeURIComponent(info)) as {
+        status?: string;
+        user?: string;
+      };
+      return login.status === 'loggedIn' ? login.user : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** whether the server at hostDef.url is the one that served the app */
   private isServedByHost(): boolean {
     return this.hostDef.url === this.servingOrigin();

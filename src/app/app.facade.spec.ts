@@ -515,6 +515,17 @@ describe('AppFacade auth: the server session cookie, not a stored token (#1388)'
     expect(document.cookie).not.toContain('from-url');
   });
 
+  it("reads the signed-in user from the server's login cookie", () => {
+    const info = (status: string) =>
+      encodeURIComponent(JSON.stringify({ status, user: 'alice' }));
+    document.cookie = `skLoginInfo=${info('loggedIn')}`;
+    expect(app.signedInUser()).toBe('alice');
+    document.cookie = `skLoginInfo=${info('notLoggedIn')}`;
+    expect(app.signedInUser()).toBeUndefined();
+    document.cookie = 'skLoginInfo=; max-age=0';
+    expect(app.signedInUser()).toBeUndefined();
+  });
+
   it('removes the token cookies earlier versions wrote', () => {
     TestBed.resetTestingModule();
     document.cookie = 'sktoken=legacy; SameSite=Strict';
