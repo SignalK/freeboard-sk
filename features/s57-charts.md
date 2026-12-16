@@ -30,12 +30,11 @@ shows straight away:
   Facilities, Landmarks, Distance Marks, Currents, Magnetic Variation, Rivers,
   Lakes, Buildings, Land Elevation, Seagrass and Weed, Nature of Seabed,
   Vegetation, Production Areas, Harbour Facilities and Small Craft Facilities.
-  Depth Soundings, Depth
-  Contours, Obstructions, Underwater Rocks, Wrecks, Rivers, Lakes, Buildings,
-  Land Elevation and Seagrass and Weed are on by default. A layer only shows on
-  charts that contain that kind of object. Upgrading keeps the layers you had
-  already chosen; tick Buildings, Land Elevation or Seagrass and Weed to add
-  them.
+  Depth Soundings, Depth Contours, Obstructions, Underwater Rocks, Wrecks,
+  Rivers, Lakes, Buildings, Land Elevation, Seagrass and Weed and Nature of
+  Seabed are on by default. A layer only shows on charts that contain that kind
+  of object. Upgrading keeps the layers you had already chosen; tick Buildings,
+  Land Elevation, Seagrass and Weed or Nature of Seabed to add them.
 
 All of these settings except **Color Table** also apply to S-100 charts (see
 *S-100 Charts*).
@@ -50,6 +49,15 @@ contours themselves carry no label.
 anchor: an anchor holds poorly in them, and some meadows are protected. They are
 drawn as dashed gray outlines; tap one to identify it. Some chart sources, such as
 Open Data Charts, add the mapped seagrass meadows of European waters.
+
+**Nature of Seabed** shows what the bottom is made of, which tells you where an
+anchor will hold. Seabed areas are drawn as thin dashed outlines labeled with the
+paper-chart abbreviations: **S** sand, **M** mud, **Cy** clay, **Si** silt,
+**St** stones, **G** gravel, **P** pebbles, **Cb** cobbles, **R** rock, **Co**
+coral and **Sh** shells, several side by side where the bottom is mixed. Tap an
+area to identify it. Some chart sources, such as Open Data Charts in tropical
+waters and the LINZ charts of New Zealand, map the bottom type over wide areas.
+If the chart gets too busy, untick Nature of Seabed under Layers.
 
 **Lights** are labeled with their characteristic beside the light, as on a paper
 chart — for example `Fl(2) R 6s` or `Iso WRG 4s`. Labels give way to other chart

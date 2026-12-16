@@ -276,5 +276,6 @@
   { "feature": "widget-panel", "pr": 1557, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-13", "title": "feat(plotterext): edit any widget from the widget panel's page settings" },
   { "feature": "split-view", "pr": 1559, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-12", "title": "feat(map): keep the split view in kiosk mode" },
   { "feature": null, "pr": 1572, "kind": "skip", "reason": "adds the ui.reload capability to the Plotter Extensions API so an extension can offer a refresh control (e.g. the Instrument Widgets Refresh widget); nothing visible in Freeboard itself" },
-  { "feature": "s100-charts", "pr": 1576, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-14", "title": "feat(charts): draw S-122 marine protected areas" }
+  { "feature": "s100-charts", "pr": 1576, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-14", "title": "feat(charts): draw S-122 marine protected areas" },
+  { "feature": "s57-charts", "pr": 1587, "kind": "enhanced", "date": "2026-12-16", "title": "feat(charts): show the nature of seabed by default" }
 ]
