@@ -9,6 +9,8 @@ right-click menu, and to the popover that opens when you tap a waypoint, vessel,
 or other object. A routing plugin might offer **Smart route to here**, say, or a
 dead-reckoning plugin **Take bearing** on a charted tower. A plugin can also ask you to
 tap a place or object on the chart, such as the destination of a route it will plan.
+A plugin that provides its own waypoints, notes, routes or regions can take over their
+Edit and Delete as well.
 
 ## Commands in the chart menu
 
@@ -46,6 +48,31 @@ panel or a floating window to ask you for more (see *Extension Panels & Windows*
 
 A plugin's own markers on the chart can offer commands too; see *Extension Map Layers*.
 
+## Edit and Delete on a plugin's own resources
+
+Some plugins provide waypoints, notes, routes or regions of their own, such as a
+dive-site plugin, and keep more detail in them than Freeboard's dialogs know about.
+Such a plugin can take over Edit and Delete for its own resources, so nothing it
+stores is lost when you change one.
+
+You use the same controls as always: **EDIT** in the popover or info panel, and
+**Delete** in the lists and dialogs. On that plugin's resources:
+
+- **Edit** opens the plugin's own editor instead of Freeboard's dialog.
+- **Delete** hands the delete to the plugin. Freeboard doesn't ask you to confirm
+  first; the plugin may ask in its own way.
+- **Move** works as before.
+
+With **Prefer Info-Panel** off, and always on a narrow screen, **INFO** on a route or
+region opens Freeboard's editable dialog. So on a plugin's route or region, INFO opens
+the plugin's editor too. On a phone that is how you edit them.
+
+When you delete a resource along with its attached notes, any note a plugin handles is
+left for that plugin to delete.
+
+A resource your server marks as read-only can't be edited or deleted, whatever plugins
+you have installed. A route you are drawing and haven't saved yet is always Freeboard's.
+
 ## Picking on the chart
 
 Some plugins need you to show them a place or an object, such as the destination of a
@@ -65,5 +92,6 @@ Only one pick is on at a time. It ends without an answer when you press **CANCEL
 you start drawing or measuring from the toolbar, or when another plugin asks for a pick
 of its own. While a pick is on, the chart menu doesn't open.
 
-If you haven't installed a plugin that offers commands, the chart menu and popovers look
-and work exactly as they always have.
+If you haven't installed a plugin that offers commands or handles Edit and Delete, the
+chart menu, popovers and Freeboard's Edit and Delete controls look and work exactly as
+they always have.
