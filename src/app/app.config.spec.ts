@@ -634,7 +634,7 @@ describe('cleanConfig() defaults', () => {
       'openstreetmap',
       'openseamap'
     ]);
-    expect(defaultConfig().map.s57Options.otherLayers).toHaveLength(10);
+    expect(defaultConfig().map.s57Options.otherLayers).toHaveLength(11);
   });
 
   it('fills a setting saved without a value', () => {

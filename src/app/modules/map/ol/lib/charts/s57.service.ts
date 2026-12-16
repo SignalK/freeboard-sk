@@ -94,7 +94,8 @@ export const DefaultOptions: Options = {
     'LAKARE',
     'BUISGL',
     'LNDELV',
-    'WEDKLP'
+    'WEDKLP',
+    'SBDARE'
   ],
   depthUnit: 'm',
   waterLevelAdjustment: true,
