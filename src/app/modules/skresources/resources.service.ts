@@ -3,6 +3,7 @@ import {
   effect,
   inject,
   Injectable,
+  Injector,
   Signal,
   signal,
   untracked
@@ -24,6 +25,8 @@ import { GeoUtils } from 'src/app/lib/geoutils';
 import { FBMapInteractService } from '../map/fbmap-interact.service';
 import { SplitViewService } from '../map/split-view/split-view.service';
 import { withSecondaryCharts } from '../map/split-view/pane-charts';
+import { PlotterExtensionService } from '../plotterext/plotterext.service';
+import type { HandledCollection } from '../plotterext/resource-handlers';
 
 import {
   NoteDialog,
@@ -296,6 +299,69 @@ export class SKResourceService {
   private worker = inject(SKWorkerService);
   private mapInteract = inject(FBMapInteractService);
   private splitView = inject(SplitViewService);
+  private injector = inject(Injector);
+
+  /**
+   * Looked up on use: PlotterExtensionService injects this service, and only
+   * the Edit and Delete paths need it back.
+   */
+  private get plotterExt(): PlotterExtensionService {
+    return this.injector.get(PlotterExtensionService);
+  }
+
+  /**
+   * The stored resource a handler is matched against: the cached copy, or the
+   * server's when it is not cached (a list can show what the map has not
+   * loaded). Rejects when it is not cached and cannot be fetched.
+   */
+  private async storedResource(
+    collection: HandledCollection,
+    id: string
+  ): Promise<unknown> {
+    return (
+      this.fromCache(collection, id)?.[1] ?? this.fromServer(collection, id)
+    );
+  }
+
+  /**
+   * Hand the user's Delete on a stored resource to the extension that handles
+   * it (capability `actions.handlers`). True when the host must not go on with
+   * its own Delete: an extension handled it, or the resource could not be read
+   * to tell whether one does. With no handler for the kind at all, nothing
+   * is read and the host's own Delete goes ahead.
+   */
+  private async deleteHandedOff(
+    collection: HandledCollection,
+    id: string,
+    at?: [number, number]
+  ): Promise<boolean> {
+    if (!this.plotterExt.mayHandleResource('delete', collection)) return false;
+    let resource: unknown;
+    try {
+      resource = await this.storedResource(collection, id);
+    } catch (err) {
+      this.app.parseHttpErrorResponse(err);
+      return true;
+    }
+    return this.plotterExt.runResourceHandler(
+      'delete',
+      collection,
+      id,
+      resource,
+      at
+    );
+  }
+
+  /**
+   * The attached notes the host may delete along with a resource: a note whose
+   * Delete an extension handles stays, for that extension to delete.
+   */
+  private unhandledNotes(notes: FBNote[]): FBNote[] {
+    return notes.filter(
+      ([id, note]) =>
+        !this.plotterExt.resourceHandler('delete', 'notes', id, note)
+    );
+  }
 
   constructor() {
     this.worker
@@ -2999,6 +3065,9 @@ export class SKResourceService {
       this.app.parseHttpErrorResponse(err);
       return;
     }
+    if (this.plotterExt.runResourceHandler('edit', 'routes', id, rte)) {
+      return;
+    }
     this.dialog
       .open(RouteDialog, {
         disableClose: true,
@@ -3024,13 +3093,24 @@ export class SKResourceService {
   /**
    * @description Confirm deletion of Route with supplied id
    * @param id Route identifier
+   * @param at Where the user selected it, when Delete was chosen on the chart
+   * @returns true once the host deleted it; false when it did not, including
+   * when an extension's handler took the Delete over
    */
-  public async deleteRoute(id: string): Promise<boolean> {
+  public async deleteRoute(
+    id: string,
+    at?: [number, number]
+  ): Promise<boolean> {
     if (!id) {
       return false;
     }
+    if (await this.deleteHandedOff('routes', id, at)) {
+      return false;
+    }
     // are there notes attached?
-    const notes = await this.fetchRelatedNotes('routes', id);
+    const notes = this.unhandledNotes(
+      await this.fetchRelatedNotes('routes', id)
+    );
     const checkText = notes?.length !== 0 ? 'Delete attached Notes.' : '';
     // Resolve true only once the user confirms AND the server delete succeeds,
     // so callers can defer destructive local cleanup (dropping live buffers,
@@ -4208,6 +4288,9 @@ export class SKResourceService {
       this.app.parseHttpErrorResponse(err);
       return;
     }
+    if (this.plotterExt.runResourceHandler('edit', 'waypoints', id, wpt)) {
+      return;
+    }
     this.dialog
       .open(WaypointDialog, {
         disableClose: true,
@@ -4230,13 +4313,19 @@ export class SKResourceService {
   /**
    * @description Confirm deletion of Waypoint with supplied id
    * @param id Waypoint identifier
+   * @param at Where the user selected it, when Delete was chosen on the chart
    */
-  public async deleteWaypoint(id: string) {
+  public async deleteWaypoint(id: string, at?: [number, number]) {
     if (!id) {
       return;
     }
+    if (await this.deleteHandedOff('waypoints', id, at)) {
+      return;
+    }
     // are there notes attached?
-    const notes = await this.fetchRelatedNotes('waypoints', id);
+    const notes = this.unhandledNotes(
+      await this.fetchRelatedNotes('waypoints', id)
+    );
     const checkText = notes?.length !== 0 ? 'Delete attached Notes.' : '';
     this.app
       .showConfirm(
@@ -4279,13 +4368,26 @@ export class SKResourceService {
       return;
     }
     const wpt: SKWaypoint & { position?: SKPosition } = w[1];
+    const before = {
+      coordinates: wpt.feature.geometry.coordinates,
+      position: wpt.position
+    };
     wpt['feature']['geometry']['coordinates'] =
       GeoUtils.normaliseCoords(position);
     wpt.position = {
       latitude: wpt['feature']['geometry']['coordinates'][1],
       longitude: wpt['feature']['geometry']['coordinates'][0]
     };
+    // A refused move (a provider with rules about position) puts the
+    // waypoint back where the server has it, and the chart redraws it there.
     this.putToServer('waypoints', id, wpt).catch((err) => {
+      wpt.feature.geometry.coordinates = before.coordinates;
+      if (before.position) {
+        wpt.position = before.position;
+      } else {
+        delete wpt.position;
+      }
+      this.waypointCacheSignal.update((ws) => [...ws]);
       this.app.parseHttpErrorResponse(err);
     });
   }
@@ -4387,6 +4489,9 @@ export class SKResourceService {
       this.app.parseHttpErrorResponse(err);
       return;
     }
+    if (this.plotterExt.runResourceHandler('edit', 'regions', id, region)) {
+      return;
+    }
     this.dialog
       .open(RegionDialog, {
         disableClose: true,
@@ -4407,13 +4512,19 @@ export class SKResourceService {
   /**
    * @description Confirm deletion of Region with supplied id
    * @param id Region identifier
+   * @param at Where the user selected it, when Delete was chosen on the chart
    */
-  public async deleteRegion(id: string) {
+  public async deleteRegion(id: string, at?: [number, number]) {
     if (!id) {
       return;
     }
+    if (await this.deleteHandedOff('regions', id, at)) {
+      return;
+    }
     // are there notes attached?
-    const notes = await this.fetchRelatedNotes('regions', id);
+    const notes = this.unhandledNotes(
+      await this.fetchRelatedNotes('regions', id)
+    );
     const checkText = notes?.length !== 0 ? 'Delete attached Notes.' : '';
     this.app
       .showConfirm(
@@ -4456,9 +4567,13 @@ export class SKResourceService {
       return;
     }
     const region = r[1];
+    const before = region.feature.geometry.coordinates;
     region['feature']['geometry']['coordinates'] =
       GeoUtils.normaliseCoords(coords);
+    // A refused edit puts the region back as the server has it.
     this.putToServer('regions', id, region).catch((err) => {
+      region.feature.geometry.coordinates = before;
+      this.regionCacheSignal.update((rs) => [...rs]);
       this.app.parseHttpErrorResponse(err);
     });
   }
@@ -4930,6 +5045,12 @@ export class SKResourceService {
       try {
         const res = await this.fromServer('notes', e.id);
         this.app.sIsFetching.set(false);
+        if (this.plotterExt.runResourceHandler('edit', 'notes', e.id, res)) {
+          // The extension's window is where the user is now: a host list
+          // reopening over it later would be stale.
+          this.reOpen = { key: null, value: null };
+          return;
+        }
         data.noteId = e.id;
         data.title = 'Edit Note';
         data.note = res;
@@ -4994,9 +5115,14 @@ export class SKResourceService {
   /**
    * @description Confirm Note Deletion
    * @param id Note identifier
+   * @param at Where the user selected it, when Delete was chosen on the chart
    */
-  public deleteNote(id: string) {
+  public async deleteNote(id: string, at?: [number, number]) {
     if (!id) {
+      return;
+    }
+    if (await this.deleteHandedOff('notes', id, at)) {
+      this.reOpen = { key: null, value: null };
       return;
     }
     this.app
@@ -5034,6 +5160,7 @@ export class SKResourceService {
       return;
     }
     const note = t[1];
+    const before = note.position;
     position = GeoUtils.normaliseCoords(position);
     note['position'] = { latitude: position[1], longitude: position[0] };
     // A note linked to no resource is cached with href '' (transformNote),
@@ -5046,6 +5173,9 @@ export class SKResourceService {
       await this.putToServer('notes', id, body);
       this.reopenRelatedDialog();
     } catch (err) {
+      // A refused move puts the note back where the server has it.
+      note.position = before;
+      this.noteCacheSignal.update((ns) => [...ns]);
       this.app.parseHttpErrorResponse(err);
     }
   }

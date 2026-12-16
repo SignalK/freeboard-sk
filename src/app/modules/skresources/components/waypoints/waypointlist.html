@@ -210,7 +210,11 @@
             <div>
               <button
                 mat-icon-button
-                [disabled]="r[0] === activeWaypoint() || disableRefresh"
+                [disabled]="
+                  r[0] === activeWaypoint() ||
+                  disableRefresh ||
+                  r[1].feature.properties?.readOnly === true
+                "
                 (click)="itemDelete(r[0])"
                 matTooltip="Delete Waypoint"
                 matTooltipPosition="above"

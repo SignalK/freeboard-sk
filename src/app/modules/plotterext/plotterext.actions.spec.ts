@@ -394,4 +394,180 @@ describe('PlotterExtensionService actions', () => {
     expect(second.id).not.toBe(first.id);
     expect(second.invocation?.target.position).toEqual([-81, 26]);
   });
+
+  describe('handled Edit and Delete (actions.handlers)', () => {
+    const siteTypes = {
+      kind: 'waypoint',
+      match: [{ path: 'type', op: 'eq', value: 'divesite:site' }]
+    };
+    const site = {
+      name: 'Molasses Reef',
+      type: 'divesite:site',
+      feature: {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [-80.3741, 25.1406] },
+        properties: {}
+      }
+    };
+    // Chosen away from the chart: no selected point, so no `position`.
+    const siteTarget = {
+      kind: 'waypoint',
+      featurePosition: [-80.3741, 25.1406],
+      id: 'w9',
+      href: '/resources/waypoints/w9',
+      name: 'Molasses Reef'
+    };
+
+    beforeEach(() => {
+      service.manifests.update((m) => ({
+        ...m,
+        dive: {
+          ...manifest('dive'),
+          actions: [
+            {
+              id: 'edit-site',
+              title: 'Edit dive site',
+              handles: 'edit',
+              targets: [siteTypes],
+              action: { type: 'openWindow', panel: 'viewer' }
+            },
+            {
+              id: 'delete-site',
+              title: 'Delete dive site',
+              handles: 'delete',
+              targets: [siteTypes],
+              action: { type: 'publish', topic: 'dive.delete' }
+            },
+            {
+              id: 'edit-note',
+              title: 'Edit dive note',
+              handles: 'edit',
+              targets: [
+                {
+                  kind: 'note',
+                  match: [{ path: 'name', op: 'contains', value: '[dive]' }]
+                }
+              ],
+              action: { type: 'publish', topic: 'dive.editNote' }
+            }
+          ]
+        } as PlotterExtensionManifest
+      }));
+    });
+
+    it('advertises actions.handlers', async () => {
+      const client = await runtime('dive');
+      expect(client.hasCapability('actions.handlers')).toBe(true);
+    });
+
+    it('never offers a handler as an extension action', () => {
+      const onSite = { target: siteTarget, match: site } as SelectedTarget;
+      expect(offered(onSite).filter((id) => id.startsWith('dive/'))).toEqual(
+        []
+      );
+    });
+
+    it('runs the Edit handler in a window that finds handles in its handshake', async () => {
+      const dive = await runtime('dive');
+      const heard: unknown[] = [];
+      await dive.subscribe(['action.invoked'], (_n, p) => heard.push(p));
+
+      expect(service.runResourceHandler('edit', 'waypoints', 'w9', site)).toBe(
+        true
+      );
+      await tick();
+
+      const invocation = {
+        actionId: 'edit-site',
+        target: siteTarget,
+        handles: 'edit'
+      };
+      const [w] = windows.ofExtension('dive');
+      expect(w.invocation).toEqual(invocation);
+      expect(heard).toEqual([invocation]);
+    });
+
+    it('publishes the Delete handler with handles in its params', async () => {
+      const dive = await runtime('dive');
+      const topics: unknown[] = [];
+      await dive.subscribe(['dive.delete'], (_n, p) => topics.push(p));
+
+      service.runResourceHandler(
+        'delete',
+        'waypoints',
+        'w9',
+        site,
+        [-80.37, 25.14]
+      );
+      await tick();
+
+      expect(topics).toEqual([
+        {
+          actionId: 'delete-site',
+          target: { ...siteTarget, position: [-80.37, 25.14] },
+          handles: 'delete'
+        }
+      ]);
+    });
+
+    it('runs a handler on an attached note, which has no position', async () => {
+      const dive = await runtime('dive');
+      const topics: unknown[] = [];
+      await dive.subscribe(['dive.editNote'], (_n, p) => topics.push(p));
+      const note = {
+        name: '[dive] Mooring ball',
+        href: '/resources/regions/r1'
+      };
+
+      expect(service.runResourceHandler('edit', 'notes', 'n1', note)).toBe(
+        true
+      );
+      await tick();
+
+      expect(topics).toEqual([
+        {
+          actionId: 'edit-note',
+          target: {
+            kind: 'note',
+            id: 'n1',
+            href: '/resources/notes/n1',
+            name: '[dive] Mooring ball'
+          },
+          handles: 'edit'
+        }
+      ]);
+    });
+
+    it('leaves the host its own Edit when no handler applies', () => {
+      const wreck = { ...site, type: 'divesite:wreck' };
+      expect(service.runResourceHandler('edit', 'waypoints', 'w9', wreck)).toBe(
+        false
+      );
+      expect(windows.ofExtension('dive')).toEqual([]);
+    });
+
+    it('runs no handler for a read-only resource', () => {
+      const locked = {
+        ...site,
+        feature: { ...site.feature, properties: { readOnly: true } }
+      };
+      expect(
+        service.runResourceHandler('delete', 'waypoints', 'w9', locked)
+      ).toBe(false);
+    });
+
+    it('gives the control back to the host while the handler is hidden', async () => {
+      const dive = await runtime('dive');
+      await dive.call('actions.setVisibility', {
+        ids: ['edit-site'],
+        visible: false
+      });
+      expect(service.runResourceHandler('edit', 'waypoints', 'w9', site)).toBe(
+        false
+      );
+      expect(
+        service.resourceHandler('delete', 'waypoints', 'w9', site)
+      ).toBeDefined();
+    });
+  });
 });

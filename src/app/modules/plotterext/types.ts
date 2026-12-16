@@ -41,6 +41,7 @@ export const HOST_CAPABILITIES = [
   'overlays.data',
   'actions',
   'actions.overlay',
+  'actions.handlers',
   'map.pick'
 ];
 
@@ -204,6 +205,12 @@ export interface ActionContribution {
   default?: boolean;
   /** Offered before the extension says otherwise. Default `true`. */
   visible?: boolean;
+  /**
+   * The host control the action takes over instead of being offered
+   * (capability `actions.handlers`): Edit or Delete on the stored resources it
+   * matches. Raw manifest JSON: `handlesOf` reads it.
+   */
+  handles?: unknown;
   apiVersion?: string;
 }
 

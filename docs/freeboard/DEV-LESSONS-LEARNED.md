@@ -236,8 +236,7 @@ by running the control against this service:
 range and a fixed default before calling it done — a provider that declares a tidy
 three-hour window hides all three. `src/app/lib/chart-time.ts` has the worked
 version (`chartTimeFromCapabilities`, `chartTimelinePosition(…, null)` and
-`chartTimelineInstant`); the Overlays (InfoLayer) time slider has the same
-exposure and has not been hardened.
+`chartTimelineInstant`).
 
 ### Compacting a `mat-form-field` needs `::ng-deep` — component `styles` won't reach it
 
@@ -430,6 +429,27 @@ More generally — **any** state you want a delayed map event to read must not b
 cleared by a *later* input event, because on this map "later input" can precede
 "earlier event". When in doubt, read OL's `MapBrowserEventHandler` for the event
 you depend on: whether it is timer-delayed, and what actually cancels it.
+
+### Suppressing a map click in `ol-map`: `Draw` still acts on the release
+
+**The trap.** When a pointer gesture shouldn't count as a tap (a long-press
+already delivered as a right-click, say), the obvious fix is to drop its `click` /
+`singleclick` inside `ol-map`, so no consumer ever sees it. But OpenLayers'
+interactions don't listen to those events: `Draw.handleUpEvent` adds a vertex on
+pointer release, with no duration check, whether or not anyone hears the click.
+Freeboard's own route state is synced *from* the click: `onDrawClick()` copies the
+sketch into `mapInteract.measurementCoords` on `singleclick`. So drop the click and
+the sketch gains a point that the route editor never records. The distance is short
+one leg, and Finish stays disabled on a two-point route. Nothing errors, and the
+next normal tap quietly resyncs it, which makes it hard to see by hand. (This
+happened on #1593 and was caught in review.)
+
+**What to do instead.** Don't decide in `ol-map` whether a click counts. Tag it
+(`FBClickEvent.heldPress`) and let `fb-map` decide per mode. While drawing, the
+release must still reach `onDrawClick()`. A pick, bearing-and-distance, or a press
+that opened no menu may also need it as the only way to act. Before suppressing any
+pointer event, check which active interactions handle the same gesture through their
+own `handle*Event`, and what app state is synced from the event you're about to drop.
 
 ### `moveend` means "the view changed", never "the user did something"
 
@@ -1461,6 +1481,34 @@ fixture.detectChanges();
 `SplitMapComponent: the status bar` in `split-map.component.spec.ts` is the worked
 example. To drive the map's own events, call the handler directly on a bare instance, as
 the other split-map specs do; don't wait for OpenLayers to emit them.
+
+### Driving `MapComponent`'s pointer handlers in a spec: stub the pixel lookups
+
+**The trap.** To test gesture logic in `ol-map` (the long-press hold timer, click
+tagging), the direct route is the one `map.component.click-hits.spec.ts` uses: build
+the component in an injection context and call its private handlers with synthetic
+events. The click emitters work as-is. But `pointerDownHandler` and
+`rightClickHandler` call `map.getEventPixel()` / `map.getEventCoordinate()`, which
+need a map size and a rendered frame, and a map under jsdom has neither (see the
+entry above). They fail with errors that point nowhere near your test:
+`Cannot read properties of undefined (reading '0')` from `getEventPixel`, then
+`Cannot read properties of null (reading 'length')` from `toLonLat` once you give
+the map a size. `map.setSize()` alone doesn't help, because the coordinate still
+needs a frame.
+
+**What to do instead.** Where the coordinate isn't what's under test, stub both
+lookups on the map:
+
+```ts
+map.getEventCoordinate = () => [0, 0];
+map.getEventPixel = () => [10, 10];
+map.forEachFeatureAtPixel = vi.fn() as typeof map.forEachFeatureAtPixel;
+```
+
+Give the `MapService` stub a `clearFeatureUrls` (the pointer-down path calls it).
+To model a click, build `MapBrowserEvent`s that share one `originalEvent`, as
+OpenLayers' `click` and `singleclick` do. `map.component.held-press.spec.ts` is the
+worked example.
 
 ### Unit-testing a function that lives *inside* the stream worker
 

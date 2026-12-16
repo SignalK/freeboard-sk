@@ -15,7 +15,7 @@ Freeboard-SK. The host-agnostic contracts it implements live in:
 
 The wire contract (the JSON-RPC-over-`postMessage` bus) is the
 [`signalk-plotterext-bus`](https://www.npmjs.com/package/signalk-plotterext-bus)
-package; Freeboard depends on it (`^0.32.0`) and imports its host entry point
+package; Freeboard depends on it (`^0.34.0`) and imports its host entry point
 (`signalk-plotterext-bus/host`).
 
 ## How the host works
@@ -82,7 +82,7 @@ package; Freeboard depends on it (`^0.32.0`) and imports its host entry point
 `resources.displayMatch`, `routes`, `charts`, `charts.time`,
 `nightMode`, `display`, `resourceGroups`, `background.iframe`, `ui`, `ui.reload`, `windows`, `panes`,
 `overlays.image`, `overlays.animated`, `overlays.data`, `actions`, `actions.overlay`,
-`map.pick`.
+`actions.handlers`, `map.pick`.
 
 (The authoritative list is `HOST_CAPABILITIES` in
 `src/app/modules/plotterext/types.ts`.)
@@ -733,9 +733,19 @@ extensions. A theme flip arrives from an effect on the resolved theme, which
 
 `ui.reload({ hard? })` reloads Freeboard's page, so an extension can offer a
 refresh control on a touch-only or kiosk display. The handler (a pure factory in
-`reload-methods.ts`) answers `{}` and then calls `location.reload()` on a later
-task, so the response reaches the caller before the page unloads. Embedded in
-another app, that reloads only Freeboard's frame.
+`reload-methods.ts`) answers `{}` and then, on a later task, calls
+`AppFacade.restartApp()`, so the response reaches the caller before the page
+unloads. Embedded in another app, that reloads only Freeboard's frame.
+
+`restartApp()` saves Freeboard's settings before it reloads, because a
+logged-in user's settings come back from the server. It runs a pending debounced
+save at once and waits for the server save under way, and one queued behind it,
+so a change an extension made just before the reload (a chart shown with
+`chart.setVisibility`, say) is kept. The wait is capped at 10 s, so a server that
+does not answer cannot block the reload. One exception: a change made while a
+settings load is running is held until the load ends, so a reload during a load
+does not wait for it and the change can be lost. Extension contexts stay loaded, and can
+still receive events, until the page unloads.
 
 `hard` is accepted and changes nothing: Freeboard has no service worker, and its
 bundles have hashed names, so a normal reload already fetches a new build.
@@ -1679,6 +1689,76 @@ it has none.
 | `src/app/modules/plotterext/actions.ts` | `overlayFeature` entries, ownership in `ruleApplies` |
 | `src/app/modules/map/fb-map.component.ts` | `overlayTargets`, the select / default / popover flow, menu and pick |
 | `dev-tools/fsk-mcp/src/manifest.ts` | the scratch layer is interactive, and the probe action targets `overlayFeature` |
+
+## The `actions.handlers` capability
+
+An action that declares `handles: "edit"` or `"delete"` takes over Freeboard's
+own Edit or Delete on the stored waypoints, notes, routes and regions it
+matches (spec: *Handling Edit and Delete*). Freeboard's controls stay where they
+are; what changes is what they do.
+
+### Where the hand-off happens
+
+Every Edit and Delete control reaches one of a few `SKResourceService` methods,
+so the hand-off lives there rather than in each popover, panel, dialog and list:
+
+| Control | Method | Hand-off |
+| ------- | ------ | -------- |
+| Edit | `editWaypointInfo`, `editRouteInfo`, `editRegionInfo`, `showNoteEditor({ id })` | after the resource is fetched, before the dialog opens |
+| Delete | `deleteWaypoint`, `deleteRoute`, `deleteRegion`, `deleteNote` | first, before related notes are fetched or a confirmation is shown; skipped, with no fetch, when no visible action handles Delete for that kind (`mayHandleResource`) |
+
+When a handler runs, the method returns without opening anything or writing
+anything. `deleteRoute` then resolves `false`, so callers keep the route's live
+buffer as they do for a cancelled delete. The map popover passes the point the
+user tapped (`at`), which becomes the target's `position`. Everywhere else
+nothing was selected and the target has no `position`; `featurePosition` is
+there only for a waypoint or a note that has a position (`handledTarget` in
+`resource-handlers.ts`). Nothing is made up for a route, a region or a note
+attached to another resource. A route's target carries `routeId` when the
+route has a live buffer, as on any route target.
+
+Without the info panel ("Prefer info panel" off, and always on a narrow
+screen), Freeboard has no separate details view for a route or region: INFO in
+the popover (`resourceProperties`) and a list row (`handleResourceInfo`) open
+the editable `RouteDialog` / `RegionDialog`, i.e. Edit. So on a handled route or
+region they run the Edit handler too. This is deliberate: it is the only Edit
+control a phone user has for them.
+
+What is **not** handed off, as the spec says: Move (popover MODIFY, the panels'
+MOVE, Route Points), an unsaved draft route (its EDIT is Save), and the
+extension API's own `route.delete`.
+
+### The model
+
+- `resource-handlers.ts` (pure): `handlesOf`, `isReadOnly`, `pointPosition`,
+  `handledTarget`, `mayHandle` and `chooseHandler`. `chooseHandler` matches on the stored
+  resource itself, never on a position, so an attached note without one is
+  handled like any other. It picks the first matching action of an extension in
+  manifest order and, between extensions, the lowest extension id, reporting
+  the others once with a `console.warn`.
+- `PlotterExtensionService.resourceHandler` / `runResourceHandler` apply it to
+  the visible actions and invoke the winner through `runAction` (shared with
+  `invokeAction`) with
+  `handles` added to the invocation (and to a `publish` action's params).
+  `actionsFor` never returns a handler, so none appears in a popover or the
+  context menu.
+- `SKResourceService` reaches the service lazily (`injector.get`), because
+  `PlotterExtensionService` already injects it.
+- A read-only resource has no handler. The waypoint and route lists disable
+  Delete for one, as the panels and dialogs already did.
+- Deleting a resource "with its attached notes" leaves any note whose Delete is
+  handled (`unhandledNotes`).
+- A refused Move puts a waypoint, region or note back in the cache and
+  republishes it, so the chart shows it where the server has it. Routes already
+  did this.
+
+### Key files
+
+| File | Role |
+| ---- | ---- |
+| `src/app/modules/plotterext/resource-handlers.ts` | matching and the handled target |
+| `src/app/modules/plotterext/plotterext.service.ts` | `resourceHandler`, `runResourceHandler`, `mayHandleResource`, `actionsFor` |
+| `src/app/modules/skresources/resources.service.ts` | the hand-off in the edit and delete methods; Move restore |
 
 ## Extending the host API? Update the agent bridge
 

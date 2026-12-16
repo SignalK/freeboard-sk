@@ -21,7 +21,7 @@ const schemas = () => import('./reload-params');
 export interface ReloadMethodsDeps {
   /** The calling context's kind. A background runtime may not reload. */
   kind: ContextKind;
-  /** Reloads the page (`location.reload()` in the app). */
+  /** Reloads the page: `AppFacade.restartApp()`, which saves first. */
   reload: () => void;
 }
 
