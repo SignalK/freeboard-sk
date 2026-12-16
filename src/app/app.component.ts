@@ -301,11 +301,6 @@ export class AppComponent {
 
   private timers: ReturnType<typeof setInterval>[] = [];
   private userConfigLoaded: Promise<boolean> = Promise.resolve(false);
-  /**
-   * The user signed in when the settings were loaded; null until the first
-   * load, so the login poll can't start a load before the connection does.
-   */
-  private settingsUser: string | undefined | null = null;
   private trackApiNoticeShown = false; // this session
 
   // external resources
@@ -1222,11 +1217,15 @@ export class AppComponent {
   /** Handle SignalK Auth token value change */
   protected handleSKAuthChange() {
     const user = this.app.signedInUser();
-    if (this.settingsUser !== null && user && user !== this.settingsUser) {
+    if (
+      this.app.settingsUser !== null &&
+      user &&
+      user !== this.app.settingsUser
+    ) {
       // signed in as someone else in another app: their settings replace
       // these before the next save, which would otherwise store these in
       // their account
-      this.settingsUser = user;
+      this.app.settingsUser = user;
       untracked(() => this.refreshAfterSignIn());
     }
     this.signalk.getLoginStatus().subscribe({
@@ -1258,7 +1257,7 @@ export class AppComponent {
           // the client accepts no token, though its setter is typed string
           this.signalk.authToken = this.app.getFBToken() as string;
           this.app.watchSKLogin();
-          this.settingsUser = this.app.signedInUser();
+          this.app.settingsUser = this.app.signedInUser();
           this.userConfigLoaded = this.loadUserConfig().finally(() => {
             this.loadSymbolsThenFetchResources();
             // after user config is final so persisted widget placements
@@ -1897,7 +1896,7 @@ export class AppComponent {
             next: (r) => {
               // ** authenticated
               this.app.applyLoginToken((r as { token: string }).token);
-              this.settingsUser = res.user;
+              this.app.settingsUser = res.user;
               this.refreshAfterSignIn();
               if (onConnect) {
                 this.queryAfterConnect();

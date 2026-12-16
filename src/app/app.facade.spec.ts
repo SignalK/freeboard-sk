@@ -1058,6 +1058,43 @@ describe('AppFacade global default config', () => {
     app.saveConfig();
     expect(client.appDataSet).toHaveBeenCalled();
   });
+
+  describe('when the server session has moved to another user (#1388)', () => {
+    const signIn = (user: string) => {
+      document.cookie = `skLoginInfo=${encodeURIComponent(
+        JSON.stringify({ status: 'loggedIn', user })
+      )}`;
+    };
+    afterEach(() => (document.cookie = 'skLoginInfo=; max-age=0'));
+
+    it("does not store one user's settings in another's account", async () => {
+      const { app, client } = setup(true, { global: globalDefaults() });
+      await app.loadUserConfigfromServer();
+      client.appDataSet.mockClear();
+      app.settingsUser = 'alice';
+      signIn('bob');
+
+      app.config.ui.mapNorthUp = false;
+      app.saveConfig();
+
+      expect(client.appDataSet).not.toHaveBeenCalled();
+      // the login poll's signal moves on, so the new user's settings load
+      expect(app.skAuthChange()).toContain('bob');
+    });
+
+    it('saves while the same user stays signed in', async () => {
+      const { app, client } = setup(true, { global: globalDefaults() });
+      await app.loadUserConfigfromServer();
+      client.appDataSet.mockClear();
+      app.settingsUser = 'alice';
+      signIn('alice');
+
+      app.config.ui.mapNorthUp = false;
+      app.saveConfig();
+
+      expect(client.appDataSet).toHaveBeenCalled();
+    });
+  });
 });
 
 describe('AppFacade radar overlay (#1200)', () => {

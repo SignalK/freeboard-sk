@@ -1109,8 +1109,21 @@ export class AppFacade extends InfoService {
     return this.sessionToken;
   }
 
-  /** the user the server's session is signed in as, from its skLoginInfo cookie */
+  /**
+   * The user signed in when the settings were loaded; null until the first
+   * load. A save never stores these settings in another user's account.
+   */
+  settingsUser: string | undefined | null = null;
+
+  /**
+   * The user the server's session is signed in as, from its skLoginInfo
+   * cookie. That cookie belongs to the server that served the app, so it
+   * says nothing about another server named by the `host` param.
+   */
   signedInUser(): string | undefined {
+    if (!this.isServedByHost()) {
+      return undefined;
+    }
     const info = this.getLoginInfoCookie(document.cookie);
     if (!info) {
       return undefined;
@@ -1535,6 +1548,14 @@ export class AppFacade extends InfoService {
 
   private saveConfigToServer() {
     if (!this.isLoggedIn() || this.userConfigUnreadable || this.isDemoMode()) {
+      return;
+    }
+    // the session can move to another user between two login polls; these
+    // settings are not theirs, so prompt the reload instead of saving
+    const user = this.signedInUser();
+    if (user && this.settingsUser != null && user !== this.settingsUser) {
+      this.debug('saveConfig: signed in as another user; not saved.');
+      this.skAuthChange.set(this.getLoginInfoCookie(document.cookie));
       return;
     }
     if (this.serverSave !== 'idle') {

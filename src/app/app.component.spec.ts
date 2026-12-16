@@ -93,10 +93,7 @@ describe('AppComponent', () => {
   }
 
   describe('when another app signs the server in as someone else', () => {
-    type AuthChange = {
-      handleSKAuthChange(): void;
-      settingsUser: string | undefined | null;
-    };
+    type AuthChange = { handleSKAuthChange(): void };
     const setup = (settingsUser: string | undefined | null, now?: string) => {
       const fixture = TestBed.createComponent(AppComponent);
       const app = TestBed.inject(AppFacade);
@@ -107,16 +104,15 @@ describe('AppComponent', () => {
       const load = vi
         .spyOn(app, 'loadUserConfigfromServer')
         .mockResolvedValue(false);
-      const component = fixture.componentInstance as unknown as AuthChange;
-      component.settingsUser = settingsUser;
-      component.handleSKAuthChange();
-      return { load, component };
+      app.settingsUser = settingsUser;
+      (fixture.componentInstance as unknown as AuthChange).handleSKAuthChange();
+      return { load, app };
     };
 
     it("loads that user's settings, so a save can't store these in their account", () => {
-      const { load, component } = setup('alice', 'bob');
+      const { load, app } = setup('alice', 'bob');
       expect(load).toHaveBeenCalledOnce();
-      expect(component.settingsUser).toBe('bob');
+      expect(app.settingsUser).toBe('bob');
     });
 
     it('loads the settings of a user signed in elsewhere after a sign-out', () => {
