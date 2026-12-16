@@ -92,9 +92,10 @@ export class RadarRenderService {
       idx++;
     });
 
-    // A WebSocket can't carry the token in a header the way REST requests do,
-    // so it goes on the URL, as for the main stream. Without read-only access
-    // the server refuses the spoke stream otherwise.
+    // The session cookie authenticates the spoke stream. A token held for
+    // this session can't go in a WebSocket header, so it goes on the URL, as
+    // for the main stream: without read-only access the server refuses the
+    // spoke stream otherwise.
     const token = this.app.getFBToken();
 
     return {

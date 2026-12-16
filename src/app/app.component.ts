@@ -1216,11 +1216,24 @@ export class AppComponent {
   // ************************************************
   /** Handle SignalK Auth token value change */
   protected handleSKAuthChange() {
+    const user = this.app.signedInUser();
+    if (
+      this.app.settingsUser !== null &&
+      user &&
+      user !== this.app.settingsUser
+    ) {
+      // signed in as someone else in another app: their settings replace
+      // these before the next save, which would otherwise store these in
+      // their account
+      this.app.settingsUser = user;
+      untracked(() => this.refreshAfterSignIn());
+    }
     this.signalk.getLoginStatus().subscribe({
       next: (r) => {
         this.app.data.loginRequired = r.authenticationRequired ?? false;
-        // the request carries the cached token, so this is the token's
-        // state; an admin-only probe would count every non-admin as logged out
+        // the request carries the session cookie, or the token held for
+        // this session, so this is that login's state; an admin-only probe
+        // would count every non-admin as logged out
         this.app.isLoggedIn.set(r.status === 'loggedIn');
       },
       // an unreachable server leaves the login state as it is
@@ -1244,6 +1257,7 @@ export class AppComponent {
           // the client accepts no token, though its setter is typed string
           this.signalk.authToken = this.app.getFBToken() as string;
           this.app.watchSKLogin();
+          this.app.settingsUser = this.app.signedInUser();
           this.userConfigLoaded = this.loadUserConfig().finally(() => {
             this.loadSymbolsThenFetchResources();
             // after user config is final so persisted widget placements
@@ -1881,17 +1895,9 @@ export class AppComponent {
           this.signalk.login(res.user, res.pwd).subscribe({
             next: (r) => {
               // ** authenticated
-              this.app.setAuthToken((r as { token: string }).token);
-              void this.loadUserConfig().finally(() => {
-                // also when the settings stay as they were: signed in, the
-                // server may hand out resources it withheld before
-                this.loadSymbolsThenFetchResources();
-                // signed in: the screen's layout can settle now, even when
-                // the user has no settings stored yet; then re-run plotter
-                // extension discovery, so auth-gated extensions and the
-                // server-stored widget layout appear without a page reload
-                void this.layouts.init().finally(() => this.plotterExt.init());
-              });
+              this.app.applyLoginToken((r as { token: string }).token);
+              this.app.settingsUser = res.user;
+              this.refreshAfterSignIn();
               if (onConnect) {
                 this.queryAfterConnect();
               }
@@ -1930,7 +1936,6 @@ export class AppComponent {
             }
           });
         } else {
-          this.app.hasAuthToken.set(false); // show login menu item
           this.signalk.isLoggedIn().subscribe((r: boolean) => {
             this.app.isLoggedIn.set(r);
           });
@@ -2008,6 +2013,20 @@ export class AppComponent {
     // requested view isn't immediately re-centered on the vessel.
     this.app.uiConfig.update((c) => (c.mapMove ? { ...c, mapMove: false } : c));
     this.centerMainChart(req.center, req.zoom);
+  }
+
+  /** Load a newly signed-in user's settings and what depends on them */
+  private refreshAfterSignIn() {
+    void this.loadUserConfig().finally(() => {
+      // also when the settings stay as they were: signed in, the
+      // server may hand out resources it withheld before
+      this.loadSymbolsThenFetchResources();
+      // signed in: the screen's layout can settle now, even when
+      // the user has no settings stored yet; then re-run plotter
+      // extension discovery, so auth-gated extensions and the
+      // server-stored widget layout appear without a page reload
+      void this.layouts.init().finally(() => this.plotterExt.init());
+    });
   }
 
   /**

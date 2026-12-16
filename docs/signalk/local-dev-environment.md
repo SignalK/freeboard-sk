@@ -87,7 +87,9 @@ routes through the global npm registry instead of a direct filesystem link.)
   and is *not* the in-server webapp — server auth, the data stream, and
   same-origin APIs behave differently than when launched from the Webapps
   launcher. Use it for fast iteration; verify the real behaviour through the
-  in-server build.
+  in-server build. Freeboard's own `ng serve` proxies the Signal K server's
+  paths (`proxy.conf.mjs`), so it is same-origin and the server's sign-in
+  works there; see *Pointing the dev server at a server* in `AGENTS.md`.
 
 ## Common gotcha: plugins start disabled
 

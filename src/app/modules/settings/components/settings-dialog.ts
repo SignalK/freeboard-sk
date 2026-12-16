@@ -602,11 +602,8 @@ export class SettingsDialog implements OnInit {
     return Object.hasOwn(this.aisStateFilter, state);
   }
 
-  /**
-   * delete auth token
-   */
-  clearAuthToken() {
-    this.facade.clearToken();
+  signOut() {
+    this.facade.signOut();
   }
 
   renderSymbol(unit: TARGET_UNIT) {

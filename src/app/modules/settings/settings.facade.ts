@@ -362,9 +362,9 @@ export class SettingsFacade {
     this.changeEvent.next(v);
   }
 
-  /** Delete auth token */
-  clearToken() {
-    this.app.setAuthToken(null);
+  /** Sign out of the Signal K server */
+  signOut() {
+    this.app.signOut();
   }
 
   /** Refresh dynamic data from sources */

@@ -92,7 +92,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "buildTarget": "freeboard-sk:build"
+            "buildTarget": "freeboard-sk:build",
+            "proxyConfig": "proxy.conf.mjs"
           },
           "configurations": {
             "production": {

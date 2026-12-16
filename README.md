@@ -238,18 +238,12 @@ It is recommended that the Angular CLI be installed globally `npm i -g @angular/
 
 The Freeboard-SK application will look to connect to a Signal K server at the *ip address:port* contained in the url of your browser. 
 
-In development mode you are able to specify the Signal K server host address and port you wish to connect to by editing the `DEV_SERVER` object in the `src/app/app.facade.ts` file.
+In development mode the dev server proxies the Signal K server, at `http://localhost:3000` by default, so the application connects to it through `http://localhost:4200`. To use another server, set `SK_SERVER` when starting the dev server:
 ```
-DEV_SERVER { 
-    host: '192.168.99.100', 
-    port; 3000, 
-    ssl: false 
-}
+SK_SERVER=http://192.168.99.100:3000 npm start
 ```
 
-_Note: These settings apply in **Development Mode** only!_
-
-_They will __NOT__ apply when using **Production Mode**, the generated application will attempt to connect to a Signal K api / stream on the hosting server._
+_Note: This applies in **Development Mode** only. A production build connects to the Signal K api / stream on the hosting server._
 
 ---
 

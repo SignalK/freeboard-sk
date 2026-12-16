@@ -459,11 +459,10 @@ describe('AppFacade.calcMapCenter pending rotation (#715)', () => {
   });
 });
 
-describe('AppFacade auth token scoping (GHSA-p766-mg92-xc8g)', () => {
-  // jsdom serves the spec from http://localhost:3000, which is also the
-  // DEV_SERVER the facade resolves to under isDevMode(): a launch with no url
-  // params is the everyday same-origin case, and a `host` param is a crafted
-  // link pointing the app at some other server.
+describe('AppFacade auth: the server session cookie, not a stored token (#1388)', () => {
+  // jsdom serves the spec from http://localhost:3000: a launch with no url
+  // params is the everyday case of Freeboard served by the server it talks
+  // to, and a `host` param points it at some other server.
   const SERVED_FROM = {
     hostname: 'localhost',
     protocol: 'http:',
@@ -480,59 +479,101 @@ describe('AppFacade auth token scoping (GHSA-p766-mg92-xc8g)', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({});
     app = TestBed.inject(AppFacade);
-    document.cookie = 'sktoken=; max-age=0';
-    document.cookie = 'sktokenhost=; max-age=0';
   });
 
-  it('presents a persisted token to the server that issued it', () => {
-    app.setAuthToken('issued-by-localhost');
-    expect(app.getFBToken()).toBe('issued-by-localhost');
+  afterEach(() => vi.restoreAllMocks());
+
+  it('keeps no token after signing in to the server that served it', () => {
+    app.applyLoginToken('from-login');
+    expect(app.getFBToken()).toBeUndefined();
+    expect(document.cookie).not.toContain('from-login');
   });
 
-  it('does not present the persisted token to a host named in the url', () => {
-    app.setAuthToken('issued-by-localhost');
-    launch(app, '?host=evil.example');
-    expect(app.hostDef.url).toBe('http://evil.example:3000');
+  it('drops a url-supplied token on sign-in, so it cannot outrank the session', () => {
+    launch(app, '?token=from-url');
+    app.applyLoginToken('from-login');
     expect(app.getFBToken()).toBeUndefined();
   });
 
-  it('binds a legacy (unbound) token cookie to the serving origin', () => {
-    document.cookie = 'sktoken=legacy';
-    expect(app.getFBToken()).toBe('legacy');
-    launch(app, '?host=evil.example&port=3000');
+  it('holds the token of a sign-in to another server for the session only', () => {
+    launch(app, '?host=other.example&port=3000');
+    app.applyLoginToken('from-login');
+    expect(app.getFBToken()).toBe('from-login');
+    expect(document.cookie).not.toContain('from-login');
+  });
+
+  it('presents no token to a host named in the url after a local sign-in', () => {
+    app.applyLoginToken('issued-by-localhost');
+    launch(app, '?host=evil.example');
+    expect(app.hostDef.url).toBe('http://evil.example:3000');
     expect(app.getFBToken()).toBeUndefined();
   });
 
   it('holds a url-supplied token for the session without persisting it', () => {
     launch(app, '?token=from-url');
     expect(app.getFBToken()).toBe('from-url');
-    expect(app.hasAuthToken()).toBe(true);
     expect(document.cookie).not.toContain('from-url');
   });
 
-  it('does not let a url-supplied token overwrite the persisted one', () => {
-    app.setAuthToken('issued-by-localhost');
-    launch(app, '?token=planted');
-    expect(document.cookie).toContain('sktoken=issued-by-localhost');
+  it("reads the signed-in user from the server's login cookie", () => {
+    const info = (status: string) =>
+      encodeURIComponent(JSON.stringify({ status, user: 'alice' }));
+    document.cookie = `skLoginInfo=${info('loggedIn')}`;
+    expect(app.signedInUser()).toBe('alice');
+    document.cookie = `skLoginInfo=${info('notLoggedIn')}`;
+    expect(app.signedInUser()).toBeUndefined();
+    document.cookie = 'skLoginInfo=; max-age=0';
+    expect(app.signedInUser()).toBeUndefined();
   });
 
-  it('logging in replaces a session token with a persisted one', () => {
-    launch(app, '?token=from-url');
-    app.setAuthToken('from-login');
-    expect(app.getFBToken()).toBe('from-login');
-    expect(document.cookie).toContain('sktoken=from-login');
-    expect(document.cookie).toContain('sktokenhost=http://localhost:3000');
+  it('removes the token cookies earlier versions wrote', () => {
+    TestBed.resetTestingModule();
+    document.cookie = 'sktoken=legacy; SameSite=Strict';
+    document.cookie = 'sktokenhost=http://localhost:3000; SameSite=Strict';
+    TestBed.configureTestingModule({});
+    const started = TestBed.inject(AppFacade);
+    expect(document.cookie).not.toContain('sktoken');
+    expect(started.getFBToken()).toBeUndefined();
   });
 
-  it('clearing the token removes both the session and persisted tokens', () => {
+  it('signs out on the server and drops any held token', () => {
+    // a server the cookie cannot reach needs the held token on the request
+    let heldAtLogout: string | undefined;
+    const logout = vi
+      .spyOn(TestBed.inject(SignalKClient), 'logout')
+      .mockImplementation(() => {
+        heldAtLogout = app.getFBToken();
+        return of(true);
+      });
     launch(app, '?token=from-url');
-    app.setAuthToken(null);
+    app.isLoggedIn.set(true);
+    app.signOut();
+    expect(logout).toHaveBeenCalledOnce();
+    expect(heldAtLogout).toBe('from-url');
     expect(app.getFBToken()).toBeUndefined();
-    expect(app.hasAuthToken()).toBe(false);
-    app.setAuthToken('issued-by-localhost');
-    app.setAuthToken(null);
-    expect(document.cookie).not.toContain('sktoken=');
-    expect(app.getFBToken()).toBeUndefined();
+    expect(app.isLoggedIn()).toBe(false);
+  });
+
+  it('stays signed in when the server does not take the sign-out', () => {
+    const client = TestBed.inject(SignalKClient);
+    vi.spyOn(client, 'logout').mockReturnValue(of(false));
+    vi.spyOn(client, 'getLoginStatus').mockReturnValue(
+      of({ status: 'loggedIn' })
+    );
+    app.isLoggedIn.set(true);
+    app.signOut();
+    expect(app.isLoggedIn()).toBe(true);
+  });
+
+  it('keeps the login state when neither sign-out nor status get an answer', () => {
+    const client = TestBed.inject(SignalKClient);
+    vi.spyOn(client, 'logout').mockReturnValue(of(false));
+    vi.spyOn(client, 'getLoginStatus').mockReturnValue(
+      throwError(() => new Error('offline'))
+    );
+    app.isLoggedIn.set(true);
+    app.signOut();
+    expect(app.isLoggedIn()).toBe(true);
   });
 });
 
@@ -1016,6 +1057,43 @@ describe('AppFacade global default config', () => {
     app.config.ui.mapNorthUp = false;
     app.saveConfig();
     expect(client.appDataSet).toHaveBeenCalled();
+  });
+
+  describe('when the server session has moved to another user (#1388)', () => {
+    const signIn = (user: string) => {
+      document.cookie = `skLoginInfo=${encodeURIComponent(
+        JSON.stringify({ status: 'loggedIn', user })
+      )}`;
+    };
+    afterEach(() => (document.cookie = 'skLoginInfo=; max-age=0'));
+
+    it("does not store one user's settings in another's account", async () => {
+      const { app, client } = setup(true, { global: globalDefaults() });
+      await app.loadUserConfigfromServer();
+      client.appDataSet.mockClear();
+      app.settingsUser = 'alice';
+      signIn('bob');
+
+      app.config.ui.mapNorthUp = false;
+      app.saveConfig();
+
+      expect(client.appDataSet).not.toHaveBeenCalled();
+      // the login poll's signal moves on, so the new user's settings load
+      expect(app.skAuthChange()).toContain('bob');
+    });
+
+    it('saves while the same user stays signed in', async () => {
+      const { app, client } = setup(true, { global: globalDefaults() });
+      await app.loadUserConfigfromServer();
+      client.appDataSet.mockClear();
+      app.settingsUser = 'alice';
+      signIn('alice');
+
+      app.config.ui.mapNorthUp = false;
+      app.saveConfig();
+
+      expect(client.appDataSet).toHaveBeenCalled();
+    });
   });
 });
 

@@ -530,9 +530,10 @@ export function apiGet(url: string): Promise<unknown> {
 
 // ******** recorded tracks (#820) ********
 
-/** fetch for the Track API and its detection probes. Sends the session token
- * when there is one, as the app's own HTTP client does, so a secured server
- * without read-only access still answers; same-origin cookies cover the rest. */
+/** fetch for the Track API and its detection probes. Sends the token held for
+ * this session when there is one (a `token` url param or a sign-in to another
+ * server), as the app's own HTTP client does; otherwise the server's
+ * same-origin session cookie authenticates it. */
 export function trackFetch(url: string): Promise<Response> {
   return fetch(
     url,

@@ -32,9 +32,9 @@ globally is recommended: `npm i -g @angular/cli@latest`.
    ```
    The app reloads as you edit source files.
 
-In development mode the app connects to the Signal K server in the browser URL. To
-target a specific server, edit the `DEV_SERVER` object (`host`/`port`/`ssl`) in
-`src/app/app.facade.ts` — this applies in **development mode only**. To run a local
+The dev server proxies the Signal K server at `http://localhost:3000`, so the app
+and the server share an origin and a sign-in lasts across reloads. To target another
+server, set `SK_SERVER` (`SK_SERVER=http://boat.local:3000 npm start`). To run a local
 Signal K server to develop against, see
 [`docs/signalk/local-dev-environment.md`](docs/signalk/local-dev-environment.md).
 

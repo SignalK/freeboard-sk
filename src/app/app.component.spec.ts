@@ -92,6 +92,46 @@ describe('AppComponent', () => {
     });
   }
 
+  describe('when another app signs the server in as someone else', () => {
+    type AuthChange = { handleSKAuthChange(): void };
+    const setup = (settingsUser: string | undefined | null, now?: string) => {
+      const fixture = TestBed.createComponent(AppComponent);
+      const app = TestBed.inject(AppFacade);
+      vi.spyOn(TestBed.inject(SignalKClient), 'getLoginStatus').mockReturnValue(
+        of({ status: now ? 'loggedIn' : 'notLoggedIn' })
+      );
+      vi.spyOn(app, 'signedInUser').mockReturnValue(now);
+      const load = vi
+        .spyOn(app, 'loadUserConfigfromServer')
+        .mockResolvedValue(false);
+      app.settingsUser = settingsUser;
+      (fixture.componentInstance as unknown as AuthChange).handleSKAuthChange();
+      return { load, app };
+    };
+
+    it("loads that user's settings, so a save can't store these in their account", () => {
+      const { load, app } = setup('alice', 'bob');
+      expect(load).toHaveBeenCalledOnce();
+      expect(app.settingsUser).toBe('bob');
+    });
+
+    it('loads the settings of a user signed in elsewhere after a sign-out', () => {
+      expect(setup(undefined, 'bob').load).toHaveBeenCalledOnce();
+    });
+
+    it('loads nothing while the same user stays signed in', () => {
+      expect(setup('alice', 'alice').load).not.toHaveBeenCalled();
+    });
+
+    it('loads nothing on a sign-out', () => {
+      expect(setup('alice', undefined).load).not.toHaveBeenCalled();
+    });
+
+    it('leaves the first load to the connection', () => {
+      expect(setup(null, 'alice').load).not.toHaveBeenCalled();
+    });
+  });
+
   for (const [authenticationRequired, hidden] of [
     [false, true],
     [true, false]

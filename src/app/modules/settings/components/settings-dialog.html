@@ -1871,17 +1871,19 @@
                     </div>
                   </fieldset>
                 </div>
+                @if (app.isLoggedIn()) {
                 <div class="setting-card-row">
                   <div class="setting-card-row-item">
                     <button
                       mat-icon-button
-                      matTooltip="Clear Auth Token"
-                      (click)="clearAuthToken()"
+                      matTooltip="Sign Out"
+                      (click)="signOut()"
                     >
-                      <mat-icon>key_off</mat-icon>
+                      <mat-icon>logout</mat-icon>
                     </button>
                   </div>
                 </div>
+                }
               </mat-card-content>
             </mat-card>
           </div>
