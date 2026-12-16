@@ -277,9 +277,9 @@
   { "feature": "split-view", "pr": 1559, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-12", "title": "feat(map): keep the split view in kiosk mode" },
   { "feature": null, "pr": 1572, "kind": "skip", "reason": "adds the ui.reload capability to the Plotter Extensions API so an extension can offer a refresh control (e.g. the Instrument Widgets Refresh widget); nothing visible in Freeboard itself" },
   { "feature": "s100-charts", "pr": 1576, "kind": "enhanced", "since": "v3.6.0-beta.3", "date": "2026-12-14", "title": "feat(charts): draw S-122 marine protected areas" },
-  { "feature": "s57-charts", "pr": 1587, "kind": "enhanced", "date": "2026-12-16", "title": "feat(charts): show the nature of seabed by default" },
+  { "feature": "s57-charts", "pr": 1587, "kind": "enhanced", "since": "v3.6.0-beta.4", "date": "2026-12-16", "title": "feat(charts): show the nature of seabed by default" },
   { "feature": "weather-forecast", "kind": "new", "since": "v1.20.0", "date": "2022-04-20", "title": "experiment: add weather forecast info display" },
   { "feature": "weather-forecast", "kind": "enhanced", "since": "v2.19.0", "date": "2025-10-31", "title": "Forecast from the server's Weather API, and at any map point from the right-click menu" },
-  { "feature": "weather-forecast", "pr": 1607, "kind": "enhanced", "date": "2026-12-16", "title": "feat(weather): choose the weather provider in the forecast popup" },
-  { "feature": "extension-map-actions", "pr": 1598, "kind": "enhanced", "date": "2026-12-15", "title": "feat(plotterext): let an extension handle edit and delete for its resources" }
+  { "feature": "weather-forecast", "pr": 1607, "kind": "enhanced", "since": "v3.6.0-beta.4", "date": "2026-12-16", "title": "feat(weather): choose the weather provider in the forecast popup" },
+  { "feature": "extension-map-actions", "pr": 1598, "kind": "enhanced", "since": "v3.6.0-beta.4", "date": "2026-12-15", "title": "feat(plotterext): let an extension handle edit and delete for its resources" }
 ]
