@@ -12,6 +12,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatStepperModule } from '@angular/material/stepper';
 import { MatProgressBar } from '@angular/material/progress-bar';
+import { MatSelectModule } from '@angular/material/select';
 import {
   MatBottomSheetModule,
   MatBottomSheetRef,
@@ -23,6 +24,16 @@ import { Convert, SI_BASE_UNIT } from 'src/app/lib/convert';
 import { Position } from 'src/app/types';
 import { CoordsPipe } from 'src/app/lib/pipes';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
+import {
+  WEATHER_PROVIDERS_PATH,
+  WeatherProviderInfo,
+  forecastPointPath,
+  loadForecastProvider,
+  parseWeatherProviders,
+  pickWeatherProvider,
+  saveForecastProvider
+} from './weather-providers';
 
 interface WeatherData {
   description?: string;
@@ -58,6 +69,7 @@ interface WeatherData {
     MatToolbarModule,
     MatStepperModule,
     MatProgressBar,
+    MatSelectModule,
     CoordsPipe
   ],
   template: `
@@ -80,6 +92,33 @@ interface WeatherData {
           </button>
         </span>
       </mat-toolbar>
+      @if (providers.length > 1) {
+        <div class="source">
+          <mat-form-field
+            class="source-select"
+            appearance="outline"
+            subscriptSizing="dynamic"
+          >
+            <mat-label>Source</mat-label>
+            <mat-select
+              [value]="selectedProvider?.id"
+              (valueChange)="selectProvider($event)"
+            >
+              @for (p of providers; track p.id) {
+                <mat-option [value]="p.id"
+                  >{{ p.name }}{{ p.isDefault ? ' (default)' : '' }}</mat-option
+                >
+              }
+            </mat-select>
+          </mat-form-field>
+        </div>
+      } @else if (selectedProvider) {
+        <div class="source">
+          <span style="font-weight:bold;">Source:</span>&nbsp;{{
+            selectedProvider.name
+          }}
+        </div>
+      }
       @if (isFetching) {
         <mat-progress-bar mode="query"></mat-progress-bar>
       } @else {
@@ -211,6 +250,16 @@ interface WeatherData {
       ._weather-forecast {
         font-family: arial;
       }
+      .source {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-size: small;
+        padding-bottom: 4px;
+      }
+      .source-select {
+        width: 250px;
+      }
       ._weather-forecast .key-label {
         width: 150px;
         font-weight: bold;
@@ -276,6 +325,9 @@ export class WeatherForecastModal implements OnInit {
     precipitation: string;
   };
   private maxForecasts = 12;
+  protected providers: WeatherProviderInfo[] = [];
+  protected selectedProvider: WeatherProviderInfo | null = null;
+  private forecastSub?: Subscription;
 
   protected app = inject(AppFacade);
   private sk = inject(SignalKClient);
@@ -291,7 +343,7 @@ export class WeatherForecastModal implements OnInit {
   constructor() {}
 
   ngOnInit() {
-    this.getForecast(this.data.position);
+    this.loadProviders();
     this.units = {
       temp: Convert.getSymbol(
         this.app.config.units?.temperature.toUpperCase() as SI_BASE_UNIT
@@ -303,7 +355,19 @@ export class WeatherForecastModal implements OnInit {
     };
   }
 
-  private getForecast(pos: Position) {
+  protected selectProvider(id: string) {
+    const provider = this.providers.find((p) => p.id === id);
+    if (!provider || provider.id === this.selectedProvider?.id) {
+      return;
+    }
+    this.selectedProvider = provider;
+    saveForecastProvider(provider.id);
+    this.getForecast(this.data.position);
+  }
+
+  /** Find out which providers can be chosen, then fetch the forecast. A server
+   * without the providers endpoint is fetched as before, from its default. */
+  private loadProviders() {
     if (!this.app.featureFlags().weatherApi) {
       this.errorText =
         'Cannot retrieve forecasts as Weather API is not available!';
@@ -314,10 +378,36 @@ export class WeatherForecastModal implements OnInit {
         'Cannot retrieve forecasts as location has not been supplied!';
       return;
     }
-    const path = `/weather/forecasts/point?lat=${pos[1]}&lon=${pos[0]}`;
     this.isFetching = true;
     this.sk.api
-      .get(2, path)
+      .get(2, WEATHER_PROVIDERS_PATH)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res: unknown) => {
+          this.providers = parseWeatherProviders(res);
+          this.selectedProvider = pickWeatherProvider(
+            this.providers,
+            loadForecastProvider()
+          );
+          this.getForecast(this.data.position);
+        },
+        error: () => {
+          this.providers = [];
+          this.selectedProvider = null;
+          this.getForecast(this.data.position);
+        }
+      });
+  }
+
+  private getForecast(pos: Position) {
+    this.forecastSub?.unsubscribe();
+    this.forecasts = [];
+    this.errorText = 'No weather data found!';
+    const providerId =
+      this.providers.length > 1 ? this.selectedProvider?.id : null;
+    this.isFetching = true;
+    this.forecastSub = this.sk.api
+      .get(2, forecastPointPath(pos, providerId))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
