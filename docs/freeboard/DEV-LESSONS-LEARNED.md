@@ -1385,6 +1385,29 @@ const selected = Array.from(
 expect(selected).toContain('Sightings'); // not toBe: other chip lists count too
 ```
 
+### Reading a `mat-select`'s shown value in a spec: wait a microtask first
+
+**The trap.** A `mat-select` bound with `[value]` shows that value's label one
+microtask after the first `fixture.detectChanges()`, not during it. So a spec
+that opens the component and reads the trigger's text straight away gets an
+empty string, even though the value is set and the options exist. A second
+`detectChanges()` on its own doesn't help.
+
+**What to do instead.** Wait for the microtask, then run change detection again
+before reading the label:
+
+```ts
+const fixture = TestBed.createComponent(WeatherForecastModal);
+fixture.detectChanges();
+await fixture.whenStable(); // mat-select labels its initial value in a microtask
+fixture.detectChanges();
+expect(fixture.nativeElement.querySelector('mat-select').textContent).toContain('DMI');
+```
+
+The options are drawn in an overlay, outside the fixture. To pick one, click
+`.mat-mdc-select-trigger`, call `detectChanges()` and `await whenStable()`, then
+find the `mat-option` by its text in `document` and click it.
+
 ### Testing a virtual-scroll list: only about three rows are drawn
 
 **The trap.** In a spec the `cdk-virtual-scroll-viewport` has no height, so the
@@ -1767,6 +1790,55 @@ recorded log of your own boat may lack the same paths.
 
 - Injected values stay in the server's state after the client stops, until the
   server restarts. Tell whoever owns the server what you left behind.
+
+### Testing with several weather providers: one fake plugin per provider
+
+**The trap.** A local Signal K server usually has **no** Weather API provider
+installed. `/signalk/v2/features` still lists `weather` among its APIs, because
+the server always mounts the API, so Freeboard's `weatherApi` flag is on while
+every forecast request fails. A leftover settings file in `plugin-config-data/`
+(e.g. `open-meteo.json` from a plugin since removed) makes it easy to believe a
+provider is there. Check `GET /signalk/v2/api/weather/_providers` (signed in)
+before assuming anything.
+
+You also can't register several providers from one test plugin. The server
+keys providers by the registering **plugin's id** and ignores a second
+`registerWeatherProvider()` call from the same plugin.
+
+**What to do instead.** Write one tiny throwaway plugin per provider you need,
+each returning clearly different numbers so a switch is obvious on screen, and
+link them into the server's `node_modules`:
+
+```js
+// weather-probe-north/index.js; package.json: keywords
+// ["signalk-node-server-plugin"], "signalk-plugin-enabled-by-default": true
+module.exports = (app) => ({
+  id: 'weather-probe-north',
+  name: 'Weather probe north (fake)',
+  schema: () => ({ type: 'object', properties: {} }),
+  start: () =>
+    app.registerWeatherProvider({
+      name: 'Probe North (fake)',
+      methods: {
+        getForecasts: async (_pos, _type, opts) =>
+          Array.from({ length: opts?.maxCount ?? 24 }, (_, i) => ({
+            date: new Date(Date.now() + i * 3600e3).toISOString(),
+            type: 'point',
+            outside: { temperature: 275.15 },
+            wind: { speedTrue: 13, directionTrue: 0 }
+          })),
+        getObservations: async () => [],
+        getWarnings: async () => []
+      }
+    }),
+  stop: () => {}
+});
+```
+
+The server finds new plugins only at startup, so linking or unlinking one needs
+a restart. The first provider to register becomes the server default. Remove the
+links when you're done, and the `weather-probe-*.json` files the server writes
+into `plugin-config-data/`.
 
 ### Tile-layer image loads are invisible to Resource Timing — and a cache hit looks like "never fired"
 
