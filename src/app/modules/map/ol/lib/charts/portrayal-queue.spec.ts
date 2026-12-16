@@ -28,6 +28,33 @@ describe('portrayal queue', () => {
     await expect(queue.run(() => Promise.resolve(1))).resolves.toBe(1);
   });
 
+  it('skips a task no longer wanted when its turn comes', async () => {
+    const queue = new TaskQueue();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const first = queue.run(() => gate);
+    let wanted = true;
+    let ran = false;
+    const second = queue.runIfWanted(
+      () => wanted,
+      async () => {
+        ran = true;
+        return 1;
+      }
+    );
+    wanted = false;
+    release();
+    await first;
+    await expect(second).resolves.toBeUndefined();
+    expect(ran).toBe(false);
+    await expect(
+      queue.runIfWanted(
+        () => true,
+        async () => 2
+      )
+    ).resolves.toBe(2);
+  });
+
   it('makes a key once, and again after it failed', async () => {
     const kept = new LatestByKey<number>();
     let made = 0;
