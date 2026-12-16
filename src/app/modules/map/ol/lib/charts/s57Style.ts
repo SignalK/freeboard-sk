@@ -3,6 +3,7 @@ import {
   Lookup,
   DisplayCategory,
   GeometryType,
+  hasValue,
   s52GeometryType
 } from './s57.service';
 import { FeatureLike } from 'ol/Feature';
@@ -79,6 +80,58 @@ type TextStyleConfig = {
   offsetY: number;
 };
 
+// A TE format's one conversion (%s, %4.1lf, %03.0lf) filled with the value.
+// Precision and a 0 flag apply; a width without one pads with spaces, which
+// would only push a label off its anchor, so it is left out.
+const MAX_FORMAT_DIGITS = 100;
+
+export function formatS52Text(format: string, value: unknown): string {
+  return format.replace(
+    /%(0?)(\d*)(?:\.(\d+))?l?([sfd])/,
+    (_m, zero: string, width: string, precision: string, conversion) => {
+      const number = Number(value);
+      // toFixed takes 0 to 100 digits; a width past that is no chart label
+      if (
+        conversion === 's' ||
+        !Number.isFinite(number) ||
+        Number(precision ?? 0) > MAX_FORMAT_DIGITS ||
+        Number(width || 0) > MAX_FORMAT_DIGITS
+      ) {
+        return String(value);
+      }
+      const text =
+        conversion === 'd'
+          ? Math.round(number).toFixed(0)
+          : number.toFixed(precision === undefined ? 6 : Number(precision));
+      if (zero === '' || width === '') {
+        return text;
+      }
+      const sign = text.startsWith('-') ? '-' : '';
+      return (
+        sign +
+        text.slice(sign.length).padStart(Number(width) - sign.length, '0')
+      );
+    }
+  );
+}
+
+// SY(name) or SY(name,ATTRIB), where the attribute (ORIENT) turns the
+// symbol; a feature without it shows the symbol unturned. Whole degrees, so
+// cached styles stay few.
+export function symbolInstruction(
+  params: string,
+  properties: Record<string, unknown>
+): { name: string; rotation?: number } {
+  const [name, attribute] = params.split(',').map((p) => p.trim());
+  if (!attribute) {
+    return { name };
+  }
+  const value = Number(properties[attribute]);
+  return Number.isFinite(value) && properties[attribute] !== ''
+    ? { name, rotation: Math.round(value) % 360 }
+    : { name };
+}
+
 export class S57Style {
   private s57Service: S57Service;
   private selectedSafeContour = 1000;
@@ -90,7 +143,12 @@ export class S57Style {
     this.s57Service = s57Service;
   }
 
-  private getSymbolStyle(symbolName: string, onArea = false): Style | null {
+  // rotation in degrees clockwise from true north, as S-57 ORIENT is
+  private getSymbolStyle(
+    symbolName: string,
+    onArea = false,
+    rotation?: number
+  ): Style | null {
     const symbol = this.s57Service.getSymbol(symbolName);
     if (symbol) {
       return new Style({
@@ -104,7 +162,10 @@ export class S57Style {
           anchorXUnits: 'pixels',
           anchorYUnits: 'pixels',
           anchor: [symbol.pivotX, symbol.pivotY],
-          declutterMode: 'none'
+          declutterMode: 'none',
+          rotation:
+            rotation === undefined ? undefined : (rotation * Math.PI) / 180,
+          rotateWithView: rotation !== undefined
         })
       });
     }
@@ -181,10 +242,10 @@ export class S57Style {
     const params = parameters.split(',');
     const text = featureProperties[this.stripQuotes(params[1])];
     const format = this.stripQuotes(params[0]);
-    if (!text || !format) {
+    if (!hasValue(text) || !format) {
       return null;
     }
-    return format.replace(/%[0-9]*.?[0-9]*l?[sfd]/, text);
+    return formatS52Text(format, text);
   }
 
   private getTextStyleTEStyle(
@@ -1021,6 +1082,53 @@ export class S57Style {
     return retval;
   }
 
+  // Whether an instruction names a line style or colour this chart knows,
+  // so it draws a line. Read as getLineStyle and getComplexLineStyle read
+  // it, untrimmed, so a name only trimming would find counts as unknown.
+  private drawsLine(instruction: string): boolean {
+    const parts = this.instructionMatch.exec(instruction);
+    if (parts?.[1] === 'LS') {
+      return !!this.s57Service.getColor(parts[2].split(',')[2] ?? '');
+    }
+    if (parts?.[1] === 'LC') {
+      const lineStyle = this.s57Service.getLineStyle(parts[2]);
+      return !!lineStyle && !!this.s57Service.getColor(lineStyle.colorName);
+    }
+    return false;
+  }
+
+  private drawsSymbol(instruction: string): boolean {
+    const parts = this.instructionMatch.exec(instruction);
+    return (
+      parts?.[1] === 'SY' &&
+      !!this.s57Service.getSymbol(symbolInstruction(parts[2], {}).name)
+    );
+  }
+
+  // A new object's own instructions (SYMINS), with a new object's outline
+  // or symbol when they draw none.
+  private GetCSSYMINS01(feature: FeatureLike): string[] {
+    const symins = feature.getProperties()['SYMINS'];
+    const retval =
+      typeof symins === 'string'
+        ? symins
+            .split(';')
+            .map((i) => i.trim())
+            .filter((i) => this.instructionMatch.test(i) && !i.startsWith('CS'))
+        : [];
+    // NEWOBJ01, S-52's new-object symbol and line, is not in this symbol
+    // set, so the question mark and the magenta dashed line stand in.
+    const type = feature.getGeometry()?.getType();
+    if (type === 'Point' || type === 'MultiPoint') {
+      if (!retval.some((i) => this.drawsSymbol(i))) {
+        retval.push('SY(QUESMRK1)');
+      }
+    } else if (!retval.some((i) => this.drawsLine(i))) {
+      retval.push('LS(DASH,2,CHMGD)');
+    }
+    return retval;
+  }
+
   private evalCS(feature: FeatureLike, instruction: string): string[] {
     let retval: string[] = [];
     const instrParts = this.instructionMatch.exec(instruction);
@@ -1061,6 +1169,9 @@ export class S57Style {
         case 'RESARE02':
           retval = this.GetCSRESARE02(feature);
           break;
+        case 'SYMINS01':
+          retval = this.GetCSSYMINS01(feature);
+          break;
         default:
           console.debug('Unsupported CS:' + instruction);
       }
@@ -1088,8 +1199,18 @@ export class S57Style {
           let style: Style | null | undefined = null;
           const onArea =
             instrParts[1] === 'SY' && lup.geometryType === GeometryType.AREA;
+          const symbol =
+            instrParts[1] === 'SY'
+              ? symbolInstruction(instrParts[2], properties)
+              : undefined;
           const cacheKey =
-            instrParts[1] + '_' + instrParts[2] + (onArea ? '_area' : '');
+            instrParts[1] +
+            '_' +
+            (symbol
+              ? symbol.name +
+                (symbol.rotation === undefined ? '' : '@' + symbol.rotation)
+              : instrParts[2]) +
+            (onArea ? '_area' : '');
           const isText = instrParts[1] === 'TX' || instrParts[1] === 'TE';
           if (!isText) {
             style = this.s57Service.getStyle(cacheKey);
@@ -1097,7 +1218,11 @@ export class S57Style {
           if (!style) {
             switch (instrParts[1]) {
               case 'SY':
-                style = this.getSymbolStyle(instrParts[2], onArea);
+                style = this.getSymbolStyle(
+                  symbol?.name ?? instrParts[2],
+                  onArea,
+                  symbol?.rotation
+                );
                 break;
               case 'AC':
                 style = this.getAreaStyle(instrParts[2]);

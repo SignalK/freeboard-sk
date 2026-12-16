@@ -182,6 +182,10 @@ interface ColorTableXml {
   COLOR: Array<{ $: { NAME: string; R: string; G: string; B: string } }>;
 }
 
+export function hasValue(value: unknown): boolean {
+  return value !== undefined && value !== null && value !== '';
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -558,6 +562,14 @@ export class S57Service {
           const value = parts[2].toUpperCase();
           if (value === ' ') {
             nmatch++;
+            return;
+          }
+          // An acronym alone asks for the attribute to be present; one
+          // followed by text the pattern drops (INFORMsquare|SG) is not that.
+          if (value === '' && v.trim().length === key.length) {
+            if (hasValue(properties[key])) {
+              nmatch++;
+            }
             return;
           }
           if (value === '?') return;
