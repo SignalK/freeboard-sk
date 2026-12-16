@@ -124,6 +124,19 @@ describe('WeatherForecastModal provider choice', () => {
     ]);
   });
 
+  it('marks the server default among the choices', async () => {
+    const fixture = await open();
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLElement>('.mat-mdc-select-trigger')
+      ?.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const labels = Array.from(document.querySelectorAll('mat-option')).map(
+      (o) => o.textContent?.trim()
+    );
+    expect(labels).toEqual(['DMI (default)', 'SMHI', 'ViVa']);
+  });
+
   it('opens on the provider last chosen on this device', async () => {
     localStorage.setItem(FORECAST_PROVIDER_KEY, 'signalk-viva');
     const el: HTMLElement = (await open()).nativeElement;

@@ -105,7 +105,9 @@ interface WeatherData {
               (valueChange)="selectProvider($event)"
             >
               @for (p of providers; track p.id) {
-                <mat-option [value]="p.id">{{ p.name }}</mat-option>
+                <mat-option [value]="p.id"
+                  >{{ p.name }}{{ p.isDefault ? ' (default)' : '' }}</mat-option
+                >
               }
             </mat-select>
           </mat-form-field>
