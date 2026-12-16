@@ -57,10 +57,11 @@ needs on the server.) Install with `npm i`. Angular `21`.
 > `npm run test:ci` for anything that must terminate** (CI, scripts, an agent
 > verifying a change). Plain `npm test` stays as the local watch command.
 
-**Pointing the dev server at a server:** in dev mode the app connects to the
-Signal K server in the browser URL. To target a specific server while running
-`ng serve`, edit the `DEV_SERVER` object (`host`/`port`/`ssl`) in
-`src/app/app.facade.ts`. This applies in **development mode only**. See
+**Pointing the dev server at a server:** `ng serve` proxies the Signal K
+server's paths (`proxy.conf.mjs`) to `http://localhost:3000`, so the app and
+the server share an origin and the server's session cookie keeps you signed in
+across reloads. To target another server, set `SK_SERVER`
+(`SK_SERVER=http://boat.local:3000 npm start`). See
 [`docs/signalk/local-dev-environment.md`](docs/signalk/local-dev-environment.md)
 for running a local Signal K server to develop against.
 
