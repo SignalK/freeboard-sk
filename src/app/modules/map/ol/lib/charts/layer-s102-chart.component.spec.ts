@@ -33,7 +33,10 @@ interface LayerInternals {
   lookups?: { key: string; lookups: unknown[] };
   loaded: Map<string, Entry>;
   contourStyle?: Style;
+  contourSource: { getFeatures(): unknown[] };
   draw(entry: Entry): void;
+  show(entry: Entry, shown: boolean): void;
+  dropHiddenDatasets(): void;
 }
 
 const catalogue = {
@@ -153,6 +156,63 @@ describe('S-102 chart palette', () => {
     } finally {
       vi.restoreAllMocks();
     }
+  });
+
+  it('hides a surface and its contour, and shows them again as drawn', () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(
+      'data:,'
+    );
+    try {
+      entry.grids = [
+        {
+          bounds: [0, 0, 0.01, 0.01],
+          origin: [0, 0],
+          spacing: [0.01, 0.01],
+          columns: 2,
+          rows: 2,
+          depth: Float32Array.of(1, 3, 1, 3),
+          uncertainty: new Float32Array(0)
+        }
+      ];
+      changeSettings({ safetyDepth: 2 });
+      const [image] = entry.images as { getVisible(): boolean }[];
+      const contour = [...entry.contour];
+      expect(contour).toHaveLength(1);
+      expect(layer.contourSource.getFeatures()).toEqual(contour);
+      layer.show(entry, false);
+      expect(image.getVisible()).toBe(false);
+      expect(layer.contourSource.getFeatures()).toHaveLength(0);
+      layer.show(entry, true);
+      expect(entry.images[0]).toBe(image);
+      expect(image.getVisible()).toBe(true);
+      expect(layer.contourSource.getFeatures()).toEqual(contour);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('keeps only the four most recently hidden datasets', () => {
+    const hidden = (hiddenOrder: number): Entry => ({
+      ...entry,
+      images: [],
+      contour: [],
+      shown: false,
+      hiddenOrder
+    });
+    layer.loaded.clear();
+    for (let i = 1; i <= 6; i++) {
+      layer.loaded.set(`hidden ${i}`, hidden(i));
+    }
+    layer.loaded.set('shown', entry);
+    layer.dropHiddenDatasets();
+    expect([...layer.loaded.keys()].sort()).toEqual([
+      'hidden 3',
+      'hidden 4',
+      'hidden 5',
+      'hidden 6',
+      'shown'
+    ]);
   });
 
   it('draws the safety contour in Day, and in Dusk once night mode is on', () => {
