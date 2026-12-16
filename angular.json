@@ -96,7 +96,7 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "freeboard-sk:build:production,dev-server"
+              "buildTarget": "freeboard-sk:build:production"
             },
             "development": {
               "buildTarget": "freeboard-sk:build:development,dev-server"
