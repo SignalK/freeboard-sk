@@ -82,6 +82,9 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
+            },
+            "dev-server": {
+              "externalDependencies": []
             }
           },
           "defaultConfiguration": "production"
@@ -96,7 +99,7 @@
               "buildTarget": "freeboard-sk:build:production"
             },
             "development": {
-              "buildTarget": "freeboard-sk:build:development"
+              "buildTarget": "freeboard-sk:build:development,dev-server"
             }
           },
           "defaultConfiguration": "development"
