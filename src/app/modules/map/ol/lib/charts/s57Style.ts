@@ -80,6 +80,33 @@ type TextStyleConfig = {
   offsetY: number;
 };
 
+// The chart abbreviations of NATSUR values, as the S-101 portrayal
+// catalogue (SeabedArea) prints them: 4 sand reads S, 9 rock R.
+const NATURE_OF_SURFACE: Record<string, string> = {
+  '1': 'M',
+  '2': 'Cy',
+  '3': 'Si',
+  '4': 'S',
+  '5': 'St',
+  '6': 'G',
+  '7': 'P',
+  '8': 'Cb',
+  '9': 'R',
+  '11': 'R',
+  '14': 'Co',
+  '17': 'Sh',
+  '18': 'R'
+};
+
+/** A NATSUR list such as "4,17" as its chart abbreviations, "S Sh". */
+export function natureOfSurfaceText(value: unknown): string {
+  return String(value ?? '')
+    .split(',')
+    .map((v) => NATURE_OF_SURFACE[v.trim()])
+    .filter((t) => t !== undefined)
+    .join(' ');
+}
+
 // A TE format's one conversion (%s, %4.1lf, %03.0lf) filled with the value.
 // Precision and a 0 flag apply; a width without one pads with spaces, which
 // would only push a label off its anchor, so it is left out.
@@ -227,6 +254,9 @@ export class S57Style {
   ): string {
     const params = parameters.split(',');
     const text = featureProperties[params[0]];
+    if (params[0] === 'NATSUR') {
+      return natureOfSurfaceText(text);
+    }
     return text;
   }
 
