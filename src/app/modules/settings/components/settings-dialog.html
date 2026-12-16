@@ -1871,6 +1871,7 @@
                     </div>
                   </fieldset>
                 </div>
+                @if (app.isLoggedIn()) {
                 <div class="setting-card-row">
                   <div class="setting-card-row-item">
                     <button
@@ -1882,6 +1883,7 @@
                     </button>
                   </div>
                 </div>
+                }
               </mat-card-content>
             </mat-card>
           </div>

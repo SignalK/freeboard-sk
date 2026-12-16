@@ -112,6 +112,7 @@ describe('settings dialog — arrival circle', () => {
               ) === 'server',
             data: initData(),
             featureFlags: () => ({ radarApi: false }),
+            isLoggedIn: () => false,
             uiCtrl: () => ({ radarLayer: false }),
             serverConfig: { unitPreferences: () => ({}) },
             alignUnitPrefs: (): void => undefined,

@@ -542,6 +542,15 @@ describe('AppFacade auth: the server session cookie, not a stored token (#1388)'
     expect(app.getFBToken()).toBeUndefined();
     expect(app.isLoggedIn()).toBe(false);
   });
+
+  it('stays signed in when the server does not take the sign-out', () => {
+    const client = TestBed.inject(SignalKClient);
+    vi.spyOn(client, 'logout').mockReturnValue(of(false));
+    vi.spyOn(client, 'isLoggedIn').mockReturnValue(of(true));
+    app.isLoggedIn.set(true);
+    app.signOut();
+    expect(app.isLoggedIn()).toBe(true);
+  });
 });
 
 describe('AppFacade.activePaneFollows', () => {

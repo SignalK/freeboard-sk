@@ -1220,7 +1220,8 @@ export class AppComponent {
       next: (r) => {
         this.app.data.loginRequired = r.authenticationRequired ?? false;
         // the request carries the session cookie, or the token held for
-        // this session, so this is that login's state; an admin-only probe would count every non-admin as logged out
+        // this session, so this is that login's state; an admin-only probe
+        // would count every non-admin as logged out
         this.app.isLoggedIn.set(r.status === 'loggedIn');
       },
       // an unreachable server leaves the login state as it is

@@ -13,7 +13,14 @@ import { DomSanitizer } from '@angular/platform-browser';
 import { MatIconRegistry } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Observable, Subject, finalize, firstValueFrom, timeout } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  finalize,
+  firstValueFrom,
+  take,
+  timeout
+} from 'rxjs';
 
 import { InfoService, IndexedDB, AppInfoDef } from './lib/services';
 import { isTrackShown, toggleTrackSelection } from './lib/vessel-track';
@@ -1051,9 +1058,16 @@ export class AppFacade extends InfoService {
    * out every app using it, and any token held for this session is dropped.
    */
   signOut() {
-    // the request is built here, with any token still held
-    this.signalk.logout();
+    // sent now, while any held token can still go with the request
+    const done = this.signalk.logout();
     this.setAuthToken(null);
+    done.pipe(take(1)).subscribe(() => {
+      // a sign-out the server did not take leaves its session in place
+      this.signalk
+        .isLoggedIn()
+        .pipe(take(1))
+        .subscribe((loggedIn) => this.isLoggedIn.set(loggedIn));
+    });
   }
 
   private holdToken(value: string | undefined) {
