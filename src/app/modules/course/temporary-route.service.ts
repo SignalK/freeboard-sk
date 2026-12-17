@@ -150,7 +150,9 @@ export class TemporaryRouteService {
    * the course is no longer the one the user saw: another client, or an
    * arrival, may change them meanwhile. Both are checked against the server,
    * the route before it is copied and the course again just before the copy
-   * is followed. Resolves with the copy's id, or null if it was not followed.
+   * is followed. A leg that a rejoin or skip started at the vessel is
+   * started there again, since following the copy starts it at the previous
+   * route point. Resolves with the copy's id, or null if it was not followed.
    */
   async endActiveRouteAt(
     routeId: string,
@@ -177,7 +179,7 @@ export class TemporaryRouteService {
     if (
       !samePoints(coordinates, shown.feature.geometry.coordinates) ||
       !canEndRouteAt(endIndex, nextIndex, coordinates.length) ||
-      !(await this.serverFollows(routeId, nextIndex, reversed))
+      !(await this.followedCourse(routeId, nextIndex, reversed))
     ) {
       return null;
     }
@@ -211,13 +213,16 @@ export class TemporaryRouteService {
       return null;
     }
     this.skres.selectionAdd('routes', copyId);
-    if (
-      !unchanged() ||
-      !(await this.serverFollows(routeId, nextIndex, reversed)) ||
-      !(await this.course.activateRoute(copyId, nextIndex))
-    ) {
+    const followed = unchanged()
+      ? await this.followedCourse(routeId, nextIndex, reversed)
+      : null;
+    if (!followed || !(await this.course.activateRoute(copyId, nextIndex))) {
       await this.deleteUnlessActive([copyId]);
       return null;
+    }
+    if (followed.previousPoint?.type === 'VesselPosition') {
+      // The copy is followed either way; a refused restart is reported.
+      await this.course.restartLeg();
     }
     if (this.infoPanelShows(routeId)) {
       this.infoPanel.open('routes', copyId);
@@ -336,21 +341,24 @@ export class TemporaryRouteService {
 
   /** Whether the server follows route `routeId` in that direction, heading
    *  for its point `nextIndex`; false when the course cannot be read. */
-  private async serverFollows(
+  /** The server's course while it follows `routeId` from `nextIndex` in
+   *  that direction, otherwise null. */
+  private async followedCourse(
     routeId: string,
     nextIndex: number,
     reversed: boolean
-  ): Promise<boolean> {
+  ): Promise<CourseInfo | null> {
     try {
-      const active = (await this.serverCourse())?.activeRoute;
-      return (
-        routeIdFromHref(active?.href) === routeId &&
+      const course = await this.serverCourse();
+      const active = course?.activeRoute;
+      return routeIdFromHref(active?.href) === routeId &&
         active?.pointIndex === nextIndex &&
         !!active?.reverse === reversed
-      );
+        ? course
+        : null;
     } catch (err) {
       this.app.debug('end route: course unavailable', err);
-      return false;
+      return null;
     }
   }
 
