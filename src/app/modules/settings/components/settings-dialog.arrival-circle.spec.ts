@@ -131,7 +131,7 @@ describe('settings dialog — arrival circle', () => {
         },
         {
           provide: PlotterExtensionService,
-          useValue: { actionButtonChoices: () => [] }
+          useValue: { actionButtonChoices: () => [], toolbarButtons: () => [] }
         },
         {
           provide: SKResourceService,

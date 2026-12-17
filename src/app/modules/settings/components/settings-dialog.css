@@ -92,3 +92,27 @@
 .settings .setting-card-row.waypoint-provider {
   margin-bottom: 16px;
 }
+
+.toolbar-arrange-hint {
+  font-size: 10pt;
+  opacity: 0.7;
+  padding-bottom: 6px;
+}
+.toolbar-arrange-row {
+  display: flex;
+  align-items: center;
+}
+.toolbar-arrange-handle {
+  cursor: move;
+  display: flex;
+  padding: 0 4px;
+}
+.toolbar-arrange-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Neutral so it reads in the light and dark themes alike. */
+.toolbar-arrange-row.cdk-drag-preview {
+  background-color: rgba(128, 128, 128, 0.35);
+}

@@ -137,7 +137,16 @@ describe('settings dialog — note details option placement', () => {
         },
         {
           provide: PlotterExtensionService,
-          useValue: { actionButtonChoices: () => [] }
+          useValue: {
+            actionButtonChoices: () => [],
+            toolbarButtons: () => [
+              {
+                extension: 'tides',
+                extensionName: 'Tides',
+                button: { id: 'open', title: 'Tide table', icon: 'waves' }
+              }
+            ]
+          }
         },
         {
           provide: SKResourceService,
@@ -265,6 +274,72 @@ describe('settings dialog — note details option placement', () => {
       await fixture.whenStable();
 
       expect(settings.display.fab).toBe('pob');
+    });
+  });
+
+  describe('right toolbar buttons', () => {
+    const rows = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          '#sectRightToolbar .toolbar-arrange-row'
+        )
+      ).map((r) => (r.textContent ?? '').trim());
+    const dialogApi = () =>
+      fixture.componentInstance as unknown as {
+        moveRightToolbarButton(e: {
+          previousIndex: number;
+          currentIndex: number;
+        }): void;
+        resetRightToolbar(): void;
+      };
+
+    it('lists the built-in buttons, then the extension buttons', async () => {
+      await selectTab('Display');
+      const list = rows();
+      expect(list[0]).toContain('Widgets');
+      expect(list.at(-1)).toContain('Tides: Tide table');
+      expect(list.some((r) => r.includes('Web Audio'))).toBe(false);
+    });
+
+    it('keeps an un-checked button in the More menu, and persists', async () => {
+      await selectTab('Display');
+      const before = applied;
+      const box = checkboxesByLabel(
+        dialog.querySelector('#sectRightToolbar') as HTMLElement,
+        'Split view'
+      )[0]?.querySelector('input') as HTMLInputElement;
+      expect(box.checked).toBe(true);
+
+      box.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(settings.display.rightToolbarInMenu).toEqual(['splitView']);
+      expect(applied).toBeGreaterThan(before);
+
+      box.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(settings.display.rightToolbarInMenu).toEqual([]);
+    });
+
+    it('saves the order a drag leaves, and resets it', async () => {
+      await selectTab('Display');
+      const last = rows().length - 1;
+
+      dialogApi().moveRightToolbarButton({
+        previousIndex: last,
+        currentIndex: 0
+      });
+      fixture.detectChanges();
+
+      expect(settings.display.rightToolbarOrder[0]).toBe('ext:tides/open');
+      expect(rows()[0]).toContain('Tides: Tide table');
+
+      dialogApi().resetRightToolbar();
+      fixture.detectChanges();
+      expect(settings.display.rightToolbarOrder).toEqual([]);
+      expect(rows()[0]).toContain('Widgets');
     });
   });
 

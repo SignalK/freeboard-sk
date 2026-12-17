@@ -48,6 +48,51 @@ describe('splitToolbar', () => {
     expect(ids(splitToolbar(items('a', 'b'), 0).overflow)).toEqual(['a', 'b']);
   });
 
+  describe('with items kept in the menu', () => {
+    const inMenu =
+      (...names: string[]) =>
+      (i: ToolbarItem) =>
+        names.includes(i.id);
+    const none = () => false;
+
+    it('overflows them even when everything fits', () => {
+      const split = splitToolbar(
+        items('a', 'b', 'c'),
+        10,
+        none,
+        none,
+        inMenu('b')
+      );
+      expect(ids(split.shown)).toEqual(['a', 'c']);
+      expect(ids(split.overflow)).toEqual(['b']);
+      expect(split.overflowed).toBe(true);
+    });
+
+    it('adds the items that do not fit, in toolbar order', () => {
+      const split = splitToolbar(
+        items('a', 'b', 'c', 'd'),
+        3,
+        none,
+        none,
+        inMenu('a')
+      );
+      expect(ids(split.shown)).toEqual(['b', 'c']);
+      expect(ids(split.overflow)).toEqual(['a', 'd']);
+    });
+
+    it('never puts a pinned item in the menu', () => {
+      const split = splitToolbar(
+        items('a', 'mob'),
+        10,
+        none,
+        (i) => i.id === 'mob',
+        inMenu('a', 'mob')
+      );
+      expect(ids(split.pinned)).toEqual(['mob']);
+      expect(ids(split.overflow)).toEqual(['a']);
+    });
+  });
+
   describe('with a pinned item (Person Overboard)', () => {
     const isPinned = (i: ToolbarItem) => i.id === 'mob';
     const isMore = (i: ToolbarItem) => i.id === 'more';

@@ -12,6 +12,7 @@ export * from './autopilot-button.component';
 export * from './interact-help.component';
 export * from './map-toolbar/map-toolbar';
 export * from './map-toolbar/map-toolbar.component';
+export * from './map-toolbar/toolbar-arrangement';
 export * from './movable-panel.directive';
 export * from './image-zoom';
 export * from './scroll-pager.directive';

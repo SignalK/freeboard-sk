@@ -23,6 +23,11 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { MatTabsModule } from '@angular/material/tabs';
+import {
+  CdkDragDrop,
+  DragDropModule,
+  moveItemInArray
+} from '@angular/cdk/drag-drop';
 
 import {
   LineStyleConfig,
@@ -61,9 +66,16 @@ import {
 import { IAppConfig } from 'src/app/types';
 import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.service';
 import {
+  actionButtonLabel,
   actionButtonOptions,
+  extensionButtonId,
   withoutAutopilot
 } from 'src/app/modules/plotterext/action-button';
+import {
+  arrangeToolbar,
+  RIGHT_TOOLBAR_BUTTONS,
+  ToolbarButtonEntry
+} from 'src/app/lib/components/map-toolbar/toolbar-arrangement';
 import { SKResourceService } from 'src/app/modules/skresources/resources.service';
 import type {
   WaypointLoadOverride,
@@ -97,6 +109,7 @@ type AisState = 'moored' | 'anchored';
     MatMenuModule,
     MatToolbarModule,
     MatTabsModule,
+    DragDropModule,
     SignalKPreferredPathsComponent,
     LineStyleSelectComponent
   ],
@@ -196,6 +209,46 @@ export class SettingsDialog implements OnInit {
       this.plotterExt.actionButtonChoices(),
       this.facade.settings.display.fab
     );
+  }
+
+  /**
+   * The right toolbar buttons in the user's order: the built-in ones, then
+   * the buttons of the extensions running now.
+   */
+  protected rightToolbarButtons(): ToolbarButtonEntry[] {
+    const extensions = this.plotterExt.toolbarButtons().map((entry) => ({
+      id: extensionButtonId(entry.extension, entry.button.id),
+      icon: entry.button.icon || 'extension',
+      label: actionButtonLabel(entry.extensionName, entry.button.title)
+    }));
+    return arrangeToolbar(
+      [...RIGHT_TOOLBAR_BUTTONS, ...extensions],
+      this.facade.settings.display.rightToolbarOrder
+    );
+  }
+
+  protected onRightToolbar(id: string): boolean {
+    return !this.facade.settings.display.rightToolbarInMenu.includes(id);
+  }
+
+  protected setOnRightToolbar(id: string, shown: boolean) {
+    const display = this.facade.settings.display;
+    const rest = display.rightToolbarInMenu.filter((i) => i !== id);
+    display.rightToolbarInMenu = shown ? rest : [...rest, id];
+    this.persistModel();
+  }
+
+  protected moveRightToolbarButton(e: CdkDragDrop<unknown>) {
+    const ids = this.rightToolbarButtons().map((b) => b.id);
+    moveItemInArray(ids, e.previousIndex, e.currentIndex);
+    this.facade.settings.display.rightToolbarOrder = ids;
+    this.persistModel();
+  }
+
+  protected resetRightToolbar() {
+    this.facade.settings.display.rightToolbarOrder = [];
+    this.facade.settings.display.rightToolbarInMenu = [];
+    this.persistModel();
   }
 
   /**
