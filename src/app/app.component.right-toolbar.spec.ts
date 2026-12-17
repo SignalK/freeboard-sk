@@ -80,6 +80,16 @@ describe('AppComponent: arranging the right toolbar', () => {
     ]);
   });
 
+  it('keeps the Web Audio warning in place though a saved config names it', () => {
+    const items = rightToolbar(
+      ['splitView', 'audio', 'constrainZoom'],
+      ['audio'],
+      'suspended'
+    );
+    expect(ids(items)[0]).toBe('audio');
+    expect(items[0].inMenu).toBeUndefined();
+  });
+
   it('keeps the Web Audio warning where it is', () => {
     const items = rightToolbar(['splitView', 'constrainZoom'], [], 'suspended');
     expect(ids(items)[0]).toBe('audio');

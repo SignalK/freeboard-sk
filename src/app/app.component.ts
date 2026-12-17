@@ -943,11 +943,15 @@ export class AppComponent {
         this.app.config.display.fab
       ).toolbar
     );
+    // The Web Audio warning keeps its place and stays on the toolbar whatever
+    // a saved config says: Settings never offers it, as the crew must see it.
+    const arrangeable = (id: string) => id !== 'audio';
     const display = this.app.config.display;
-    const inMenu = new Set(display.rightToolbarInMenu);
-    return arrangeToolbar(items, display.rightToolbarOrder).map((item) =>
-      inMenu.has(item.id) ? { ...item, inMenu: true } : item
-    );
+    const inMenu = new Set(display.rightToolbarInMenu.filter(arrangeable));
+    return arrangeToolbar(
+      items,
+      display.rightToolbarOrder.filter(arrangeable)
+    ).map((item) => (inMenu.has(item.id) ? { ...item, inMenu: true } : item));
   }
 
   /** The extension button the user put in the Action Button's place, if available. */
