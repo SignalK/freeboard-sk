@@ -120,8 +120,11 @@
 .toolbar-arrange-label mat-icon {
   flex-shrink: 0;
 }
+/* Material gives each icon button a 48 px touch target; the gap keeps the
+   two arrows' targets from overlapping, so a tap never moves the wrong way. */
 .toolbar-arrange-move {
-  white-space: nowrap;
+  display: inline-flex;
+  gap: 8px;
 }
 /* On a phone the arrows take the handle's room: a drag in this scrolling
    list is awkward there, and the labels need the width. */
