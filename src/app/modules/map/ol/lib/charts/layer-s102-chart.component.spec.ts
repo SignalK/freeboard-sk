@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Style } from 'ol/style';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { S102Grid } from '@dirkwa/s-100/s102';
@@ -42,6 +42,7 @@ interface LayerInternals {
   contourSource: { getFeatures(): unknown[] };
   draw(entry: Entry): void;
   show(entry: Entry, shown: boolean): void;
+  createLayers(map: unknown, chart: unknown): void;
   dropHiddenDatasets(): void;
 }
 
@@ -258,14 +259,48 @@ describe('S-102 chart palette', () => {
     expect(entry.contour).toHaveLength(1);
   });
 
-  it('draws again after a drawing failed', async () => {
+  it('draws a shown surface again as the map moves after a drawing failed', async () => {
     grids = [grid];
     entry.grids = [grid];
     worker.draw = () => Promise.reject(new Error('out of memory'));
     changeSettings({ safetyDepth: 2 });
     await settled();
+    expect(entry.contour).toHaveLength(0);
     worker.draw = (_handle, style) => Promise.resolve(drawn(style));
-    layer.draw(entry);
+    // What each move of the map does for a dataset still in view.
+    layer.show(entry, true);
+    await settled();
+    expect(entry.contour).toHaveLength(1);
+  });
+
+  it('draws the depths again when the water level changes', async () => {
+    const levels = TestBed.inject(WaterLevelService);
+    const map = { addLayer: () => undefined, on: () => ({}) };
+    layer.createLayers(map, ['quebec-s102', {}]);
+    grids = [grid];
+    entry.grids = [grid];
+    changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
+    await settled();
+    expect(entry.contour).toHaveLength(1);
+    const series = {};
+    const tide = (height: number, time: string) => ({
+      chartId: 'level',
+      bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
+      geometry: {
+        kind: 'grid' as const,
+        origin: [0, 0] as [number, number],
+        spacing: [0.01, 0.01] as [number, number],
+        columns: 2,
+        rows: 2
+      },
+      verticalDatum: 12,
+      time,
+      height: new Float32Array(4).fill(height)
+    });
+    levels.set(series, tide(2, '2026-01-01T12:00:00Z'));
+    await settled();
+    expect(entry.contour).toHaveLength(0);
+    levels.set(series, tide(-0.5, '2026-01-01T18:00:00Z'));
     await settled();
     expect(entry.contour).toHaveLength(1);
   });
@@ -284,6 +319,39 @@ describe('S-102 chart palette', () => {
     changeSettings({ safetyDepth: 2 });
     await settled();
     expect([...layer.loaded.keys()]).toEqual([]);
+  });
+
+  it('reads a lost dataset again at once, and after a minute when lost again before it drew', () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'performance']
+    });
+    try {
+      const reads: string[] = [];
+      const internals = layer as unknown as {
+        datasets: unknown[];
+        paneViews: () => unknown[];
+        loadDataset: (d: { name: string }) => Promise<void>;
+        rereadLost: (worker: number) => void;
+      };
+      internals.datasets = [
+        { name: 'quebec', bounds: [0, 0, 0.01, 0.01], file: 'quebec.h5' }
+      ];
+      internals.paneViews = () => [{ extent: [-1, -1, 1, 1], scale: 10000 }];
+      internals.loadDataset = (d) => {
+        reads.push(d.name);
+        return new Promise(() => undefined);
+      };
+      internals.rereadLost(1);
+      expect(reads).toEqual(['quebec']);
+      // Read again, and lost with the next failed worker before it drew.
+      layer.loaded.set('quebec', entry);
+      internals.rereadLost(1);
+      expect(reads).toEqual(['quebec']);
+      vi.advanceTimersByTime(60_000);
+      expect(reads).toEqual(['quebec', 'quebec']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps only the four most recently hidden datasets', () => {

@@ -61,10 +61,10 @@ const SAFETY_CONTOUR_WIDTH = 2;
 // Datasets out of every pane's view kept for panning back.
 const KEEP_HIDDEN_DATASETS = 4;
 
-// For how many failed workers the datasets they lost are read again at
-// once; beyond that, a worker that keeps failing as it draws waits for the
-// next move of the map.
-const PROMPT_REREADS = 3;
+// A dataset whose read or drawing failed is tried again at once; failing
+// again before it drew, it waits this long, moves of the map or not, so one
+// that fails (or fails the worker) every time cannot do so over and over.
+const RETRY_BACKOFF_MS = 60_000;
 
 // The layer property naming the largest display scale of a surface's dataset.
 const MAXIMUM_DISPLAY_SCALE = 'maximumDisplayScale';
@@ -125,8 +125,11 @@ export class S102ChartLayerComponent implements OnDestroy {
   /** The datasets the panes showed at the last update. */
   private wanted = new Set<string>();
   private hidings = 0;
-  /** The failed workers whose datasets were read again at once. */
-  private rereads = new Set<number>();
+  private failures = new globalThis.Map<
+    string,
+    { count: number; at: number }
+  >();
+  private retryTimer?: { at: number; handle: ReturnType<typeof setTimeout> };
   // One dataset at a time is read, so those the view has left by their turn are not.
   private reads = new TaskQueue();
   private moveKey?: EventsKey;
@@ -171,6 +174,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     this.refreshSub?.unsubscribe();
     this.waterLevelSub?.unsubscribe();
+    clearTimeout(this.retryTimer?.handle);
     this.releaseAll();
     const map = this.mapComponent.getMap();
     if (this.group && map) {
@@ -233,6 +237,9 @@ export class S102ChartLayerComponent implements OnDestroy {
   /** The chart now lists its datasets elsewhere: drops what came from the old list. */
   private restart(map: Map, chart: FBChart) {
     this.releaseAll();
+    this.failures.clear();
+    clearTimeout(this.retryTimer?.handle);
+    this.retryTimer = undefined;
     this.datasets = [];
     this.catalogue = undefined;
     this.lookups = undefined;
@@ -340,7 +347,9 @@ export class S102ChartLayerComponent implements OnDestroy {
     for (const d of this.datasets) {
       const entry = this.loaded.get(d.name);
       if (this.wanted.has(d.name) && !entry) {
-        this.loaded.set(d.name, this.loadDataset(d));
+        if (this.due(d.name)) {
+          this.loaded.set(d.name, this.loadDataset(d));
+        }
       } else if (entry && !(entry instanceof Promise)) {
         this.show(entry, this.wanted.has(d.name));
       }
@@ -369,17 +378,47 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.s102.drop(entry.handle);
   }
 
-  /** Reads again the datasets a failed worker kept. */
   private rereadLost(failed: number) {
     for (const entry of [...this.loaded.values()]) {
       if (!(entry instanceof Promise) && entry.handle.worker === failed) {
         this.release(entry);
+        this.failed(entry.name);
       }
     }
-    if (!this.rereads.has(failed) && this.rereads.size < PROMPT_REREADS) {
-      this.rereads.add(failed);
-      this.update();
+    this.update();
+  }
+
+  private failed(name: string) {
+    const count = (this.failures.get(name)?.count ?? 0) + 1;
+    const at = performance.now() + (count > 1 ? RETRY_BACKOFF_MS : 0);
+    this.failures.set(name, { count, at });
+    this.retryAt(at);
+  }
+
+  private due(name: string): boolean {
+    const failure = this.failures.get(name);
+    if (!failure || failure.at <= performance.now()) {
+      return true;
     }
+    this.retryAt(failure.at);
+    return false;
+  }
+
+  private retryAt(at: number) {
+    if (this.retryTimer && this.retryTimer.at <= at) {
+      return;
+    }
+    clearTimeout(this.retryTimer?.handle);
+    this.retryTimer = {
+      at,
+      handle: setTimeout(
+        () => {
+          this.retryTimer = undefined;
+          this.update();
+        },
+        Math.max(0, at - performance.now())
+      )
+    };
   }
 
   private releaseAll() {
@@ -435,10 +474,12 @@ export class S102ChartLayerComponent implements OnDestroy {
       this.show(entry, this.wanted.has(dataset.name));
       this.dropHiddenDatasets();
     } catch (err) {
+      console.warn(`S-102 dataset ${dataset.name}:`, err);
       if (this.current(generation)) {
         this.loaded.delete(dataset.name);
+        // Read again as the failure allows, the map still or not.
+        this.failed(dataset.name);
       }
-      console.warn(`S-102 dataset ${dataset.name}:`, err);
     }
   }
 
@@ -456,6 +497,11 @@ export class S102ChartLayerComponent implements OnDestroy {
 
   private show(entry: LoadedDataset, shown: boolean) {
     if (entry.shown === shown) {
+      // A shown dataset whose last drawing failed is drawn again as the
+      // failure allows; one already drawn so is left as it is.
+      if (shown) {
+        this.draw(entry);
+      }
       return;
     }
     entry.shown = shown;
@@ -479,6 +525,10 @@ export class S102ChartLayerComponent implements OnDestroy {
    * rules have given the depth shades nothing is drawn; they draw again.
    */
   private draw(entry: LoadedDataset): boolean {
+    // A dataset whose drawing failed waits as its failures say, whatever asks.
+    if (!this.due(entry.name)) {
+      return false;
+    }
     const settings = this.s57.options;
     const lookups = this.currentLookups();
     const palettes = this.catalogue?.cat.palettes;
@@ -539,8 +589,8 @@ export class S102ChartLayerComponent implements OnDestroy {
             this.rereadLost(entry.handle.worker);
           } else if (entry.requests === request) {
             console.warn(`S-102 dataset ${entry.name}:`, err);
-            // The next redraw tries again.
             entry.drawn = '';
+            this.failed(entry.name);
           }
         }
       );
@@ -565,6 +615,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     this.remove(entry);
     entry.drawings = images;
+    this.failures.delete(entry.name);
     entry.images = images.map((image) => {
       const layer = new ImageLayer({
         source: new ImageStatic({
