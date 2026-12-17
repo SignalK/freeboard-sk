@@ -1223,6 +1223,17 @@ describe('AppComponent', () => {
       expect(showButton()).toBeNull();
     });
 
+    it('steps aside while a map widget is picked to edit', () => {
+      const fixture = setup();
+      const plotterExt = TestBed.inject(PlotterExtensionService);
+      plotterExt.pickingMapWidget.set(true);
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('.navdataPanel')).toBeNull();
+      plotterExt.pickingMapWidget.set(false);
+      fixture.detectChanges();
+      expect(el(fixture).querySelector('.navdataPanel')).not.toBeNull();
+    });
+
     it('puts the way back to a hidden panel under Person Overboard', () => {
       const fixture = setup();
       choose(fixture, 'Hide panel');
