@@ -155,11 +155,20 @@ export class S102Service {
       id: 0,
       draw: { handle: handle.id, style }
     });
-    return (answer.drawn ?? []).map((d) => ({
-      url: d.png ? URL.createObjectURL(d.png) : pixelsUrl(d.pixels),
-      extent: d.extent,
-      contour: d.contour
-    }));
+    const images: SurfaceImage[] = [];
+    try {
+      for (const d of answer.drawn ?? []) {
+        images.push({
+          url: d.png ? URL.createObjectURL(d.png) : pixelsUrl(d.pixels),
+          extent: d.extent,
+          contour: d.contour
+        });
+      }
+    } catch (err) {
+      images.forEach((image) => this.forget(image));
+      throw err;
+    }
+    return images;
   }
 
   /** Whether the worker that read the surface still keeps it. */
@@ -261,14 +270,15 @@ export class S102Service {
  * own to encode it.
  */
 function pixelsUrl(image: CoverageImage | undefined): string {
-  if (!image) {
+  const canvas = document.createElement('canvas');
+  const context = image ? canvas.getContext('2d') : null;
+  if (!image || !context) {
+    console.warn('S-102 image not drawn: no canvas to encode it on');
     return 'data:,';
   }
-  const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
-  const context = canvas.getContext('2d');
-  context?.putImageData(
+  context.putImageData(
     new ImageData(image.data, image.width, image.height),
     0,
     0
@@ -276,8 +286,12 @@ function pixelsUrl(image: CoverageImage | undefined): string {
   const url = canvas.toDataURL();
   // A canvas holds its pixels until it is collected, and Safari counts them
   // against a page's canvas memory: give them back now.
-  if (context) {
-    releaseCanvas(context);
+  releaseCanvas(context);
+  // An empty URL is what a canvas too large to encode gives. The surface
+  // then shows its contour without shades, as it did before; drawing it
+  // again would fail the same way.
+  if (url === 'data:,') {
+    console.warn('S-102 image not drawn: too large to encode');
   }
   return url;
 }

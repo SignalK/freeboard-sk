@@ -102,12 +102,17 @@ async function encoded(
     0,
     0
   );
-  const png = await canvas.convertToBlob({ type: 'image/png' });
-  // Safari counts a canvas against its memory for canvases until it is
-  // collected: give the pixels back now.
-  canvas.width = 1;
-  canvas.height = 1;
-  return { png };
+  try {
+    return { png: await canvas.convertToBlob({ type: 'image/png' }) };
+  } catch (err) {
+    console.warn('S-102 image left to the page to encode:', err);
+    return { pixels: image };
+  } finally {
+    // Safari counts a canvas against its memory for canvases until it is
+    // collected: give the pixels back now.
+    canvas.width = 1;
+    canvas.height = 1;
+  }
 }
 
 const DATASET = coverageDatasetToLua([{ id: '1', code: 'BathymetryCoverage' }]);
