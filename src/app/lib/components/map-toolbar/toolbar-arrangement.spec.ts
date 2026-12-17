@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { arrangeToolbar, RIGHT_TOOLBAR_BUTTONS } from './toolbar-arrangement';
+import {
+  arrangeToolbar,
+  mergeToolbarOrder,
+  RIGHT_TOOLBAR_BUTTONS
+} from './toolbar-arrangement';
 
 const items = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (list: Array<{ id: string }>) => list.map((i) => i.id);
@@ -38,6 +42,41 @@ describe('arrangeToolbar', () => {
     expect(
       ids(arrangeToolbar(items('a', 'b'), ['gone', 'b', 'radar', 'a']))
     ).toEqual(['b', 'a']);
+  });
+});
+
+describe('mergeToolbarOrder', () => {
+  it('saves the listed order when every saved id is listed', () => {
+    expect(mergeToolbarOrder(['a', 'b', 'c'], ['c', 'a', 'b'])).toEqual([
+      'c',
+      'a',
+      'b'
+    ]);
+  });
+
+  it('keeps a hidden button after the button it followed', () => {
+    // ext:x is hidden now; the user moves c to the top
+    expect(
+      mergeToolbarOrder(['a', 'ext:x', 'b', 'c'], ['c', 'a', 'b'])
+    ).toEqual(['c', 'a', 'ext:x', 'b']);
+  });
+
+  it('keeps a hidden button first when it was first', () => {
+    expect(mergeToolbarOrder(['ext:x', 'a', 'b'], ['b', 'a'])).toEqual([
+      'ext:x',
+      'b',
+      'a'
+    ]);
+  });
+
+  it('returns the hidden button to its saved place once it shows again', () => {
+    const saved = mergeToolbarOrder(['a', 'ext:x', 'b', 'c'], ['c', 'a', 'b']);
+    expect(
+      arrangeToolbar(
+        [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'ext:x' }],
+        saved
+      ).map((i) => i.id)
+    ).toEqual(['c', 'a', 'ext:x', 'b']);
   });
 });
 

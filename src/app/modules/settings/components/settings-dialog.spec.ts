@@ -362,6 +362,26 @@ describe('settings dialog — note details option placement', () => {
       ]);
     });
 
+    it('keeps the saved place of a button an extension hides for now', async () => {
+      settings.display.rightToolbarOrder = [
+        'widgets',
+        'ext:hidden/x',
+        'fullscreen'
+      ];
+      await selectTab('Display');
+      const arrow = dialog.querySelector<HTMLButtonElement>(
+        '#sectRightToolbar button[aria-label="Move Fullscreen up"]'
+      );
+
+      arrow?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const order = settings.display.rightToolbarOrder;
+      expect(order.slice(0, 2)).toEqual(['fullscreen', 'widgets']);
+      expect(order.indexOf('ext:hidden/x')).toBe(2);
+    });
+
     it('saves the order a drag leaves, and resets it', async () => {
       await selectTab('Display');
       const last = rows().length - 1;

@@ -73,6 +73,7 @@ import {
 } from 'src/app/modules/plotterext/action-button';
 import {
   arrangeToolbar,
+  mergeToolbarOrder,
   RIGHT_TOOLBAR_BUTTONS,
   ToolbarButtonEntry
 } from 'src/app/lib/components/map-toolbar/toolbar-arrangement';
@@ -255,7 +256,11 @@ export class SettingsDialog implements OnInit {
   protected moveRightToolbarButtonTo(from: number, to: number) {
     const ids = this.rightToolbarButtons().map((b) => b.id);
     moveItemInArray(ids, from, to);
-    this.facade.settings.display.rightToolbarOrder = ids;
+    const display = this.facade.settings.display;
+    display.rightToolbarOrder = mergeToolbarOrder(
+      display.rightToolbarOrder,
+      ids
+    );
     this.persistModel();
   }
 

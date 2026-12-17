@@ -48,3 +48,27 @@ export function arrangeToolbar<T extends { id: string }>(
   let next = 0;
   return items.map((item) => (rank.has(item.id) ? listed[next++] : item));
 }
+
+/**
+ * The order to save after the user reordered the buttons listed now. A
+ * saved id that is not listed now (an extension hid its button for the
+ * moment) is kept after the id it followed, so the button returns to its
+ * place rather than to its default one.
+ */
+export function mergeToolbarOrder(
+  saved: readonly string[],
+  listed: readonly string[]
+): string[] {
+  const order = [...listed];
+  saved.forEach((id, i) => {
+    if (order.includes(id)) {
+      return;
+    }
+    const before = saved
+      .slice(0, i)
+      .reverse()
+      .find((prev) => order.includes(prev));
+    order.splice(before === undefined ? 0 : order.indexOf(before) + 1, 0, id);
+  });
+  return order;
+}
