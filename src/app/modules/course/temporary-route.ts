@@ -188,8 +188,9 @@ export const LEG_START_NAME = 'Rejoin';
 /**
  * A followed copy's points and metadata with `start`, where the leg into point
  * `nextIndex` began, inserted before that point, so following the copy from
- * the inserted point keeps that leg. Unnamed points keep the generated names
- * they had before the insertion moved them.
+ * the inserted point keeps that leg. Unnamed points, including waypoint
+ * references shown by name only while the waypoint is loaded, keep the
+ * generated names they had before the insertion moved them.
  */
 export function withLegStart(
   coordinates: ReadonlyArray<Position>,
@@ -199,7 +200,7 @@ export function withLegStart(
 ): { coordinates: Position[]; meta: PointMeta[] } {
   const named = coordinates.map((_, i) => {
     const m = meta?.[i] ?? {};
-    return m.name || m.href ? { ...m } : { ...m, name: generatedName(i) };
+    return m.name ? { ...m } : { ...m, name: generatedName(i) };
   });
   return {
     coordinates: [

@@ -315,20 +315,26 @@ describe('withLegStart', () => {
     ]);
   });
 
-  it('leaves a point that names a waypoint to the waypoint', () => {
+  it('keeps the fallback names of waypoint references', () => {
     const { meta } = withLegStart(
       [
         [0, 0],
-        [1, 1]
+        [1, 1],
+        [2, 2]
       ],
-      [{ href: '/resources/waypoints/w1' }, {}],
+      [
+        { href: '/resources/waypoints/w1', name: 'Harbour' },
+        {},
+        { href: '/resources/waypoints/w3' }
+      ],
       1,
       start
     );
     expect(meta).toEqual([
-      { href: '/resources/waypoints/w1' },
+      { href: '/resources/waypoints/w1', name: 'Harbour' },
       { name: LEG_START_NAME },
-      { name: 'RtePt-002' }
+      { name: 'RtePt-002' },
+      { href: '/resources/waypoints/w3', name: 'RtePt-003' }
     ]);
   });
 });
