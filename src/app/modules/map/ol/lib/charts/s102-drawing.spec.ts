@@ -33,24 +33,41 @@ const tide = (
   height: new Float32Array(4).fill(2)
 });
 
+// Red shallower than 2 m, blue from 2 m on.
 const style = (safetyDepth: number, levels: WaterLevelSurface[] = []) => ({
-  lookups: [],
-  palette: {},
+  lookups: [
+    {
+      label: 'shallow',
+      upper: 2,
+      closure: 'ltSemiInterval' as const,
+      color: 'DEPVS'
+    },
+    {
+      label: 'deep',
+      lower: 2,
+      closure: 'geSemiInterval' as const,
+      color: 'DEPDW'
+    }
+  ],
+  palette: { DEPVS: '#ff0000', DEPDW: '#0000ff' },
   safetyDepth,
   levels
 });
+const red = [255, 0, 0, 255];
+const blue = [0, 0, 255, 255];
 
 describe('drawGrids', () => {
   it('draws one pixel per node and the safety contour of the charted depths', () => {
     const [drawn] = drawGrids([grid], 12, style(2));
     expect([drawn.image.width, drawn.image.height]).toEqual([2, 2]);
-    expect(drawn.image.data).toHaveLength(16);
+    expect([...drawn.image.data]).toEqual([...red, ...blue, ...red, ...blue]);
     expect(drawn.contour).toHaveLength(1);
   });
 
   it('draws the depths as the water stands where a level is given', () => {
     // 2 m of water on top: 3 m and 5 m, so nothing is shallower than 2 m.
     const [drawn] = drawGrids([grid], 12, style(2, [tide(12)]));
+    expect([...drawn.image.data]).toEqual([...blue, ...blue, ...blue, ...blue]);
     expect(drawn.contour).toHaveLength(0);
   });
 
