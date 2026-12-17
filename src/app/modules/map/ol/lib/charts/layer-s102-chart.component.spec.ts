@@ -259,7 +259,16 @@ describe('S-102 chart palette', () => {
     expect(entry.contour).toHaveLength(1);
   });
 
-  it('draws a shown surface again as the map moves after a drawing failed', async () => {
+  it('draws a shown surface again on the next update after a drawing failed', async () => {
+    const internals = layer as unknown as {
+      datasets: unknown[];
+      paneViews: () => unknown[];
+      update: () => void;
+    };
+    internals.datasets = [
+      { name: 'quebec', bounds: [0, 0, 0.01, 0.01], file: 'quebec.h5' }
+    ];
+    internals.paneViews = () => [{ extent: [-1, -1, 1, 1], scale: 10000 }];
     grids = [grid];
     entry.grids = [grid];
     worker.draw = () => Promise.reject(new Error('out of memory'));
@@ -267,8 +276,8 @@ describe('S-102 chart palette', () => {
     await settled();
     expect(entry.contour).toHaveLength(0);
     worker.draw = (_handle, style) => Promise.resolve(drawn(style));
-    // What each move of the map does for a dataset still in view.
-    layer.show(entry, true);
+    // What a move of the map does.
+    internals.update();
     await settled();
     expect(entry.contour).toHaveLength(1);
   });
