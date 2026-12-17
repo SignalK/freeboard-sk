@@ -44,6 +44,11 @@ function samePosition(a: Position | null, b: Position | null): boolean {
   return a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
 }
 
+/** Shown when the leg was started anew while End here stored its copy, so the
+ *  route was not shortened and the course followed is the one set since. */
+export const LEG_MOVED_MESSAGE =
+  'The route was not shortened: the leg changed meanwhile. Check the active route, then try End here again.';
+
 /** How often temporary routes are checked for expiry during a session. */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -249,11 +254,16 @@ export class TemporaryRouteService {
     const current = unchanged()
       ? await this.followedCourse(routeId, nextIndex, reversed)
       : null;
+    const legMoved =
+      !!current && !samePosition(vesselLegStart(current), legStart);
     if (
       !current ||
-      !samePosition(vesselLegStart(current), legStart) ||
+      legMoved ||
       !(await this.course.activateRoute(copyId, startIndex))
     ) {
+      if (legMoved) {
+        this.app.showMessage(LEG_MOVED_MESSAGE);
+      }
       await this.deleteUnlessActive([copyId]);
       return null;
     }

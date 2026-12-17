@@ -12,7 +12,10 @@ import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.s
 import { RouteBufferRegistry } from 'src/app/modules/plotterext/route-buffer.registry';
 import { SKResourceService } from 'src/app/modules/skresources/resources.service';
 import { CourseService } from './course.service';
-import { TemporaryRouteService } from './temporary-route.service';
+import {
+  LEG_MOVED_MESSAGE,
+  TemporaryRouteService
+} from './temporary-route.service';
 import {
   TEMPORARY_ROUTE_KEEP_MS,
   TemporaryRouteMarker,
@@ -69,7 +72,8 @@ function setup() {
     data: { activeRoute: null as string | null, activeRouteReversed: false },
     skApiVersion: 2,
     debug: (): void => undefined,
-    parseHttpErrorResponse: vi.fn()
+    parseHttpErrorResponse: vi.fn(),
+    showMessage: vi.fn()
   };
   let serverCourse: {
     activeRoute: {
@@ -582,6 +586,7 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
 
     expect(t.course.activateRoute).not.toHaveBeenCalled();
     expect(t.skres.deleteFromServer).toHaveBeenCalledWith('routes', 'copy-1');
+    expect(t.app.showMessage).toHaveBeenCalledWith(LEG_MOVED_MESSAGE);
   });
 
   it('lays a reversed route out in the order it is followed', async () => {
