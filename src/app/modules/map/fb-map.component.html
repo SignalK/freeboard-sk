@@ -1254,8 +1254,11 @@
           <span>Get Feature Info</span>
         </button>
       }
-      @if (addableWidgetCell) {
+      @let mapWidgets = plotterExt.shownWidgets().length > 0;
+      @if (addableWidgetCell || mapWidgets) {
         <mat-divider></mat-divider>
+      }
+      @if (addableWidgetCell) {
         <button
           mat-menu-item
           (click)="onContextMenuAction('add_widget', item)"
@@ -1263,6 +1266,16 @@
         >
           <mat-icon>widgets</mat-icon>
           Add widget here
+        </button>
+      }
+      @if (mapWidgets) {
+        <button
+          mat-menu-item
+          (click)="onContextMenuAction('edit_widget', item)"
+          (contextmenu)="$event.preventDefault()"
+        >
+          <mat-icon>edit</mat-icon>
+          Edit widget
         </button>
       }
     }

@@ -3062,6 +3062,26 @@ export class PlotterExtensionService {
     this.cancelPanelMove();
   }
 
+  // ---------- picking a map widget to edit ----------
+
+  /**
+   * Set while the next tap on a map widget opens its dialog. A widget's
+   * iframe takes every press, so one that never opens its dialog itself
+   * could otherwise be neither configured, moved nor removed.
+   */
+  readonly pickingMapWidget = signal(false);
+
+  startMapWidgetPick() {
+    this.cancelMove();
+    this.pickingMapWidget.set(true);
+  }
+
+  /** Open the widget's dialog: its settings, Remove and Move. */
+  pickMapWidget(placed: PlacedWidget) {
+    this.pickingMapWidget.set(false);
+    this.openConfigPanel(placed);
+  }
+
   /**
    * Drop the moving widget on a cell of an anchor area. Returns false, and
    * keeps the move going, when the widget cannot go there.

@@ -31,6 +31,7 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
             movingWidget,
+            pickingMapWidget: signal(false),
             moveTargets: () => new Proxy({}, { get: () => [] }),
             dropMovingWidget,
             cancelMove
