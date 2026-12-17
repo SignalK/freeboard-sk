@@ -19,6 +19,8 @@ import { WaterLevelService } from './water-level.service';
 interface Entry {
   name: string;
   requests: number;
+  placed: number;
+  drawing: boolean;
   handle: unknown;
   drawings: unknown[];
   grids: unknown[];
@@ -135,6 +137,8 @@ describe('S-102 chart palette', () => {
       contour: [],
       drawn: '',
       requests: 0,
+      placed: 0,
+      drawing: false,
       shown: true,
       hiddenOrder: 0,
       maximumDisplayScale: 4000
@@ -207,18 +211,29 @@ describe('S-102 chart palette', () => {
     expect(layer.contourSource.getFeatures()).toEqual(contour);
   });
 
-  it('puts only the latest drawing on the map, whichever comes back first', async () => {
+  it('draws only the latest of the drawings asked for while one is drawn', async () => {
     grids = [grid];
     entry.grids = [grid];
+    const asked: number[] = [];
     const answers: (() => void)[] = [];
-    worker.draw = (_handle, style) =>
-      new Promise((resolve) => answers.push(() => resolve(drawn(style))));
+    worker.draw = (_handle, style) => {
+      asked.push(style.safetyDepth);
+      return new Promise((resolve) =>
+        answers.push(() => resolve(drawn(style)))
+      );
+    };
     changeSettings({ safetyDepth: 5 });
+    changeSettings({ safetyDepth: 4 });
     changeSettings({ safetyDepth: 2 });
-    // The drawing for 2 comes back before the one for 5 it replaced.
-    answers[1]();
-    await settled();
+    // The worker draws 5; 4 and then 2 wait, 2 replacing 4.
+    expect(asked).toEqual([5]);
     answers[0]();
+    await settled();
+    // The drawing for 5 is on the map until the one for 2 comes.
+    expect(entry.images).toHaveLength(1);
+    expect(entry.contour).toHaveLength(0);
+    expect(asked).toEqual([5, 2]);
+    answers[1]();
     await settled();
     // Depths 1 and 3 cross 2 but not 5.
     expect(entry.contour).toHaveLength(1);

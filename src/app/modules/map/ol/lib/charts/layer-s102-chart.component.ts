@@ -86,8 +86,17 @@ interface LoadedDataset {
    * images and the contour follow once the worker has drawn it.
    */
   drawn: string;
-  /** Counts the drawings asked for: only the latest goes on the map. */
+  /** Counts the drawings asked for. */
   requests: number;
+  /** The drawing on the map; an older one arriving later is dropped. */
+  placed: number;
+  /**
+   * Whether the worker draws the dataset now. It draws one drawing of a
+   * dataset at a time; one asked for meanwhile waits in `next`, replacing
+   * any that waited before it.
+   */
+  drawing: boolean;
+  next?: () => void;
   shown: boolean;
   /** Orders the hidden datasets: the larger, the more recently hidden. */
   hiddenOrder: number;
@@ -467,6 +476,8 @@ export class S102ChartLayerComponent implements OnDestroy {
         contour: [],
         drawn: '',
         requests: 0,
+        placed: 0,
+        drawing: false,
         shown: false,
         hiddenOrder: 0
       };
@@ -568,36 +579,56 @@ export class S102ChartLayerComponent implements OnDestroy {
     });
     this.contourStyle = contourStyle;
     const generation = this.generation;
-    this.s102
-      .draw(entry.handle, {
-        lookups,
-        palette,
-        safetyDepth: settings.safetyDepth,
-        levels
-      })
-      .then(
-        (images) =>
-          this.place(entry, request, generation, images, contourStyle),
-        (err: unknown) => {
-          if (
-            !this.current(generation) ||
-            this.loaded.get(entry.name) !== entry
-          ) {
-            return;
+    const style = {
+      lookups,
+      palette,
+      safetyDepth: settings.safetyDepth,
+      levels
+    };
+    const send = () => {
+      if (!this.current(generation) || this.loaded.get(entry.name) !== entry) {
+        return;
+      }
+      entry.drawing = true;
+      this.s102
+        .draw(entry.handle, style)
+        .then(
+          (images) =>
+            this.place(entry, request, generation, images, contourStyle),
+          (err: unknown) => {
+            if (
+              !this.current(generation) ||
+              this.loaded.get(entry.name) !== entry
+            ) {
+              return;
+            }
+            if (!this.s102.holds(entry.handle)) {
+              this.rereadLost(entry.handle.worker);
+            } else if (entry.requests === request) {
+              console.warn(`S-102 dataset ${entry.name}:`, err);
+              entry.drawn = '';
+              this.failed(entry.name);
+            }
           }
-          if (!this.s102.holds(entry.handle)) {
-            this.rereadLost(entry.handle.worker);
-          } else if (entry.requests === request) {
-            console.warn(`S-102 dataset ${entry.name}:`, err);
-            entry.drawn = '';
-            this.failed(entry.name);
-          }
-        }
-      );
+        )
+        .finally(() => {
+          entry.drawing = false;
+          const next = entry.next;
+          entry.next = undefined;
+          next?.();
+        });
+    };
+    // While the map changes faster than the worker draws, it draws only the
+    // latest drawing asked for, not every one in between.
+    if (entry.drawing) {
+      entry.next = send;
+    } else {
+      send();
+    }
     return true;
   }
 
-  /** Puts a drawing on the map, unless a later one was asked for or the dataset is gone. */
+  /** Puts a drawing on the map, unless a newer one is there or the dataset is gone. */
   private place(
     entry: LoadedDataset,
     request: number,
@@ -607,12 +638,15 @@ export class S102ChartLayerComponent implements OnDestroy {
   ) {
     if (
       !this.current(generation) ||
-      entry.requests !== request ||
+      request <= entry.placed ||
       this.loaded.get(entry.name) !== entry
     ) {
       images.forEach((image) => this.s102.forget(image));
       return;
     }
+    // A drawing newer than the one on the map goes on it even where a later
+    // one is asked for already: while the map changes, it keeps up.
+    entry.placed = request;
     this.remove(entry);
     entry.drawings = images;
     this.failures.delete(entry.name);
