@@ -239,8 +239,13 @@ export class SettingsDialog implements OnInit {
   }
 
   protected moveRightToolbarButton(e: CdkDragDrop<unknown>) {
+    this.moveRightToolbarButtonTo(e.previousIndex, e.currentIndex);
+  }
+
+  /** Moves a button in the list; the arrows do this where a drag can't. */
+  protected moveRightToolbarButtonTo(from: number, to: number) {
     const ids = this.rightToolbarButtons().map((b) => b.id);
-    moveItemInArray(ids, e.previousIndex, e.currentIndex);
+    moveItemInArray(ids, from, to);
     this.facade.settings.display.rightToolbarOrder = ids;
     this.persistModel();
   }

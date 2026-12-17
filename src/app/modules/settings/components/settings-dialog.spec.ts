@@ -323,6 +323,28 @@ describe('settings dialog — note details option placement', () => {
       expect(settings.display.rightToolbarInMenu).toEqual([]);
     });
 
+    it('moves a button with the arrows, and not past either end', async () => {
+      await selectTab('Display');
+      const arrow = (label: string) =>
+        dialog.querySelector<HTMLButtonElement>(
+          `#sectRightToolbar button[aria-label="${label}"]`
+        );
+      expect(arrow('Move Widgets up')?.disabled).toBe(true);
+      expect(arrow('Move Tides: Tide table down')?.disabled).toBe(true);
+      const before = applied;
+
+      arrow('Move Widgets down')?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(settings.display.rightToolbarOrder.slice(0, 2)).toEqual([
+        'fullscreen',
+        'widgets'
+      ]);
+      expect(rows()[1]).toContain('Widgets');
+      expect(applied).toBeGreaterThan(before);
+    });
+
     it('saves the order a drag leaves, and resets it', async () => {
       await selectTab('Display');
       const last = rows().length - 1;

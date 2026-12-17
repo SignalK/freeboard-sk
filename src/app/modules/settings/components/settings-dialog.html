@@ -167,9 +167,9 @@
             <mat-card class="setting-card">
               <mat-card-content>
                 <div class="toolbar-arrange-hint">
-                  Drag to change the order. Un-check a button to keep it in the
-                  toolbar's More menu. A button shows only while its feature is
-                  available.
+                  Drag or use the arrows to change the order. Un-check a button
+                  to keep it in the toolbar's More menu. A button shows only
+                  while its feature is available.
                 </div>
                 <div
                   class="toolbar-arrange-list"
@@ -201,6 +201,24 @@
                         } {{ b.label }}
                       </span>
                     </mat-checkbox>
+                    <span class="toolbar-arrange-move">
+                      <button
+                        mat-icon-button
+                        [disabled]="$first"
+                        (click)="moveRightToolbarButtonTo($index, $index - 1)"
+                        [attr.aria-label]="'Move ' + b.label + ' up'"
+                      >
+                        <mat-icon>arrow_upward</mat-icon>
+                      </button>
+                      <button
+                        mat-icon-button
+                        [disabled]="$last"
+                        (click)="moveRightToolbarButtonTo($index, $index + 1)"
+                        [attr.aria-label]="'Move ' + b.label + ' down'"
+                      >
+                        <mat-icon>arrow_downward</mat-icon>
+                      </button>
+                    </span>
                   </div>
                   }
                 </div>
