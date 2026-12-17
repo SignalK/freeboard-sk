@@ -7,7 +7,7 @@ export interface RoutePointMeta {
   description: string;
 }
 
-const generatedName = (index: number) =>
+export const generatedName = (index: number) =>
   `RtePt-${('000' + String(index + 1)).slice(-3)}`;
 
 /**

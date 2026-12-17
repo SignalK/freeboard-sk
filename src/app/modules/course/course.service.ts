@@ -286,21 +286,6 @@ export class CourseService {
           { value: pointIndex }
         )
       );
-    } catch (err) {
-      this.app.parseHttpErrorResponse(err);
-      return false;
-    }
-    return this.restartLeg();
-  }
-
-  /**
-   * @description Start the leg into the point being headed for at the
-   * vessel's current position, so cross-track error is measured from there.
-   * @returns Whether the server accepted it; a rejection has already been
-   * reported to the user.
-   */
-  public async restartLeg(): Promise<boolean> {
-    try {
       await firstValueFrom(
         this.signalk.api.putWithContext(
           this.app.skApiVersion,

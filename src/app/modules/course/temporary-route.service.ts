@@ -8,6 +8,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { SignalKClient } from 'signalk-client-angular';
 import type { CourseInfo } from '@signalk/server-api';
+import type { Position } from 'src/app/types';
 
 import { AppFacade } from 'src/app/app.facade';
 import { FBRoute } from 'src/app/types';
@@ -26,8 +27,22 @@ import {
   TEMPORARY_ROUTE_NAME,
   TemporaryRouteMarker,
   temporaryRouteMarker,
-  temporaryRoutesToDelete
+  temporaryRoutesToDelete,
+  withLegStart
 } from './temporary-route';
+
+/** Where the leg being steered starts, when a rejoin or skip started it at
+ *  the vessel rather than at a route point. */
+function vesselLegStart(course: CourseInfo): Position | null {
+  const previous = course.previousPoint;
+  return previous?.type === 'VesselPosition'
+    ? [previous.position.longitude, previous.position.latitude]
+    : null;
+}
+
+function samePosition(a: Position | null, b: Position | null): boolean {
+  return a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+}
 
 /** How often temporary routes are checked for expiry during a session. */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -150,9 +165,11 @@ export class TemporaryRouteService {
    * the course is no longer the one the user saw: another client, or an
    * arrival, may change them meanwhile. Both are checked against the server,
    * the route before it is copied and the course again just before the copy
-   * is followed. A leg that a rejoin or skip started at the vessel is
-   * started there again, since following the copy starts it at the previous
-   * route point. Resolves with the copy's id, or null if it was not followed.
+   * is followed. A leg that a rejoin or skip started at the vessel keeps its
+   * start: the copy gets that position as a point of its own and is followed
+   * from there, since following a route from a point starts the leg at the
+   * point before it. Resolves with the copy's id, or null if it was not
+   * followed.
    */
   async endActiveRouteAt(
     routeId: string,
@@ -178,18 +195,36 @@ export class TemporaryRouteService {
     const coordinates = route.feature.geometry.coordinates;
     if (
       !samePoints(coordinates, shown.feature.geometry.coordinates) ||
-      !canEndRouteAt(endIndex, nextIndex, coordinates.length) ||
-      !(await this.followedCourse(routeId, nextIndex, reversed))
+      !canEndRouteAt(endIndex, nextIndex, coordinates.length)
     ) {
       return null;
     }
-    const [, copy] = this.skres.buildRoute(
-      followedRouteUpTo(coordinates, endIndex, reversed)
-    );
-    const properties = (copy.feature.properties ??= {});
+    const course = await this.followedCourse(routeId, nextIndex, reversed);
+    if (!course) {
+      return null;
+    }
+    let points = followedRouteUpTo(coordinates, endIndex, reversed);
     const meta = route.feature.properties?.coordinatesMeta;
-    if (Array.isArray(meta) && meta.length === coordinates.length) {
-      properties.coordinatesMeta = followedRouteUpTo(meta, endIndex, reversed);
+    let pointsMeta =
+      Array.isArray(meta) && meta.length === coordinates.length
+        ? followedRouteUpTo(meta, endIndex, reversed)
+        : undefined;
+    const endName = pointsMeta?.[endIndex]?.name || `point ${endIndex + 1}`;
+    const legStart = vesselLegStart(course);
+    let startIndex = nextIndex;
+    if (legStart) {
+      ({ coordinates: points, meta: pointsMeta } = withLegStart(
+        points,
+        pointsMeta,
+        nextIndex,
+        legStart
+      ));
+      startIndex = nextIndex + 1;
+    }
+    const [, copy] = this.skres.buildRoute(points);
+    const properties = (copy.feature.properties ??= {});
+    if (pointsMeta) {
+      properties.coordinatesMeta = pointsMeta;
     }
     properties.temporary = {
       ...temporaryRouteMarker(new Date()),
@@ -197,8 +232,6 @@ export class TemporaryRouteService {
       // the newer temporary route, is stored.
       ...(isTemporaryRoute(route) ? { source: routeId } : {})
     };
-    const endName =
-      properties.coordinatesMeta?.[endIndex]?.name || `point ${endIndex + 1}`;
     copy.name = `${route.name || TEMPORARY_ROUTE_NAME} → ${endName}`;
     copy.description = route.description ?? '';
 
@@ -213,16 +246,16 @@ export class TemporaryRouteService {
       return null;
     }
     this.skres.selectionAdd('routes', copyId);
-    const followed = unchanged()
+    const current = unchanged()
       ? await this.followedCourse(routeId, nextIndex, reversed)
       : null;
-    if (!followed || !(await this.course.activateRoute(copyId, nextIndex))) {
+    if (
+      !current ||
+      !samePosition(vesselLegStart(current), legStart) ||
+      !(await this.course.activateRoute(copyId, startIndex))
+    ) {
       await this.deleteUnlessActive([copyId]);
       return null;
-    }
-    if (followed.previousPoint?.type === 'VesselPosition') {
-      // The copy is followed either way; a refused restart is reported.
-      await this.course.restartLeg();
     }
     if (this.infoPanelShows(routeId)) {
       this.infoPanel.open('routes', copyId);
@@ -339,10 +372,8 @@ export class TemporaryRouteService {
     return deleted;
   }
 
-  /** Whether the server follows route `routeId` in that direction, heading
-   *  for its point `nextIndex`; false when the course cannot be read. */
   /** The server's course while it follows `routeId` from `nextIndex` in
-   *  that direction, otherwise null. */
+   *  that direction, otherwise null, also when it cannot be read. */
   private async followedCourse(
     routeId: string,
     nextIndex: number,

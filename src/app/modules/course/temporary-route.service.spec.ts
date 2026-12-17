@@ -77,7 +77,10 @@ function setup() {
       pointIndex?: number;
       reverse?: boolean;
     } | null;
-    previousPoint?: { type: string } | null;
+    previousPoint?: {
+      type: string;
+      position: { latitude: number; longitude: number };
+    } | null;
   } = {
     activeRoute: null
   };
@@ -121,8 +124,7 @@ function setup() {
   const courseData = signal<{ pointIndex?: number }>({});
   const course = {
     courseData,
-    activateRoute: vi.fn(() => Promise.resolve(true)),
-    restartLeg: vi.fn(() => Promise.resolve(true))
+    activateRoute: vi.fn(() => Promise.resolve(true))
   };
   const registry = new RouteBufferRegistry();
   // Like the real save, the draft becomes a saved route backed by 'rte-1'.
@@ -161,12 +163,22 @@ function setup() {
   };
   const setServerActiveRoute = (
     id: string | null,
-    opts: { pointIndex?: number; reverse?: boolean; legFrom?: string } = {}
+    opts: {
+      pointIndex?: number;
+      reverse?: boolean;
+      /** Set where a rejoin started the leg at the vessel. */
+      legStart?: [number, number];
+    } = {}
   ) => {
-    const { legFrom, ...active } = opts;
+    const { legStart, ...active } = opts;
     serverCourse = {
       activeRoute: id ? { href: `/resources/routes/${id}`, ...active } : null,
-      previousPoint: legFrom ? { type: legFrom } : null
+      previousPoint: legStart
+        ? {
+            type: 'VesselPosition',
+            position: { longitude: legStart[0], latitude: legStart[1] }
+          }
+        : { type: 'RoutePoint', position: { longitude: 23, latitude: 60 } }
     };
   };
 
@@ -483,7 +495,7 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
       reversed?: boolean;
       nextIndex?: number;
       temporary?: boolean;
-      legFrom?: string;
+      legStart?: [number, number];
     } = {}
   ) => {
     const t = setup();
@@ -505,7 +517,7 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
     t.setServerActiveRoute('old', {
       pointIndex: opts.nextIndex ?? 1,
       reverse: opts.reversed ?? false,
-      legFrom: opts.legFrom ?? 'RoutePoint'
+      legStart: opts.legStart
     });
     return t;
   };
@@ -536,42 +548,40 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
     expect(t.routes()[0]).toEqual(namedRoute('old', 5));
   });
 
-  it('starts the leg at the vessel again after a rejoin or skip', async () => {
-    const t = following({ nextIndex: 1, legFrom: 'VesselPosition' });
+  it('keeps the start of a leg a rejoin or skip began at the vessel', async () => {
+    const t = following({ nextIndex: 1, legStart: [23.05, 60.01] });
 
     expect(await t.service.endActiveRouteAt('old', 1, 3)).toBe('copy-1');
 
-    expect(t.course.restartLeg).toHaveBeenCalledTimes(1);
-    expect(t.course.activateRoute.mock.invocationCallOrder[0]).toBeLessThan(
-      t.course.restartLeg.mock.invocationCallOrder[0]
-    );
+    const copy = posted(t);
+    expect(copy.feature.geometry.coordinates).toEqual([
+      [23, 60],
+      [23.05, 60.01],
+      [23.1, 60],
+      [23.2, 60],
+      [23.3, 60]
+    ]);
+    expect(
+      (copy.feature.properties?.coordinatesMeta as { name: string }[]).map(
+        (m) => m.name
+      )
+    ).toEqual(['P1', 'Rejoin', 'P2', 'P3', 'P4']);
+    expect(copy.name).toBe('Old track → P4');
+    expect(t.course.activateRoute).toHaveBeenCalledWith('copy-1', 2);
   });
 
-  it('keeps a leg that starts at a route point', async () => {
-    const t = following({ nextIndex: 1, legFrom: 'RoutePoint' });
-
-    expect(await t.service.endActiveRouteAt('old', 1, 3)).toBe('copy-1');
-
-    expect(t.course.restartLeg).not.toHaveBeenCalled();
-  });
-
-  it('still follows the copy when the restart is refused', async () => {
-    const t = following({ nextIndex: 1, legFrom: 'VesselPosition' });
-    t.course.restartLeg.mockResolvedValueOnce(false);
-
-    expect(await t.service.endActiveRouteAt('old', 1, 3)).toBe('copy-1');
-    await settle();
-
-    expect(t.skres.deleteFromServer).not.toHaveBeenCalled();
-  });
-
-  it('does not restart when the server will not follow the copy', async () => {
-    const t = following({ nextIndex: 1, legFrom: 'VesselPosition' });
-    t.course.activateRoute.mockResolvedValueOnce(false);
+  it('drops the copy when the leg is started elsewhere while it is stored', async () => {
+    const t = following({ nextIndex: 1, legStart: [23.05, 60.01] });
+    t.skres.postToServer.mockImplementationOnce(() => {
+      t.setServerActiveRoute('old', { pointIndex: 1, legStart: [23.06, 60] });
+      return Promise.resolve({ id: 'copy-1' });
+    });
 
     expect(await t.service.endActiveRouteAt('old', 1, 3)).toBeNull();
+    await settle();
 
-    expect(t.course.restartLeg).not.toHaveBeenCalled();
+    expect(t.course.activateRoute).not.toHaveBeenCalled();
+    expect(t.skres.deleteFromServer).toHaveBeenCalledWith('routes', 'copy-1');
   });
 
   it('lays a reversed route out in the order it is followed', async () => {
