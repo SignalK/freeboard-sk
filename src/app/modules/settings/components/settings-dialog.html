@@ -177,7 +177,12 @@
                   (cdkDropListDropped)="moveRightToolbarButton($event)"
                 >
                   @for (b of rightToolbarButtons(); track b.id) {
-                  <div class="toolbar-arrange-row" cdkDrag cdkDragLockAxis="y">
+                  <div
+                    class="toolbar-arrange-row"
+                    cdkDrag
+                    cdkDragLockAxis="y"
+                    [cdkDragData]="b.id"
+                  >
                     <div
                       class="toolbar-arrange-handle"
                       cdkDragHandle

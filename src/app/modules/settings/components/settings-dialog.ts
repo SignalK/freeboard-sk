@@ -238,8 +238,17 @@ export class SettingsDialog implements OnInit {
     this.persistModel();
   }
 
-  protected moveRightToolbarButton(e: CdkDragDrop<unknown>) {
-    this.moveRightToolbarButtonTo(e.previousIndex, e.currentIndex);
+  /**
+   * The dragged button is found by its id: an extension can hide a button
+   * while the drag is under way, which shifts the index it started from.
+   */
+  protected moveRightToolbarButton(e: CdkDragDrop<unknown, unknown, string>) {
+    const from = this.rightToolbarButtons().findIndex(
+      (b) => b.id === e.item.data
+    );
+    if (from >= 0) {
+      this.moveRightToolbarButtonTo(from, e.currentIndex);
+    }
   }
 
   /** Moves a button in the list; the arrows do this where a drag can't. */

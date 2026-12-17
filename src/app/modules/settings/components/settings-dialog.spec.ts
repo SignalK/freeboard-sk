@@ -289,6 +289,7 @@ describe('settings dialog — note details option placement', () => {
         moveRightToolbarButton(e: {
           previousIndex: number;
           currentIndex: number;
+          item: { data: string };
         }): void;
         resetRightToolbar(): void;
       };
@@ -345,13 +346,30 @@ describe('settings dialog — note details option placement', () => {
       expect(applied).toBeGreaterThan(before);
     });
 
+    it('moves the button that was dragged, though the list changed meanwhile', async () => {
+      await selectTab('Display');
+      // the index the drag started from no longer points at Fullscreen
+      dialogApi().moveRightToolbarButton({
+        previousIndex: 5,
+        currentIndex: 0,
+        item: { data: 'fullscreen' }
+      });
+      fixture.detectChanges();
+
+      expect(settings.display.rightToolbarOrder.slice(0, 2)).toEqual([
+        'fullscreen',
+        'widgets'
+      ]);
+    });
+
     it('saves the order a drag leaves, and resets it', async () => {
       await selectTab('Display');
       const last = rows().length - 1;
 
       dialogApi().moveRightToolbarButton({
         previousIndex: last,
-        currentIndex: 0
+        currentIndex: 0,
+        item: { data: 'ext:tides/open' }
       });
       fixture.detectChanges();
 
