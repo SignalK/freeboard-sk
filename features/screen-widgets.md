@@ -27,13 +27,20 @@ keyboard). A short list of the widgets that fit there appears — choose one
 and it's added to your screen. As you place more, widgets stack neatly from
 the edge inward.
 
-**To change, move or remove a widget**, press and hold the widget itself.
-This opens its settings, where you can adjust it (if it has any options),
-remove it from the screen, or **Move** it. Choose **Move** and every spot the
-widget fits is outlined in blue, with a bar across the chart: *Drag the
-widget, or tap where it should go*. Tap an outlined spot, or drag the widget
-onto one, and it moves there with its settings intact. Tap the widget itself,
-or **Cancel**, to leave it where it was.
+**To change, move or remove a widget**, press and hold the widget itself,
+or right-click the chart (press and hold it on a touch screen) and choose
+**Edit widget**. Either way the widget's dialog opens: its settings if it
+has any, **Remove widget** and **Move**. Not every widget opens its dialog
+on a press and hold, but **Edit widget** works for all of them. After you
+choose it, every widget on the chart is outlined and a bar across the chart
+says *Tap the widget to edit*: tap one, or **Cancel**. The menu offers
+**Edit widget** only while there are widgets on the chart.
+
+Choose **Move** and every spot the widget fits is outlined in blue, with a
+bar across the chart: *Drag the widget, or tap where it should go*. Tap an
+outlined spot, or drag the widget onto one, and it moves there with its
+settings intact. Tap the widget itself, or **Cancel**, to leave it where it
+was.
 
 Each screen remembers its own widgets and their settings, so the widgets you
 place are still there, set up as you left them, the next time you open
