@@ -25,10 +25,28 @@ Each menu entry shows the button's icon and name, and choosing it does exactly w
 button does. Layers and Draw open their own menus alongside. Tap anywhere else, or tap
 **…** again, to close the menu.
 
-The buttons keep their usual order, and the ones at the bottom of a toolbar are the first
-to move into the menu. So Alarms, at the top of the left toolbar, is the last button to
-go, and on the right-hand toolbar the buttons added by extension plugins move before
-Freeboard's own.
+The buttons keep their order, and the ones at the bottom of a toolbar are the first to
+move into the menu. So Alarms, at the top of the left toolbar, is the last button to go.
+On the right-hand toolbar the order is yours to choose (see below); in the default order
+the buttons added by extension plugins come last, so they move before Freeboard's own.
+
+## Arranging the right-hand toolbar
+
+Under **Settings → Display → Right toolbar** you choose which buttons come first, so the
+ones you use most stay on the toolbar when space runs short.
+
+- **Change the order:** drag a button's row by its handle, or use its up and down arrows.
+  On a phone the arrows take the place of the handle.
+- **Keep a button in the menu:** un-check it. It then always sits in the **…** menu, even
+  when there's room on the toolbar, so it's still one tap away. Check it again to bring
+  it back.
+- **Default order** puts every button back where it started.
+
+The list includes the buttons of the extension plugins that are running. A button still
+appears only while its feature is available — Radar only with a radar, for example — and
+a plugin's button you've never arranged appears in its usual place. Person Overboard and
+the Web Audio warning always stay where they are. Your arrangement is saved with your other
+settings, so it follows you to any screen where you sign in.
 
 ## Nothing switched on is out of sight
 
