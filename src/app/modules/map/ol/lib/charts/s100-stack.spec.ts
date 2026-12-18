@@ -269,8 +269,9 @@ describe('chartZIndices', () => {
   });
 
   it('keeps these split views without forecasts as before', () => {
-    // One pane shows S-102 charts alone, the other S-101 and S-102 with a
-    // raster chart listed between or above.
+    // The S-102 chart shown in both panes stacks; the other S-102 chart, shown
+    // beside it in one pane only, keeps its place and its order with the
+    // raster chart.
     expect(
       zIndices(
         ['S-102', 'tilejson', 'S-101', 'S-102'],
