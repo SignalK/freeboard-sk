@@ -10,6 +10,10 @@
 //
 // Moving a widget (started from its long-press dialog) marks the cells it
 // can go to; the user taps one, or drags the widget and lets go over one.
+//
+// Editing a widget (started from the map's context menu) lays a shield over
+// every widget, as its iframe takes every press: a tap on one opens its
+// dialog even when the widget never opens it itself.
 
 import {
   Component,
@@ -95,6 +99,18 @@ interface CellStyle {
                 (pointerup)="dragEnd($event)"
                 (pointercancel)="pointerCancel($event)"
               ></div>
+            } @else if (service.pickingMapWidget()) {
+              <div
+                class="pe-pick-shield"
+                role="button"
+                tabindex="0"
+                [attr.aria-label]="'Edit ' + widgetTitle(placed)"
+                (click)="service.pickMapWidget(placed)"
+                (keydown.enter)="service.pickMapWidget(placed)"
+                (keydown.space)="
+                  $event.preventDefault(); service.pickMapWidget(placed)
+                "
+              ></div>
             }
           </div>
         }
@@ -123,6 +139,20 @@ interface CellStyle {
         <mat-icon>open_with</mat-icon>
         <span>Drag the widget, or tap where it should go</span>
         <button mat-button (click)="cancelMove()">Cancel</button>
+      </div>
+    } @else if (service.pickingMapWidget()) {
+      <div class="pe-move-bar">
+        <mat-icon>edit</mat-icon>
+        <span>
+          @if (service.shownWidgets().length) {
+            Tap the widget to edit
+          } @else {
+            No widgets on the map
+          }
+        </span>
+        <button mat-button (click)="service.pickingMapWidget.set(false)">
+          Cancel
+        </button>
       </div>
     }
   `,
@@ -177,6 +207,7 @@ interface CellStyle {
         right: 0;
       }
       .pe-cell {
+        position: relative;
         pointer-events: auto;
         overflow: hidden;
         border-radius: 10px;
@@ -194,6 +225,21 @@ interface CellStyle {
         inset: 0;
         cursor: grab;
         touch-action: none;
+      }
+      /* over every widget while one is picked to edit */
+      .pe-pick-shield {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-radius: 10px;
+        border: 2px dashed #29b6f6;
+        background: rgba(41, 182, 246, 0.12);
+        cursor: pointer;
+      }
+      .pe-pick-shield:hover,
+      .pe-pick-shield:focus-visible {
+        background: rgba(41, 182, 246, 0.35);
+        outline: none;
       }
       .pe-slot {
         pointer-events: auto;
@@ -421,6 +467,13 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     };
   }
 
+  widgetTitle(placed: PlacedWidget): string {
+    return (
+      this.service.widgetDef(placed.extension, placed.widget)?.title ??
+      placed.widget
+    );
+  }
+
   clearChip(chip: { type: string; extension: string }) {
     this.service.clearResourceFilter(chip.extension, chip.type);
   }
@@ -527,7 +580,7 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   private pointerDown(e: PointerEvent) {
     this.cancelHold();
     if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    if (this.service.movingWidget()) return;
+    if (this.service.movingWidget() || this.service.pickingMapWidget()) return;
     // Ignore presses on dialogs, menus, or other app chrome — only presses
     // that reach the map (or empty overlay space) count. This includes the
     // overlay's own chrome: placed widget cells (.pe-cell) and the filter-chip

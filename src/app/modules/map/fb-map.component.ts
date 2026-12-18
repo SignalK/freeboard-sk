@@ -1280,6 +1280,9 @@ export class FBMapComponent implements OnInit, OnDestroy {
           );
         }
         break;
+      case 'edit_widget':
+        this.plotterExt.startMapWidgetPick();
+        break;
       case 'get_feature_info':
         this.getFeatureInfo();
         break;

@@ -13,6 +13,7 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
   let openAddWidgetPicker: ReturnType<typeof vi.fn>;
   let openConfigPanel: ReturnType<typeof vi.fn>;
   let hiddenWidgetAt: ReturnType<typeof vi.fn>;
+  const pickingMapWidget = signal(false);
 
   const press = (x: number, y: number) =>
     document.body.dispatchEvent(
@@ -28,6 +29,7 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
     openAddWidgetPicker = vi.fn();
     openConfigPanel = vi.fn();
     hiddenWidgetAt = vi.fn(() => null);
+    pickingMapWidget.set(false);
     TestBed.configureTestingModule({
       imports: [PlotterExtensionOverlay],
       providers: [
@@ -43,6 +45,7 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
             hiddenWidgetAt,
             openConfigPanel,
             movingWidget: signal(null),
+            pickingMapWidget,
             moveTargets: () => new Proxy({}, { get: () => [] }),
             openAddWidgetPicker
           }
@@ -119,6 +122,13 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
     vi.advanceTimersByTime(1500);
     expect(hiddenWidgetAt).toHaveBeenCalledWith('cb', { col: 1, row: 0 });
     expect(openConfigPanel).toHaveBeenCalledWith(hidden);
+    expect(openAddWidgetPicker).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing while a widget is being picked to edit', () => {
+    pickingMapWidget.set(true);
+    press(250, 520);
+    vi.advanceTimersByTime(1500);
     expect(openAddWidgetPicker).not.toHaveBeenCalled();
   });
 
