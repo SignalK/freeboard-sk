@@ -8,6 +8,7 @@ import {
 import { firstValueFrom } from 'rxjs';
 import { SignalKClient } from 'signalk-client-angular';
 import type { CourseInfo } from '@signalk/server-api';
+import type { Position } from 'src/app/types';
 
 import { AppFacade } from 'src/app/app.facade';
 import { FBRoute } from 'src/app/types';
@@ -26,8 +27,27 @@ import {
   TEMPORARY_ROUTE_NAME,
   TemporaryRouteMarker,
   temporaryRouteMarker,
-  temporaryRoutesToDelete
+  temporaryRoutesToDelete,
+  withLegStart
 } from './temporary-route';
+
+/** Where the leg being steered starts, when a rejoin or skip started it at
+ *  the vessel rather than at a route point. */
+function vesselLegStart(course: CourseInfo): Position | null {
+  const previous = course.previousPoint;
+  return previous?.type === 'VesselPosition'
+    ? [previous.position.longitude, previous.position.latitude]
+    : null;
+}
+
+function samePosition(a: Position | null, b: Position | null): boolean {
+  return a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]);
+}
+
+/** Shown when the leg was started anew while End here stored its copy, so the
+ *  route was not shortened and the course followed is the one set since. */
+export const LEG_MOVED_MESSAGE =
+  'The route was not shortened: the leg changed meanwhile. Check the active route, then try End here again.';
 
 /** How often temporary routes are checked for expiry during a session. */
 const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
@@ -150,7 +170,11 @@ export class TemporaryRouteService {
    * the course is no longer the one the user saw: another client, or an
    * arrival, may change them meanwhile. Both are checked against the server,
    * the route before it is copied and the course again just before the copy
-   * is followed. Resolves with the copy's id, or null if it was not followed.
+   * is followed. A leg that a rejoin or skip started at the vessel keeps its
+   * start: the copy gets that position as a point of its own and is followed
+   * from there, since following a route from a point starts the leg at the
+   * point before it. Resolves with the copy's id, or null if it was not
+   * followed.
    */
   async endActiveRouteAt(
     routeId: string,
@@ -176,18 +200,36 @@ export class TemporaryRouteService {
     const coordinates = route.feature.geometry.coordinates;
     if (
       !samePoints(coordinates, shown.feature.geometry.coordinates) ||
-      !canEndRouteAt(endIndex, nextIndex, coordinates.length) ||
-      !(await this.serverFollows(routeId, nextIndex, reversed))
+      !canEndRouteAt(endIndex, nextIndex, coordinates.length)
     ) {
       return null;
     }
-    const [, copy] = this.skres.buildRoute(
-      followedRouteUpTo(coordinates, endIndex, reversed)
-    );
-    const properties = (copy.feature.properties ??= {});
+    const course = await this.followedCourse(routeId, nextIndex, reversed);
+    if (!course) {
+      return null;
+    }
+    let points = followedRouteUpTo(coordinates, endIndex, reversed);
     const meta = route.feature.properties?.coordinatesMeta;
-    if (Array.isArray(meta) && meta.length === coordinates.length) {
-      properties.coordinatesMeta = followedRouteUpTo(meta, endIndex, reversed);
+    let pointsMeta =
+      Array.isArray(meta) && meta.length === coordinates.length
+        ? followedRouteUpTo(meta, endIndex, reversed)
+        : undefined;
+    const endName = pointsMeta?.[endIndex]?.name || `point ${endIndex + 1}`;
+    const legStart = vesselLegStart(course);
+    let startIndex = nextIndex;
+    if (legStart) {
+      ({ coordinates: points, meta: pointsMeta } = withLegStart(
+        points,
+        pointsMeta,
+        nextIndex,
+        legStart
+      ));
+      startIndex = nextIndex + 1;
+    }
+    const [, copy] = this.skres.buildRoute(points);
+    const properties = (copy.feature.properties ??= {});
+    if (pointsMeta) {
+      properties.coordinatesMeta = pointsMeta;
     }
     properties.temporary = {
       ...temporaryRouteMarker(new Date()),
@@ -195,8 +237,6 @@ export class TemporaryRouteService {
       // the newer temporary route, is stored.
       ...(isTemporaryRoute(route) ? { source: routeId } : {})
     };
-    const endName =
-      properties.coordinatesMeta?.[endIndex]?.name || `point ${endIndex + 1}`;
     copy.name = `${route.name || TEMPORARY_ROUTE_NAME} → ${endName}`;
     copy.description = route.description ?? '';
 
@@ -211,11 +251,19 @@ export class TemporaryRouteService {
       return null;
     }
     this.skres.selectionAdd('routes', copyId);
+    const current = unchanged()
+      ? await this.followedCourse(routeId, nextIndex, reversed)
+      : null;
+    const legMoved =
+      !!current && !samePosition(vesselLegStart(current), legStart);
     if (
-      !unchanged() ||
-      !(await this.serverFollows(routeId, nextIndex, reversed)) ||
-      !(await this.course.activateRoute(copyId, nextIndex))
+      !current ||
+      legMoved ||
+      !(await this.course.activateRoute(copyId, startIndex))
     ) {
+      if (legMoved) {
+        this.app.showMessage(LEG_MOVED_MESSAGE);
+      }
       await this.deleteUnlessActive([copyId]);
       return null;
     }
@@ -334,23 +382,24 @@ export class TemporaryRouteService {
     return deleted;
   }
 
-  /** Whether the server follows route `routeId` in that direction, heading
-   *  for its point `nextIndex`; false when the course cannot be read. */
-  private async serverFollows(
+  /** The server's course while it follows `routeId` from `nextIndex` in
+   *  that direction, otherwise null, also when it cannot be read. */
+  private async followedCourse(
     routeId: string,
     nextIndex: number,
     reversed: boolean
-  ): Promise<boolean> {
+  ): Promise<CourseInfo | null> {
     try {
-      const active = (await this.serverCourse())?.activeRoute;
-      return (
-        routeIdFromHref(active?.href) === routeId &&
+      const course = await this.serverCourse();
+      const active = course?.activeRoute;
+      return routeIdFromHref(active?.href) === routeId &&
         active?.pointIndex === nextIndex &&
         !!active?.reverse === reversed
-      );
+        ? course
+        : null;
     } catch (err) {
       this.app.debug('end route: course unavailable', err);
-      return false;
+      return null;
     }
   }
 

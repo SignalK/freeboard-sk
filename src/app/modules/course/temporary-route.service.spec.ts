@@ -12,7 +12,10 @@ import { PlotterExtensionService } from 'src/app/modules/plotterext/plotterext.s
 import { RouteBufferRegistry } from 'src/app/modules/plotterext/route-buffer.registry';
 import { SKResourceService } from 'src/app/modules/skresources/resources.service';
 import { CourseService } from './course.service';
-import { TemporaryRouteService } from './temporary-route.service';
+import {
+  LEG_MOVED_MESSAGE,
+  TemporaryRouteService
+} from './temporary-route.service';
 import {
   TEMPORARY_ROUTE_KEEP_MS,
   TemporaryRouteMarker,
@@ -69,13 +72,18 @@ function setup() {
     data: { activeRoute: null as string | null, activeRouteReversed: false },
     skApiVersion: 2,
     debug: (): void => undefined,
-    parseHttpErrorResponse: vi.fn()
+    parseHttpErrorResponse: vi.fn(),
+    showMessage: vi.fn()
   };
   let serverCourse: {
     activeRoute: {
       href: string;
       pointIndex?: number;
       reverse?: boolean;
+    } | null;
+    previousPoint?: {
+      type: string;
+      position: { latitude: number; longitude: number };
     } | null;
   } = {
     activeRoute: null
@@ -159,10 +167,22 @@ function setup() {
   };
   const setServerActiveRoute = (
     id: string | null,
-    opts: { pointIndex?: number; reverse?: boolean } = {}
+    opts: {
+      pointIndex?: number;
+      reverse?: boolean;
+      /** Set where a rejoin started the leg at the vessel. */
+      legStart?: [number, number];
+    } = {}
   ) => {
+    const { legStart, ...active } = opts;
     serverCourse = {
-      activeRoute: id ? { href: `/resources/routes/${id}`, ...opts } : null
+      activeRoute: id ? { href: `/resources/routes/${id}`, ...active } : null,
+      previousPoint: legStart
+        ? {
+            type: 'VesselPosition',
+            position: { longitude: legStart[0], latitude: legStart[1] }
+          }
+        : { type: 'RoutePoint', position: { longitude: 23, latitude: 60 } }
     };
   };
 
@@ -475,7 +495,12 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
   const following = (
-    opts: { reversed?: boolean; nextIndex?: number; temporary?: boolean } = {}
+    opts: {
+      reversed?: boolean;
+      nextIndex?: number;
+      temporary?: boolean;
+      legStart?: [number, number];
+    } = {}
   ) => {
     const t = setup();
     const old = () => {
@@ -495,7 +520,8 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
     t.skres.fromServer.mockImplementation(() => Promise.resolve(old()[1]));
     t.setServerActiveRoute('old', {
       pointIndex: opts.nextIndex ?? 1,
-      reverse: opts.reversed ?? false
+      reverse: opts.reversed ?? false,
+      legStart: opts.legStart
     });
     return t;
   };
@@ -524,6 +550,43 @@ describe('TemporaryRouteService — ending the active route at a point', () => {
     expect(t.course.activateRoute).toHaveBeenCalledWith('copy-1', 1);
     expect(t.skres.putToServer).not.toHaveBeenCalled();
     expect(t.routes()[0]).toEqual(namedRoute('old', 5));
+  });
+
+  it('keeps the start of a leg a rejoin or skip began at the vessel', async () => {
+    const t = following({ nextIndex: 1, legStart: [23.05, 60.01] });
+
+    expect(await t.service.endActiveRouteAt('old', 1, 3)).toBe('copy-1');
+
+    const copy = posted(t);
+    expect(copy.feature.geometry.coordinates).toEqual([
+      [23, 60],
+      [23.05, 60.01],
+      [23.1, 60],
+      [23.2, 60],
+      [23.3, 60]
+    ]);
+    expect(
+      (copy.feature.properties?.coordinatesMeta as { name: string }[]).map(
+        (m) => m.name
+      )
+    ).toEqual(['P1', 'Rejoin', 'P2', 'P3', 'P4']);
+    expect(copy.name).toBe('Old track → P4');
+    expect(t.course.activateRoute).toHaveBeenCalledWith('copy-1', 2);
+  });
+
+  it('drops the copy when the leg is started elsewhere while it is stored', async () => {
+    const t = following({ nextIndex: 1, legStart: [23.05, 60.01] });
+    t.skres.postToServer.mockImplementationOnce(() => {
+      t.setServerActiveRoute('old', { pointIndex: 1, legStart: [23.06, 60] });
+      return Promise.resolve({ id: 'copy-1' });
+    });
+
+    expect(await t.service.endActiveRouteAt('old', 1, 3)).toBeNull();
+    await settle();
+
+    expect(t.course.activateRoute).not.toHaveBeenCalled();
+    expect(t.skres.deleteFromServer).toHaveBeenCalledWith('routes', 'copy-1');
+    expect(t.app.showMessage).toHaveBeenCalledWith(LEG_MOVED_MESSAGE);
   });
 
   it('lays a reversed route out in the order it is followed', async () => {

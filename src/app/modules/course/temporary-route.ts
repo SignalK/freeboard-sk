@@ -12,6 +12,10 @@
  * Saving it under a name removes the marker.
  */
 
+import type { Position } from 'src/app/types';
+import type { PointMeta } from 'src/app/modules/skresources/components/route-reorder.util';
+import { generatedName } from 'src/app/modules/skresources/components/route-points-meta.util';
+
 export const TEMPORARY_ROUTE_NAME = 'Temporary route';
 
 /**
@@ -176,6 +180,40 @@ export function followedRouteUpTo<T>(
 ): T[] {
   const followed = reversed ? [...items].reverse() : [...items];
   return followed.slice(0, endIndex + 1);
+}
+
+/** Name of the point a copy inserts where a rejoined leg started. */
+export const LEG_START_NAME = 'Rejoin';
+
+/**
+ * A followed copy's points and metadata with `start`, where the leg into point
+ * `nextIndex` began, inserted before that point, so following the copy from
+ * the inserted point keeps that leg. Unnamed points, including waypoint
+ * references shown by name only while the waypoint is loaded, keep the
+ * generated names they had before the insertion moved them.
+ */
+export function withLegStart(
+  coordinates: ReadonlyArray<Position>,
+  meta: ReadonlyArray<PointMeta> | undefined,
+  nextIndex: number,
+  start: Position
+): { coordinates: Position[]; meta: PointMeta[] } {
+  const named = coordinates.map((_, i) => {
+    const m = meta?.[i] ?? {};
+    return m.name ? { ...m } : { ...m, name: generatedName(i) };
+  });
+  return {
+    coordinates: [
+      ...coordinates.slice(0, nextIndex),
+      start,
+      ...coordinates.slice(nextIndex)
+    ],
+    meta: [
+      ...named.slice(0, nextIndex),
+      { name: LEG_START_NAME },
+      ...named.slice(nextIndex)
+    ]
+  };
 }
 
 /** Longitudes a whole turn apart can differ by rounding after the shift. */

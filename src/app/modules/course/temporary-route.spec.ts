@@ -9,7 +9,9 @@ import {
   TEMPORARY_ROUTE_GRACE_MS,
   TEMPORARY_ROUTE_KEEP_MS,
   temporaryRouteMarker,
-  temporaryRoutesToDelete
+  temporaryRoutesToDelete,
+  withLegStart,
+  LEG_START_NAME
 } from './temporary-route';
 
 const route = (properties: { [name: string]: unknown } | null) => ({
@@ -273,5 +275,66 @@ describe('samePoints', () => {
     expect(samePoints([[181.2, 2]], [[-178.8, 2]])).toBe(true);
     expect(samePoints([[181, 2]], [[-178, 2]])).toBe(false);
     expect(samePoints([[181, 3]], [[-179, 2]])).toBe(false);
+  });
+});
+
+describe('withLegStart', () => {
+  const start: [number, number] = [9, 9];
+
+  it('inserts the leg start before the point headed for', () => {
+    const { coordinates, meta } = withLegStart(
+      [
+        [0, 0],
+        [1, 1],
+        [2, 2]
+      ],
+      [{ name: 'A' }, { name: 'B' }, { name: 'C' }],
+      1,
+      start
+    );
+    expect(coordinates).toEqual([[0, 0], start, [1, 1], [2, 2]]);
+    expect(meta.map((m) => m.name)).toEqual(['A', LEG_START_NAME, 'B', 'C']);
+  });
+
+  it('keeps the generated names of unnamed points', () => {
+    const { meta } = withLegStart(
+      [
+        [0, 0],
+        [1, 1],
+        [2, 2]
+      ],
+      undefined,
+      2,
+      start
+    );
+    expect(meta.map((m) => m.name)).toEqual([
+      'RtePt-001',
+      'RtePt-002',
+      LEG_START_NAME,
+      'RtePt-003'
+    ]);
+  });
+
+  it('keeps the fallback names of waypoint references', () => {
+    const { meta } = withLegStart(
+      [
+        [0, 0],
+        [1, 1],
+        [2, 2]
+      ],
+      [
+        { href: '/resources/waypoints/w1', name: 'Harbour' },
+        {},
+        { href: '/resources/waypoints/w3' }
+      ],
+      1,
+      start
+    );
+    expect(meta).toEqual([
+      { href: '/resources/waypoints/w1', name: 'Harbour' },
+      { name: LEG_START_NAME },
+      { name: 'RtePt-002' },
+      { href: '/resources/waypoints/w3', name: 'RtePt-003' }
+    ]);
   });
 });
