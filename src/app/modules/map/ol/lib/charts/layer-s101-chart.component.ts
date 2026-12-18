@@ -108,8 +108,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   protected chart = input.required<FBChart>();
   protected zIndex = input.required<number>();
   /**
-   * Where the depth area fills go, below the S-102 surfaces (see
-   * `chartZIndices`); unset, the chart's one layer draws them.
+   * Where the depth area fills go, below the S-102 surfaces and the S-104/S-111
+   * forecasts (see `chartZIndices`); unset, the chart's one layer draws them.
    */
   protected depthZIndex = input<number | undefined>(undefined);
 
@@ -211,8 +211,8 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   /**
    * Draws the depth area fills in a layer of their own, so S-102 surfaces
-   * lie between them and the rest of the chart, while the chart has a place
-   * for them.
+   * and S-104/S-111 forecasts lie between them and the rest of the chart,
+   * while the chart has a place for them.
    */
   private placeDepthFills(
     map: Map,

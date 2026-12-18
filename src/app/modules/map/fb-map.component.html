@@ -127,9 +127,11 @@
       <fb-s102-chart [zIndex]="chartZ()[idx].zIndex" [chart]="c">
       </fb-s102-chart>
     } @else if (c[1].type?.toLowerCase() === 's-104') {
-      <fb-s104-chart [zIndex]="10 + idx" [chart]="c"> </fb-s104-chart>
+      <fb-s104-chart [zIndex]="chartZ()[idx].zIndex" [chart]="c">
+      </fb-s104-chart>
     } @else if (c[1].type?.toLowerCase() === 's-111') {
-      <fb-s111-chart [zIndex]="10 + idx" [chart]="c"> </fb-s111-chart>
+      <fb-s111-chart [zIndex]="chartZ()[idx].zIndex" [chart]="c">
+      </fb-s111-chart>
     } @else if (c[1].type?.toLowerCase() === 's-122') {
       <fb-s122-chart [zIndex]="10 + idx" [chart]="c"> </fb-s122-chart>
     } @else if (c[1].type?.toLowerCase() === 'mapstylejson') {
