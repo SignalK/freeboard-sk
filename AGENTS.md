@@ -34,8 +34,9 @@ large, often non-technical user base, so changes warrant extra care.
 ## Build, test, run
 
 Node `22.18` or newer to build and test: the scripts in `scripts/` are TypeScript
-that Node runs directly. (`engines` stays `>=18`; it is what the helper plugin
-needs on the server.) Install with `npm i`. Angular `21`.
+that Node runs directly. (`engines` is `>=22`, the oldest Node the Signal K
+server runs on; it is what the helper plugin needs there.) Install with `npm i`.
+Angular `21`.
 
 | Command | Use |
 |---------|-----|

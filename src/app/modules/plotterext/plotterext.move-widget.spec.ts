@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 import { SignalKClient } from 'signalk-client-angular';
 
@@ -188,5 +188,23 @@ describe('PlotterExtensionService moving a widget', () => {
     service.removeWidget('sog');
     expect(service.movingWidget()).toBeNull();
     expect(service.moveTargets().cb).toEqual([]);
+  });
+
+  it('ends a move when a widget is picked to edit', () => {
+    service.startMove('sog');
+    service.startMapWidgetPick();
+    expect(service.movingWidget()).toBeNull();
+    expect(service.pickingMapWidget()).toBe(true);
+  });
+
+  it('opens the dialog of the widget picked and ends the pick', () => {
+    const open = vi
+      .spyOn(service, 'openConfigPanel')
+      .mockImplementation(() => undefined);
+    service.startMapWidgetPick();
+    const sog = service.shownWidgets().find((w) => w.instanceId === 'sog');
+    service.pickMapWidget(sog as PlacedWidget);
+    expect(open).toHaveBeenCalledWith(sog);
+    expect(service.pickingMapWidget()).toBe(false);
   });
 });

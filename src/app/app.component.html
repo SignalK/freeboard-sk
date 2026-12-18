@@ -860,12 +860,13 @@
           }
 
           <!-- *** Nav data panel ***-->
-          <!-- Hidden while a widget is moved: it sits above the widget overlay
-               and would cover drop targets. Hidden by the user, a left toolbar
-               button brings it back. -->
+          <!-- Hidden while a widget is moved or picked to edit: it sits above
+               the widget overlay and would cover drop targets and widgets.
+               Hidden by the user, a left toolbar button brings it back. -->
           @if (
             !isInteracting() &&
             !plotterExt.movingWidget() &&
+            !plotterExt.pickingMapWidget() &&
             navDataMode() !== 'hidden'
           ) {
             <div

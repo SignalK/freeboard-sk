@@ -42,7 +42,7 @@
     ]
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "repository": "https://github.com/SignalK/freeboard-sk",
   "type": "module",

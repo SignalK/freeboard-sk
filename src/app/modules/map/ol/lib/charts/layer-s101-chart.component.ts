@@ -59,6 +59,7 @@ import {
   type S101CellList
 } from './s101.service';
 import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
+import { TaskQueue } from './portrayal-queue';
 
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
@@ -128,6 +129,11 @@ export class S101ChartLayerComponent implements OnDestroy {
   private cells: S101CellEntry[] = [];
   private listUrl = '';
   private loaded = new globalThis.Map<string, LoadedCell | Promise<void>>();
+  /** The cells the panes drew at the last update. */
+  private wanted = new Set<string>();
+  // One cell at a time goes to the portrayal worker, so a cell the view has
+  // left while it waited its turn is not portrayed.
+  private portrayals = new TaskQueue();
   private hidings = 0;
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
@@ -465,10 +471,11 @@ export class S101ChartLayerComponent implements OnDestroy {
     const wanted = new Set(
       cellsInPanes(this.cells, this.paneViews()).map((c) => c.name)
     );
+    this.wanted = wanted;
     for (const cell of this.cells) {
       const entry = this.loaded.get(cell.name);
       if (wanted.has(cell.name) && !entry) {
-        this.loaded.set(cell.name, this.loadCell(cell, wanted));
+        this.loaded.set(cell.name, this.loadCell(cell));
       } else if (entry && !(entry instanceof Promise)) {
         this.show(entry, wanted.has(cell.name));
       }
@@ -486,9 +493,12 @@ export class S101ChartLayerComponent implements OnDestroy {
     }
   }
 
-  private async loadCell(cell: S101CellEntry, wanted: Set<string>) {
+  private async loadCell(cell: S101CellEntry) {
     const generation = this.generation;
     const listUrl = this.listUrl;
+    // Panning back loads a cell left out here again.
+    const stillWanted = () =>
+      this.current(generation) && this.wanted.has(cell.name);
     try {
       const files = await Promise.all(
         cell.files.map(async (file) => {
@@ -499,10 +509,17 @@ export class S101ChartLayerComponent implements OnDestroy {
           return new Uint8Array(await res.arrayBuffer());
         })
       );
-      const { features, context } = await this.portrayCell(files, cell.name);
+      const portrayed = stillWanted()
+        ? await this.portrayCell(files, cell.name, stillWanted)
+        : undefined;
       if (!this.current(generation)) {
         return;
       }
+      if (!portrayed) {
+        this.loaded.delete(cell.name);
+        return;
+      }
+      const { features, context } = portrayed;
       const entry: LoadedCell = {
         files,
         features,
@@ -511,7 +528,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         context
       };
       this.loaded.set(cell.name, entry);
-      this.show(entry, wanted.has(cell.name));
+      this.show(entry, this.wanted.has(cell.name));
       this.update();
     } catch (err) {
       if (this.current(generation)) {
@@ -527,10 +544,15 @@ export class S101ChartLayerComponent implements OnDestroy {
       : [];
   }
 
+  /**
+   * The cell's features, portrayed in the current settings; undefined
+   * where `wanted` says, when the cell's turn comes, it is no longer needed.
+   */
   private async portrayCell(
     files: Uint8Array[],
-    cellName: string
-  ): Promise<{ features: Feature[]; context: string }> {
+    cellName: string,
+    wanted: () => boolean = () => true
+  ): Promise<{ features: Feature[]; context: string } | undefined> {
     const catalogue = this.catalogue;
     if (!catalogue) {
       return { features: [], context: '' };
@@ -542,11 +564,16 @@ export class S101ChartLayerComponent implements OnDestroy {
       () => this.contextParams(),
       async (params) => {
         // The worker takes the bytes it is sent, so it gets copies.
-        const portrayed = await this.s101.portray(
-          catalogue,
-          files.map((f) => f.slice()),
-          params
+        const portrayed = await this.portrayals.runIfWanted(wanted, () =>
+          this.s101.portray(
+            catalogue,
+            files.map((f) => f.slice()),
+            params
+          )
         );
+        if (!portrayed) {
+          return undefined;
+        }
         return buildInSlices(portrayed.instructions, (one) => {
           const [id] = one.keys();
           const details = s101Details(portrayed.ds, Number(id), names);
@@ -559,7 +586,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         });
       }
     );
-    return { features: result, context: key };
+    return result ? { features: result, context: key } : undefined;
   }
 
   private show(entry: LoadedCell, shown: boolean) {
@@ -590,13 +617,14 @@ export class S101ChartLayerComponent implements OnDestroy {
         continue;
       }
       try {
-        const { features, context } = await this.portrayCell(entry.files, name);
+        const portrayed = await this.portrayCell(entry.files, name);
         if (!this.current(generation)) {
           return;
         }
-        if (this.loaded.get(name) !== entry) {
+        if (!portrayed || this.loaded.get(name) !== entry) {
           continue;
         }
+        const { features, context } = portrayed;
         if (entry.shown) {
           this.source.removeFeatures(entry.features);
           this.source.addFeatures(features);

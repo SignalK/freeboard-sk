@@ -50,6 +50,7 @@ describe('PlotterExtensionOverlay filter chips', () => {
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
             movingWidget: signal(null),
+            pickingMapWidget: signal(false),
             moveTargets: () => new Proxy({}, { get: () => [] })
           }
         }
