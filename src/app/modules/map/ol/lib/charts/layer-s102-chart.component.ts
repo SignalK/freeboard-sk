@@ -22,13 +22,14 @@ import ImageStatic from 'ol/source/ImageStatic';
 import VectorSource from 'ol/source/Vector';
 import { Stroke, Style } from 'ol/style';
 import { unByKey } from 'ol/Observable';
-import { fromLonLat, transformExtent } from 'ol/proj';
+import { releaseCanvas } from 'ol/dom';
+import { fromLonLat, toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
 import { coverageImage } from '@dirkwa/s-100/coverage-fill';
 import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
 import type { CoverageLookup } from '@dirkwa/s-100/instructions';
-import type { Catalogue } from '@dirkwa/s-100/render';
+import { scaleAt, type Catalogue } from '@dirkwa/s-100/render';
 import type { S102Grid } from '@dirkwa/s-100/s102';
 
 import { FBChart } from 'src/app/types';
@@ -38,15 +39,19 @@ import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
 import {
+  cellsInPanes,
   contextKey,
+  hiddenCellsToDrop,
+  type PaneView,
   S101Service,
   s101Context,
   s101Palette
 } from './s101.service';
+import { TaskQueue } from './portrayal-queue';
 import {
-  datasetsInViews,
   depthSettingsKey,
   S102Service,
+  surfaceIndex,
   type S102DatasetEntry,
   type S102DatasetList
 } from './s102.service';
@@ -54,13 +59,24 @@ import { adjustedDepths, WaterLevelService } from './water-level.service';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
+// Datasets out of every pane's view kept for panning back.
+const KEEP_HIDDEN_DATASETS = 4;
+
+// The layer property naming the largest display scale of a surface's dataset.
+const MAXIMUM_DISPLAY_SCALE = 'maximumDisplayScale';
+
 interface LoadedDataset {
   grids: S102Grid[];
   verticalDatum: number;
+  /** Orders the surfaces: those for smaller scales lie under those for larger. */
+  maximumDisplayScale: number;
   images: ImageLayer<ImageStatic>[];
   contour: Feature[];
   /** The depth settings and water levels the images and the contour were drawn with. */
   drawn: string;
+  shown: boolean;
+  /** Orders the hidden datasets: the larger, the more recently hidden. */
+  hiddenOrder: number;
 }
 
 // ** Freeboard S-102 Chart: depth grids as the S-102 portrayal catalogue shades them, with the safety contour **
@@ -92,6 +108,11 @@ export class S102ChartLayerComponent implements OnDestroy {
   /** The depth shades the catalogue gave for the context parameters keyed. */
   private lookups?: { key: string; lookups: CoverageLookup[] };
   private loaded = new globalThis.Map<string, LoadedDataset | Promise<void>>();
+  /** The datasets the panes showed at the last update. */
+  private wanted = new Set<string>();
+  private hidings = 0;
+  // One dataset at a time is read, so those the view has left by their turn are not.
+  private reads = new TaskQueue();
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private waterLevelSub?: Subscription;
@@ -188,6 +209,7 @@ export class S102ChartLayerComponent implements OnDestroy {
         unByKey(moveKey);
       }
       this.twins.delete(twin);
+      this.update();
     };
   }
 
@@ -266,36 +288,66 @@ export class S102ChartLayerComponent implements OnDestroy {
     return undefined;
   }
 
-  /** What each pane showing the chart sees, in lon/lat. */
-  private paneExtents() {
+  /** What each pane showing the chart sees: its extent in lon/lat and its scale. */
+  private paneViews(): PaneView[] {
     const maps = [
       this.mapComponent.getMap(),
       ...[...this.twins].map((t) => t.getMapInternal())
     ];
     return maps.flatMap((map) => {
       const size = map?.getSize();
-      if (!map || !size) {
+      const view = map?.getView();
+      const res = view?.getResolution();
+      if (!view || !size || !res) {
         return [];
       }
       return [
-        transformExtent(
-          map.getView().calculateExtent(size),
-          'EPSG:3857',
-          'EPSG:4326'
-        )
+        {
+          extent: transformExtent(
+            view.calculateExtent(size),
+            'EPSG:3857',
+            'EPSG:4326'
+          ),
+          scale: scaleAt(res, toLonLat(view.getCenter() ?? [0, 0])[1])
+        }
       ];
     });
   }
 
-  /** Loads the datasets any pane shows that are not loaded yet. */
+  /**
+   * Shows the datasets any pane shows at its scale, as S-101 cells are
+   * chosen, loading those not loaded yet, and hides the rest.
+   */
   private update() {
     if (this.destroyed) {
       return;
     }
-    for (const d of datasetsInViews(this.datasets, this.paneExtents())) {
-      if (!this.loaded.has(d.name)) {
+    this.wanted = new Set(
+      cellsInPanes(this.datasets, this.paneViews()).map((d) => d.name)
+    );
+    for (const d of this.datasets) {
+      const entry = this.loaded.get(d.name);
+      if (this.wanted.has(d.name) && !entry) {
         this.loaded.set(d.name, this.loadDataset(d));
+      } else if (entry && !(entry instanceof Promise)) {
+        this.show(entry, this.wanted.has(d.name));
       }
+    }
+    this.dropHiddenDatasets();
+  }
+
+  private dropHiddenDatasets() {
+    const hidden = [...this.loaded].flatMap(([name, entry]) =>
+      entry instanceof Promise
+        ? []
+        : [{ name, shown: entry.shown, hiddenOrder: entry.hiddenOrder }]
+    );
+    for (const name of hiddenCellsToDrop(hidden, KEEP_HIDDEN_DATASETS)) {
+      const entry = this.loaded.get(name);
+      if (entry && !(entry instanceof Promise)) {
+        this.remove(entry);
+      }
+      this.loaded.delete(name);
     }
   }
 
@@ -306,21 +358,35 @@ export class S102ChartLayerComponent implements OnDestroy {
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
-      const { grids, verticalDatum } = await this.s102.read(
-        new Uint8Array(await res.arrayBuffer())
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      // Panning back loads a dataset left out here again.
+      const read = await this.reads.runIfWanted(
+        () => this.current(generation) && this.wanted.has(dataset.name),
+        () => this.s102.read(bytes)
       );
       if (!this.current(generation)) {
         return;
       }
+      if (!read) {
+        this.loaded.delete(dataset.name);
+        return;
+      }
       const entry: LoadedDataset = {
-        grids,
-        verticalDatum,
+        grids: read.grids,
+        verticalDatum: read.verticalDatum,
+        // One naming no largest scale lies under every other, as it never
+        // counts as finer when surfaces are chosen.
+        maximumDisplayScale:
+          dataset.maximumDisplayScale ?? Number.POSITIVE_INFINITY,
         images: [],
         contour: [],
-        drawn: ''
+        drawn: '',
+        shown: false,
+        hiddenOrder: 0
       };
       this.loaded.set(dataset.name, entry);
-      this.draw(entry);
+      this.show(entry, this.wanted.has(dataset.name));
+      this.dropHiddenDatasets();
     } catch (err) {
       if (this.current(generation)) {
         this.loaded.delete(dataset.name);
@@ -329,25 +395,45 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
   }
 
-  /** Draws the loaded datasets again where the depth settings changed. */
+  /**
+   * Draws the shown datasets again where the depth settings changed; a
+   * hidden one is drawn again when it shows.
+   */
   private drawAgain() {
     for (const entry of this.loaded.values()) {
-      if (!(entry instanceof Promise)) {
+      if (!(entry instanceof Promise) && entry.shown) {
         this.draw(entry);
       }
     }
   }
 
+  private show(entry: LoadedDataset, shown: boolean) {
+    if (entry.shown === shown) {
+      return;
+    }
+    entry.shown = shown;
+    if (!shown) {
+      entry.hiddenOrder = ++this.hidings;
+      this.contourSource.removeFeatures(entry.contour);
+    } else if (!this.draw(entry)) {
+      this.contourSource.addFeatures(entry.contour);
+    }
+    for (const layer of entry.images) {
+      layer.setVisible(shown);
+    }
+  }
+
   /**
-   * Draws a dataset in the current depth settings. Until the catalogue's
-   * rules have given the depth shades nothing is drawn; they draw again.
+   * Draws a dataset in the current depth settings, unless it is drawn so
+   * already; whether it drew. Until the catalogue's rules have given the
+   * depth shades nothing is drawn; they draw again.
    */
-  private draw(entry: LoadedDataset) {
+  private draw(entry: LoadedDataset): boolean {
     const settings = this.s57.options;
     const lookups = this.currentLookups();
     const palettes = this.catalogue?.cat.palettes;
     if (!lookups || !palettes) {
-      return;
+      return false;
     }
     // Drawn in the palette of the S-101 charts beside them.
     const paletteName = s101Palette(
@@ -357,7 +443,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     );
     const palette = palettes[paletteName];
     if (!palette) {
-      return;
+      return false;
     }
     // The safety contour in the catalogue's colour for it (S-52 DEPSC).
     const contourColor = palette.DEPSC ?? '#808080';
@@ -375,7 +461,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       this.lookups?.key ?? ''
     }|${depths.some((d) => d) ? this.waterLevels.version : ''}`;
     if (entry.drawn === key) {
-      return;
+      return false;
     }
     this.contourStyle = new Style({
       stroke: new Stroke({ color: contourColor, width: SAFETY_CONTOUR_WIDTH })
@@ -393,9 +479,11 @@ export class S102ChartLayerComponent implements OnDestroy {
           projection: 'EPSG:4326',
           // Each pixel is a grid node: blending neighbours would blur the shades' edges.
           interpolate: false
-        })
+        }),
+        visible: entry.shown
       });
-      this.group?.getLayers().insertAt(0, layer);
+      layer.set(MAXIMUM_DISPLAY_SCALE, entry.maximumDisplayScale);
+      this.insertImage(layer, entry.maximumDisplayScale);
       return layer;
     });
     entry.contour = grids.flatMap((grid) =>
@@ -403,8 +491,24 @@ export class S102ChartLayerComponent implements OnDestroy {
         (line) => new Feature(new LineString(line.map((p) => fromLonLat(p))))
       )
     );
-    this.contourSource.addFeatures(entry.contour);
+    if (entry.shown) {
+      this.contourSource.addFeatures(entry.contour);
+    }
     entry.drawn = key;
+    return true;
+  }
+
+  private insertImage(layer: ImageLayer<ImageStatic>, scale: number) {
+    const layers = this.group?.getLayers();
+    layers?.insertAt(
+      surfaceIndex(
+        layers
+          .getArray()
+          .map((l) => l.get(MAXIMUM_DISPLAY_SCALE) as number | undefined),
+        scale
+      ),
+      layer
+    );
   }
 
   private remove(entry: LoadedDataset) {
@@ -412,9 +516,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       this.group?.getLayers().remove(layer);
       layer.dispose();
     }
-    for (const f of entry.contour) {
-      this.contourSource.removeFeature(f);
-    }
+    this.contourSource.removeFeatures(entry.contour);
     entry.images = [];
     entry.contour = [];
   }
@@ -435,8 +537,17 @@ function imageUrl(
   const canvas = document.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
-  canvas
-    .getContext('2d')
-    ?.putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-  return canvas.toDataURL();
+  const context = canvas.getContext('2d');
+  context?.putImageData(
+    new ImageData(image.data, image.width, image.height),
+    0,
+    0
+  );
+  const url = canvas.toDataURL();
+  // A canvas holds its pixels until it is collected, and Safari counts them
+  // against a page's canvas memory: give them back now.
+  if (context) {
+    releaseCanvas(context);
+  }
+  return url;
 }

@@ -5,7 +5,7 @@ import type { ContextParameter } from '@dirkwa/s-100/portray';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { S102Dataset } from '@dirkwa/s-100/s102';
 
-import { contextKey, reaches } from './s101.service';
+import { contextKey, reaches, type ScaledEntry } from './s101.service';
 import type { Options as S57Options } from './s57.service';
 import type { S102Request, S102Rules } from './s102.worker';
 
@@ -17,9 +17,7 @@ export interface S102DatasetList {
   datasets: S102DatasetEntry[];
 }
 
-export interface S102DatasetEntry {
-  name: string;
-  bounds: [number, number, number, number];
+export interface S102DatasetEntry extends ScaledEntry {
   /** The HDF5 file, relative to the list's URL. */
   file: string;
   edition?: number;
@@ -44,6 +42,20 @@ export function datasetsInViews(
   views: Extent[]
 ): S102DatasetEntry[] {
   return datasets.filter((d) => views.some((v) => reaches(d.bounds, v)));
+}
+
+/**
+ * Where a surface goes among its chart's layers, given each layer's largest
+ * display scale (undefined for the contour): over the surfaces of smaller
+ * scales, so an overview fills only where no detail surface lies, and under
+ * those of larger scales and the contour.
+ */
+export function surfaceIndex(
+  layerScales: (number | undefined)[],
+  scale: number
+): number {
+  const above = layerScales.findIndex((s) => s === undefined || s < scale);
+  return above < 0 ? layerScales.length : above;
 }
 
 /** What a drawing of the depths depends on; equal keys draw the same. */

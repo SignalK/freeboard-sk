@@ -55,11 +55,16 @@ addEventListener('message', (e: MessageEvent<S102Request>) => {
   if ('read' in msg) {
     readS102(msg.read).then(
       (ds) => {
-        const buffers = ds.grids.flatMap((g) => [
-          g.depth.buffer,
-          g.uncertainty.buffer
-        ]);
-        postMessage({ id: msg.id, dataset: ds }, buffers);
+        // Only the depths are drawn: the uncertainty grids, as large, stay
+        // here to be collected.
+        const grids = ds.grids.map((g) => ({
+          ...g,
+          uncertainty: new Float32Array(0)
+        }));
+        postMessage(
+          { id: msg.id, dataset: { ...ds, grids } },
+          grids.map((g) => g.depth.buffer)
+        );
       },
       (err: unknown) => postMessage({ id: msg.id, error: String(err) })
     );
