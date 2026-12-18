@@ -133,30 +133,34 @@ describe('chartZIndices', () => {
     }
   });
 
-  it('keeps the forecasts and the charts between them in list order', () => {
-    const [s111, wms, s101, s104] = zIndices([
-      'S-111',
-      'wms',
-      'S-101',
-      'S-104'
-    ]);
-    expect(s111).toEqual({ zIndex: 10 });
+  it('keeps a forecast and a chart listed between in list order', () => {
+    const [s101, wms, s104] = zIndices(['S-101', 'wms', 'S-104']);
     expect(wms).toEqual({ zIndex: 11 });
-    expect(s104).toEqual({ zIndex: 13 });
-    expect(s101.depthZIndex).toBeLessThan(s111.zIndex);
+    expect(s104).toEqual({ zIndex: 12 });
+    expect(s101.depthZIndex).toBeLessThan(wms.zIndex);
     expect(s104.zIndex).toBeLessThan(s101.zIndex);
   });
 
-  it('puts an S-102 chart without S-101 under the forecasts shown with it', () => {
+  it('lifts a forecast listed below the S-101 water just above it', () => {
+    // The chart listed under the S-101 chart stays under all of it.
+    const [s111, wms, s101] = zIndices(['S-111', 'wms', 'S-101']);
+    expect(wms).toEqual({ zIndex: 11 });
+    expect(wms.zIndex).toBeLessThan(s101.depthZIndex ?? 0);
+    expect(s101.depthZIndex).toBeLessThan(s111.zIndex);
+    expect(s111.zIndex).toBeLessThan(s101.zIndex);
+  });
+
+  it('lifts a forecast listed below an S-102 chart just above it', () => {
     const [s111, base, s102, above] = zIndices([
       'S-111',
       'tilejson',
       'S-102',
       'wmts'
     ]);
-    expect(s102.zIndex).toBeLessThan(s111.zIndex);
-    expect(s111).toEqual({ zIndex: 10 });
     expect(base).toEqual({ zIndex: 11 });
+    expect(base.zIndex).toBeLessThan(s102.zIndex);
+    expect(s102.zIndex).toBeLessThan(s111.zIndex);
+    expect(s111.zIndex).toBeLessThan(above.zIndex);
     expect(above).toEqual({ zIndex: 13 });
   });
 
@@ -205,8 +209,9 @@ describe('chartZIndices', () => {
   });
 
   it('raises the rest of S-101 only over the charts shown with it', () => {
-    // The other pane's S-102 chart is listed above the chart the main pane
-    // shows over S-101: that chart stays above all of S-101.
+    // A chart the main pane shows over S-101 stays above all of it, though
+    // the second pane shows an S-102 chart, or the same forecast beside an
+    // S-102 chart, listed higher.
     const [s101, s102, over, other, s111] = zIndices(
       ['S-101', 'S-102', 'tilejson', 'S-102', 'S-111'],
       [
@@ -229,9 +234,45 @@ describe('chartZIndices', () => {
     expect(b.zIndex).toBeLessThan(s111b.zIndex);
   });
 
+  it('places S-101 and S-102 without forecasts as before', () => {
+    expect(zIndices(['S-101', 'S-102'])).toEqual([
+      { zIndex: 11.125, depthZIndex: 9.625 },
+      { zIndex: 9.875 }
+    ]);
+    expect(zIndices(['S-102', 'wms', 'S-101', 'S-102'])).toEqual([
+      { zIndex: 9.75 + 0.25 / 3 },
+      { zIndex: 11 },
+      { zIndex: 13.125, depthZIndex: 9.625 },
+      { zIndex: 9.75 + 0.5 / 3 }
+    ]);
+  });
+
+  it('keeps the charts of one kind a pane shows in list order', () => {
+    // Only the second pane shows a forecast beside the first S-101 chart.
+    const [a, b] = zIndices(
+      ['S-101', 'S-101', 'S-111'],
+      [
+        ['c0', 'c1'],
+        ['c0', 'c2']
+      ]
+    );
+    expect(a.zIndex).toBeLessThan(b.zIndex);
+    expect(a.depthZIndex).toBeLessThan(b.depthZIndex ?? 0);
+    const [, c, d] = zIndices(
+      ['S-111', 'S-102', 'S-102'],
+      [
+        ['c1', 'c2'],
+        ['c0', 'c2']
+      ]
+    );
+    expect(c.zIndex).toBeLessThan(d.zIndex);
+  });
+
   it('keeps every pane in S-100 order, all places apart', () => {
     // Every list of up to four charts, each on the main pane, the second or
-    // both; what goes wrong is collected, so one expectation reports it all.
+    // both: S-100 order, charts of one kind in list order, other charts in
+    // their places. What goes wrong is collected, so one expectation reports
+    // it all.
     const kinds = ['S-101', 'S-102', 'S-104', 'S-111', 'wms'];
     const lists = (n: number): string[][] =>
       n === 0 ? [[]] : lists(n - 1).flatMap((l) => kinds.map((k) => [...l, k]));
@@ -274,6 +315,21 @@ describe('chartZIndices', () => {
                   wrong.push(`${at}: forecast ${f} under S-102 ${b}`);
                 }
               }
+            }
+            for (const same of [
+              of('S-101'),
+              of('S-102'),
+              [...forecasts].sort((a, b) => a - b)
+            ]) {
+              same.slice(1).forEach((j, k) => {
+                const i = same[k];
+                if (
+                  z[i].zIndex >= z[j].zIndex ||
+                  (z[i].depthZIndex ?? 0) > (z[j].depthZIndex ?? 0)
+                ) {
+                  wrong.push(`${at}: charts ${i} and ${j} out of order`);
+                }
+              });
             }
           }
         }

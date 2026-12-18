@@ -44,12 +44,15 @@ function stackKind(type?: string): StackKind | undefined {
  * aids, dangers and text of the S-101 charts, which they would hide.
  *
  * The S-100 charts a pane shows beside one of another kind stack so,
- * wherever the list has them: the depth fills and the surfaces go just below
- * the lowest of them in the list, the rest of the S-101 charts just above
- * the highest shown with an S-101 chart. The forecasts keep their places, as
- * does a chart listed between, which thus lies over the water and under the
- * rest, as an overlay put above an S-101 chart should. Charts that no pane
- * shows together stack apart, and every other chart keeps its place.
+ * wherever the list has them, together with the other S-100 charts a pane
+ * shows beside one of those: the depth fills and the surfaces go just below
+ * the lowest S-101 or S-102 chart of the stack in the list, the rest of the
+ * S-101 charts just above the highest chart shown with one of them. A
+ * forecast keeps its place, as does a chart listed between, which thus lies
+ * over the water and under the rest, as an overlay put above an S-101 chart
+ * should; a forecast listed below the water goes just above it, so the water
+ * stays over the charts the list has under it. Charts that no pane shows
+ * together stack apart, and every other chart keeps its place.
  */
 export function chartZIndices(
   charts: StackedChart[],
@@ -66,18 +69,31 @@ export function chartZIndices(
   if (!stacked.size) {
     return own.map((zIndex) => ({ zIndex }));
   }
-  // Charts a pane shows together keep one order: they share a stack.
+  // A pane keeps its S-100 charts in list order, so the others it shows beside
+  // a stacked one stack with it.
+  for (let grown = true; grown;) {
+    grown = false;
+    for (const s100 of shown) {
+      if (
+        s100.some((i) => stacked.has(i)) &&
+        s100.some((i) => !stacked.has(i))
+      ) {
+        s100.forEach((i) => stacked.add(i));
+        grown = true;
+      }
+    }
+  }
+  // Charts a pane shows together share a stack.
   const parent = own.map((_, i) => i);
   const root = (i: number): number =>
     parent[i] === i ? i : (parent[i] = root(parent[i]));
-  // What the rest of an S-101 chart has to cover: the stacked charts a pane
-  // shows with it, not those only the other pane shows.
+  // What the rest of the S-101 charts of a stack has to cover: the charts a
+  // pane shows with one of them, not those only another pane shows.
   const besideS101 = new Set<number>();
-  for (const s100 of shown) {
-    const members = s100.filter((i) => stacked.has(i));
-    members.forEach((i) => (parent[root(i)] = root(members[0])));
-    if (members.some((i) => kinds[i] === 's-101')) {
-      members.forEach((i) => besideS101.add(i));
+  for (const s100 of shown.filter((s) => s.some((i) => stacked.has(i)))) {
+    s100.forEach((i) => (parent[root(i)] = root(s100[0])));
+    if (s100.some((i) => kinds[i] === 's-101')) {
+      s100.forEach((i) => besideS101.add(i));
     }
   }
   const stacks = new Map<number, number[]>();
@@ -86,23 +102,33 @@ export function chartZIndices(
   }
 
   const places: ChartZIndex[] = own.map((zIndex) => ({ zIndex }));
-  const inBand = (base: number, of: number[], i: number) =>
-    base + (BAND * (of.indexOf(i) + 1)) / (of.length + 1);
+  const inBand = (base: number, width: number, of: number[], i: number) =>
+    base + (width * (of.indexOf(i) + 1)) / (of.length + 1);
   for (const members of stacks.values()) {
     const s101 = members.filter((i) => kinds[i] === 's-101');
     const s102 = members.filter((i) => kinds[i] === 's-102');
-    const low = own[members[0]];
+    // Every stack holds an S-101 or S-102 chart: a pane showing forecasts
+    // alone stacks nothing.
+    const low = own[Math.min(...s101, ...s102)];
+    const lifted = members.filter(
+      (i) => kinds[i] === 'forecast' && own[i] < low
+    );
     const high = s101.length
       ? own[Math.max(...members.filter((i) => besideS101.has(i)))]
       : low;
     for (const i of s101) {
       places[i] = {
-        zIndex: inBand(high, s101, i),
-        depthZIndex: inBand(low - 2 * BAND, s101, i)
+        zIndex: inBand(high, BAND, s101, i),
+        depthZIndex: inBand(low - 2 * BAND, BAND, s101, i)
       };
     }
+    // The surfaces make room for the forecasts lifted over them.
+    const surfaces = lifted.length ? BAND / 2 : BAND;
     for (const i of s102) {
-      places[i] = { zIndex: inBand(low - BAND, s102, i) };
+      places[i] = { zIndex: inBand(low - BAND, surfaces, s102, i) };
+    }
+    for (const i of lifted) {
+      places[i] = { zIndex: inBand(low - BAND / 2, BAND / 2, lifted, i) };
     }
   }
   return places;
