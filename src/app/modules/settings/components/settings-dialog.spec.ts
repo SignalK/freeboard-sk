@@ -137,7 +137,16 @@ describe('settings dialog — note details option placement', () => {
         },
         {
           provide: PlotterExtensionService,
-          useValue: { actionButtonChoices: () => [] }
+          useValue: {
+            actionButtonChoices: () => [],
+            toolbarButtons: () => [
+              {
+                extension: 'tides',
+                extensionName: 'Tides',
+                button: { id: 'open', title: 'Tide table', icon: 'waves' }
+              }
+            ]
+          }
         },
         {
           provide: SKResourceService,
@@ -265,6 +274,132 @@ describe('settings dialog — note details option placement', () => {
       await fixture.whenStable();
 
       expect(settings.display.fab).toBe('pob');
+    });
+  });
+
+  describe('right toolbar buttons', () => {
+    const rows = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          '#sectRightToolbar .toolbar-arrange-row'
+        )
+      ).map((r) => (r.textContent ?? '').trim());
+    const dialogApi = () =>
+      fixture.componentInstance as unknown as {
+        moveRightToolbarButton(e: {
+          previousIndex: number;
+          currentIndex: number;
+          item: { data: string };
+        }): void;
+        resetRightToolbar(): void;
+      };
+
+    it('lists the built-in buttons, then the extension buttons', async () => {
+      await selectTab('Display');
+      const list = rows();
+      expect(list[0]).toContain('Widgets');
+      expect(list.at(-1)).toContain('Tides: Tide table');
+      expect(list.some((r) => r.includes('Web Audio'))).toBe(false);
+    });
+
+    it('keeps an un-checked button in the More menu, and persists', async () => {
+      await selectTab('Display');
+      const before = applied;
+      const box = checkboxesByLabel(
+        dialog.querySelector('#sectRightToolbar') as HTMLElement,
+        'Split view'
+      )[0]?.querySelector('input') as HTMLInputElement;
+      expect(box.checked).toBe(true);
+
+      box.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(settings.display.rightToolbarInMenu).toEqual(['splitView']);
+      expect(applied).toBeGreaterThan(before);
+
+      box.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(settings.display.rightToolbarInMenu).toEqual([]);
+    });
+
+    it('moves a button with the arrows, and not past either end', async () => {
+      await selectTab('Display');
+      const arrow = (label: string) =>
+        dialog.querySelector<HTMLButtonElement>(
+          `#sectRightToolbar button[aria-label="${label}"]`
+        );
+      expect(arrow('Move Widgets up')?.disabled).toBe(true);
+      expect(arrow('Move Tides: Tide table down')?.disabled).toBe(true);
+      const before = applied;
+
+      arrow('Move Widgets down')?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(settings.display.rightToolbarOrder.slice(0, 2)).toEqual([
+        'fullscreen',
+        'widgets'
+      ]);
+      expect(rows()[1]).toContain('Widgets');
+      expect(applied).toBeGreaterThan(before);
+    });
+
+    it('moves the button that was dragged, though the list changed meanwhile', async () => {
+      await selectTab('Display');
+      // the index the drag started from no longer points at Fullscreen
+      dialogApi().moveRightToolbarButton({
+        previousIndex: 5,
+        currentIndex: 0,
+        item: { data: 'fullscreen' }
+      });
+      fixture.detectChanges();
+
+      expect(settings.display.rightToolbarOrder.slice(0, 2)).toEqual([
+        'fullscreen',
+        'widgets'
+      ]);
+    });
+
+    it('keeps the saved place of a button an extension hides for now', async () => {
+      settings.display.rightToolbarOrder = [
+        'widgets',
+        'ext:hidden/x',
+        'fullscreen'
+      ];
+      await selectTab('Display');
+      const arrow = dialog.querySelector<HTMLButtonElement>(
+        '#sectRightToolbar button[aria-label="Move Fullscreen up"]'
+      );
+
+      arrow?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const order = settings.display.rightToolbarOrder;
+      expect(order.slice(0, 2)).toEqual(['fullscreen', 'widgets']);
+      expect(order.indexOf('ext:hidden/x')).toBe(2);
+    });
+
+    it('saves the order a drag leaves, and resets it', async () => {
+      await selectTab('Display');
+      const last = rows().length - 1;
+
+      dialogApi().moveRightToolbarButton({
+        previousIndex: last,
+        currentIndex: 0,
+        item: { data: 'ext:tides/open' }
+      });
+      fixture.detectChanges();
+
+      expect(settings.display.rightToolbarOrder[0]).toBe('ext:tides/open');
+      expect(rows()[0]).toContain('Tides: Tide table');
+
+      dialogApi().resetRightToolbar();
+      fixture.detectChanges();
+      expect(settings.display.rightToolbarOrder).toEqual([]);
+      expect(rows()[0]).toContain('Widgets');
     });
   });
 

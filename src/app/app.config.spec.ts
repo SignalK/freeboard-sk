@@ -571,7 +571,8 @@ describe('cleanConfig() legacy migration', () => {
  * `map.s57Options.shallowWaterDangers`, `map.s57Options.fullLightLines`,
  * `map.s57Options.ignoreScaleMinimum`, `map.s57Options.s101Text`,
  * `map.s57Options.s101Layers`,
- * `map.s57Options.fishingProtectedAreas`).
+ * `map.s57Options.fishingProtectedAreas`, `display.rightToolbarOrder`,
+ * `display.rightToolbarInMenu`).
  */
 describe('cleanConfig() on configs saved by earlier releases', () => {
   for (const { savedBy, saved, cleaned } of savedConfigs.configs) {

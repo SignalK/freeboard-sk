@@ -284,7 +284,8 @@ export class MapToolbarComponent {
       this.stableItems(),
       Math.max(this.slots(), this.minSlots()),
       (i) => !!i.overflowAnchor,
-      (i) => !!i.pinned
+      (i) => !!i.pinned,
+      (i) => !!i.inMenu
     )
   );
 

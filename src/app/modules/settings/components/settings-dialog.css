@@ -92,3 +92,60 @@
 .settings .setting-card-row.waypoint-provider {
   margin-bottom: 16px;
 }
+
+.toolbar-arrange-hint {
+  font-size: 10pt;
+  opacity: 0.7;
+  padding-bottom: 6px;
+}
+.toolbar-arrange-row {
+  display: flex;
+  align-items: center;
+}
+.toolbar-arrange-handle {
+  cursor: move;
+  display: flex;
+  padding: 0 4px;
+}
+/* The checkbox takes the free width, so the arrows line up in a column and a
+   long label wraps instead of squeezing its icon. */
+.toolbar-arrange-row mat-checkbox {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.toolbar-arrange-row ::ng-deep .mdc-form-field,
+.toolbar-arrange-row ::ng-deep .mdc-form-field > label {
+  min-width: 0;
+}
+.toolbar-arrange-label mat-icon {
+  flex-shrink: 0;
+}
+/* Material gives each icon button a 48 px touch target; the gap keeps the
+   two arrows' targets from overlapping, so a tap never moves the wrong way. */
+.toolbar-arrange-move {
+  display: inline-flex;
+  gap: 8px;
+}
+/* On a phone the arrows take the handle's room: a drag in this scrolling
+   list is awkward there, and the labels need the width. */
+@media (max-width: 599px) {
+  .toolbar-arrange-handle {
+    display: none;
+  }
+}
+.toolbar-arrange-move button {
+  --mat-icon-button-state-layer-size: 40px;
+  width: 40px;
+  height: 40px;
+  padding: 8px;
+}
+.toolbar-arrange-label {
+  overflow-wrap: break-word;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Neutral so it reads in the light and dark themes alike. */
+.toolbar-arrange-row.cdk-drag-preview {
+  background-color: rgba(128, 128, 128, 0.35);
+}

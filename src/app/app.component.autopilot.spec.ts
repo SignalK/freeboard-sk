@@ -14,7 +14,14 @@ function rightToolbarIds(autopilotConsole: boolean, fab = 'wpt'): string[] {
     uiConfig: signal({ mapConstrainZoom: false, invertColor: false }),
     uiCtrl: signal({ autopilotConsole: false, radarLayer: false }),
     config: {
-      display: { autopilotConsole, fab, widgetPanel: false, splitView: false },
+      display: {
+        autopilotConsole,
+        fab,
+        widgetPanel: false,
+        splitView: false,
+        rightToolbarOrder: [],
+        rightToolbarInMenu: []
+      },
       experiments: false,
       resources: { video: { enable: false } }
     },

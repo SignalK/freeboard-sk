@@ -126,6 +126,11 @@ export const AppConfigSchema = Type.Object({
     splitView: bool(false), // offer the Split view button: a second chart pane
     whatsNew: bool(true), // light the What's New button while changes are unseen
     widgetPanel: bool(true), // offer the Widgets button: a side panel of widget pages
+    // right toolbar button ids in the user's order; a button not listed keeps
+    // its built-in place
+    rightToolbarOrder: strings(),
+    // right toolbar buttons kept in its overflow menu
+    rightToolbarInMenu: strings(),
     // offer the built-in Autopilot Console; off leaves autopilot control to a
     // plotter extension
     autopilotConsole: bool(true),

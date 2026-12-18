@@ -162,6 +162,78 @@
             </mat-card>
             <br />
           </div>
+          <div class="setting-group" id="sectRightToolbar">
+            <div class="setting-group-title">RIGHT TOOLBAR</div>
+            <mat-card class="setting-card">
+              <mat-card-content>
+                <div class="toolbar-arrange-hint">
+                  Drag or use the arrows to change the order. Un-check a button
+                  to keep it in the toolbar's More menu. A button shows only
+                  while its feature is available.
+                </div>
+                <div
+                  class="toolbar-arrange-list"
+                  cdkDropList
+                  (cdkDropListDropped)="moveRightToolbarButton($event)"
+                >
+                  @for (b of rightToolbarButtons(); track b.id) {
+                  <div
+                    class="toolbar-arrange-row"
+                    cdkDrag
+                    cdkDragLockAxis="y"
+                    [cdkDragData]="b.id"
+                  >
+                    <div
+                      class="toolbar-arrange-handle"
+                      cdkDragHandle
+                      matTooltip="Drag to change the order"
+                      matTooltipTouchGestures="off"
+                    >
+                      <mat-icon>drag_indicator</mat-icon>
+                    </div>
+                    <mat-checkbox
+                      [checked]="onRightToolbar(b.id)"
+                      (change)="setOnRightToolbar(b.id, $event.checked)"
+                    >
+                      <span class="toolbar-arrange-label">
+                        @if (b.svgIcon) {
+                        <mat-icon
+                          [svgIcon]="b.svgIcon"
+                          [class]="b.iconClass"
+                        ></mat-icon>
+                        } @else {
+                        <mat-icon>{{ b.icon }}</mat-icon>
+                        } {{ b.label }}
+                      </span>
+                    </mat-checkbox>
+                    <span class="toolbar-arrange-move">
+                      <button
+                        mat-icon-button
+                        [disabled]="$first"
+                        (click)="moveRightToolbarButtonTo($index, $index - 1)"
+                        [attr.aria-label]="'Move ' + b.label + ' up'"
+                      >
+                        <mat-icon>arrow_upward</mat-icon>
+                      </button>
+                      <button
+                        mat-icon-button
+                        [disabled]="$last"
+                        (click)="moveRightToolbarButtonTo($index, $index + 1)"
+                        [attr.aria-label]="'Move ' + b.label + ' down'"
+                      >
+                        <mat-icon>arrow_downward</mat-icon>
+                      </button>
+                    </span>
+                  </div>
+                  }
+                </div>
+                <button mat-button (click)="resetRightToolbar()">
+                  Default order
+                </button>
+              </mat-card-content>
+            </mat-card>
+            <br />
+          </div>
           <div class="setting-group" id="sectDisplay">
             <div class="setting-group-title">SOUND</div>
             <mat-card class="setting-card">

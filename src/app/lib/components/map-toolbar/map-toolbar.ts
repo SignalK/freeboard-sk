@@ -53,6 +53,8 @@ export interface ToolbarItem {
    * however few fit: an emergency button must stay where the crew expect it.
    */
   pinned?: boolean;
+  /** Kept in the overflow menu, by the user's choice, however many buttons fit. */
+  inMenu?: boolean;
 }
 
 export interface ToolbarSplit<T> {
@@ -74,25 +76,28 @@ export function toolbarSlots(height: number): number {
  * Splits toolbar items between the buttons that fit in `slots` and an overflow
  * menu. The order never changes: when the items don't all fit, the first
  * `slots - 1` are shown and the last slot goes to the overflow button. Pinned
- * items take their slots first and are never moved into the menu.
+ * items take their slots first and are never moved into the menu. Items kept
+ * in the menu go there even when everything else fits.
  */
 export function splitToolbar<T>(
   items: readonly T[],
   slots: number,
   isAnchor: (item: T) => boolean = () => false,
-  isPinned: (item: T) => boolean = () => false
+  isPinned: (item: T) => boolean = () => false,
+  isInMenu: (item: T) => boolean = () => false
 ): ToolbarSplit<T> {
   const pinned = items.filter(isPinned);
   const free = items.filter((item) => !isPinned(item));
   const room = slots - pinned.length;
-  if (free.length <= room) {
+  const bar = free.filter((item) => !isInMenu(item));
+  if (bar.length === free.length && free.length <= room) {
     return { shown: free, overflow: [], overflowed: false, pinned };
   }
-  const rest = free.filter((item) => !isAnchor(item));
-  const keep = Math.max(0, room - 1);
+  const rest = bar.filter((item) => !isAnchor(item));
+  const shown = rest.slice(0, Math.max(0, room - 1));
   return {
-    shown: rest.slice(0, keep),
-    overflow: rest.slice(keep),
+    shown,
+    overflow: free.filter((item) => !isAnchor(item) && !shown.includes(item)),
     overflowed: true,
     pinned
   };
@@ -113,7 +118,8 @@ const COMPARED_KEYS = [
   'pulse',
   'menu',
   'overflowAnchor',
-  'pinned'
+  'pinned',
+  'inMenu'
 ] as const;
 
 /**

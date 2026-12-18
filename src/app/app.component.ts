@@ -30,6 +30,7 @@ import {
   ETADialComponent,
   FileInputComponent,
   InteractionHelpComponent,
+  arrangeToolbar,
   MapToolbarComponent,
   MFBContainerComponent,
   MovablePanelDirective,
@@ -813,7 +814,8 @@ export class AppComponent {
 
   /**
    * Right-hand toolbar buttons, top to bottom, with plotter extension buttons
-   * last. Built on every change detection pass, like leftToolbarItems().
+   * last unless the user arranged them in Settings. Built on every change
+   * detection pass, like leftToolbarItems().
    */
   protected rightToolbarItems(): ToolbarItem[] {
     const items: ToolbarItem[] = [];
@@ -941,7 +943,15 @@ export class AppComponent {
         this.app.config.display.fab
       ).toolbar
     );
-    return items;
+    // The Web Audio warning keeps its place and stays on the toolbar whatever
+    // a saved config says: Settings never offers it, as the crew must see it.
+    const arrangeable = (id: string) => id !== 'audio';
+    const display = this.app.config.display;
+    const inMenu = new Set(display.rightToolbarInMenu.filter(arrangeable));
+    return arrangeToolbar(
+      items,
+      display.rightToolbarOrder.filter(arrangeable)
+    ).map((item) => (inMenu.has(item.id) ? { ...item, inMenu: true } : item));
   }
 
   /** The extension button the user put in the Action Button's place, if available. */
