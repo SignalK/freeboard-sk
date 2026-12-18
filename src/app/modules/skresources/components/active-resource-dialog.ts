@@ -1,4 +1,4 @@
-import { Component, OnInit, signal, inject } from '@angular/core';
+import { Component, HostListener, OnInit, signal, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { MatIconModule } from '@angular/material/icon';
@@ -26,6 +26,7 @@ import { CourseService } from '../../course';
 import { Convert } from 'src/app/lib/convert';
 import { RouteBufferRegistry } from '../../plotterext/route-buffer.registry';
 import { buildRoutePoints, editsRouteBuffer } from './route-reorder.util';
+import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
 import { routePointsMeta } from './route-points-meta.util';
 import { followedPointIndex } from '../../map/route-point-pick';
 
@@ -76,6 +77,16 @@ import { followedPointIndex } from '../../map/route-point-pick';
             {{ data.title }}
           </span>
           <span>
+            @if (!readOnly && canUndo()) {
+              <button
+                mat-icon-button
+                (click)="undo()"
+                matTooltip="Undo re-order"
+                matTooltipPosition="below"
+              >
+                <mat-icon>undo</mat-icon>
+              </button>
+            }
             <button
               mat-icon-button
               (click)="close()"
@@ -209,6 +220,13 @@ export class ActiveResourcePropertiesModal implements OnInit {
   protected showClearButton = signal<boolean>(false);
   protected readOnly = false;
   protected closestPoint = signal<number>(-1);
+  protected canUndo = signal<boolean>(false);
+  /** The order before each re-order made in this sheet, newest last. */
+  private reorderUndoStack: Array<{
+    points: Array<Position>;
+    pointMeta: Array<{ name: string; description: string }>;
+    coordsMeta?: Array<unknown>;
+  }> = [];
 
   protected app = inject(AppFacade);
   protected modalRef = inject(MatBottomSheetRef<ActiveResourcePropertiesModal>);
@@ -279,29 +297,71 @@ export class ActiveResourcePropertiesModal implements OnInit {
 
   drop(e: CdkDragDrop<{ previousIndex: number; currentIndex: number }>) {
     if (this.data.type === 'route') {
+      if (e.previousIndex === e.currentIndex) {
+        return;
+      }
       const selPosition = this.points[this.selIndex()];
+      const meta = this.data.resource[1].feature.properties?.coordinatesMeta;
+      this.reorderUndoStack.push({
+        points: this.points.slice(),
+        pointMeta: this.pointMeta.slice(),
+        coordsMeta: meta ? meta.slice() : undefined
+      });
+      this.canUndo.set(true);
       moveItemInArray(this.points, e.previousIndex, e.currentIndex);
       this.legs = this.getLegs();
-      const meta = this.data.resource[1].feature.properties?.coordinatesMeta;
       if (meta) {
         moveItemInArray(meta, e.previousIndex, e.currentIndex);
       }
       moveItemInArray(this.pointMeta, e.previousIndex, e.currentIndex);
 
       this.updateFlag(selPosition);
-      const id = this.data.resource[0];
-      const coordsMeta = meta;
-      if (editsRouteBuffer(this.routeBuffers.get(id))) {
-        // Unsaved draft / dirty route: reorder the edit buffer (emits
-        // route.dirty). Persistence stays deferred to an explicit Save, matching
-        // how draft geometry edits already work (#583).
-        this.routeBuffers.replace(
-          id,
-          buildRoutePoints(this.points, coordsMeta)
-        );
-      } else {
-        this.skres.updateRouteCoords(id, this.points, coordsMeta);
-      }
+      this.persistOrder();
+    }
+  }
+
+  /** Put back the order from before the last re-order made in this sheet. */
+  undo() {
+    const snapshot = this.reorderUndoStack.pop();
+    this.canUndo.set(this.reorderUndoStack.length > 0);
+    if (!snapshot) {
+      return;
+    }
+    const selPosition = this.points[this.selIndex()];
+    this.points = snapshot.points;
+    this.pointMeta = snapshot.pointMeta;
+    const meta = this.data.resource[1].feature.properties?.coordinatesMeta;
+    if (meta && snapshot.coordsMeta) {
+      // The route's own array: restore it in place, as drop() changes it.
+      meta.splice(0, meta.length, ...snapshot.coordsMeta);
+    }
+    this.legs = this.getLegs();
+    this.updateFlag(selPosition);
+    this.persistOrder();
+  }
+
+  /** Ctrl-Z / Cmd-Z undoes the last re-order while this sheet is open. */
+  @HostListener('document:keydown', ['$event'])
+  protected onDocumentKeydown(e: KeyboardEvent) {
+    if (this.readOnly || !this.canUndo() || !isUndoKeyEvent(e)) {
+      return;
+    }
+    e.preventDefault();
+    this.undo();
+  }
+
+  /** Save the current point order the same way for a re-order and an undo. */
+  private persistOrder() {
+    const id = this.data.resource[0];
+    const coordsMeta =
+      this.data.resource[1].feature.properties?.coordinatesMeta;
+    if (editsRouteBuffer(this.routeBuffers.get(id))) {
+      // Unsaved draft / dirty route: reorder the edit buffer (emits
+      // route.dirty). Persistence stays deferred to an explicit Save, matching
+      // how draft geometry edits already work (#583).
+      this.routeBuffers.replace(id, buildRoutePoints(this.points, coordsMeta));
+    } else {
+      this.skres.updateRouteCoords(id, this.points, coordsMeta);
     }
   }
 
