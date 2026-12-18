@@ -18,9 +18,10 @@ export interface StackedChart {
 // The first chart's place: the layers below it are not charts.
 const FIRST_CHART_Z_INDEX = 10;
 // The room each kind of layer gets beside a chart's place, between it and
-// the next: the S-101 depth fills and then the S-102 surfaces below the
-// lowest place of their stack, the rest of the S-101 charts above the
-// highest. Each kind keeps its list order within its room.
+// the next: the S-101 depth fills and then the S-102 surfaces (sharing the
+// upper half of their room with the forecasts listed lower) below the lowest
+// S-101 or S-102 place of their stack, the rest of the S-101 charts above
+// the highest. Each kind keeps its list order within its room.
 const BAND = 0.25;
 
 type StackKind = 's-101' | 's-102' | 'forecast';
@@ -44,15 +45,16 @@ function stackKind(type?: string): StackKind | undefined {
  * aids, dangers and text of the S-101 charts, which they would hide.
  *
  * The S-100 charts a pane shows beside one of another kind stack so,
- * wherever the list has them, together with the other S-100 charts a pane
- * shows beside one of those: the depth fills and the surfaces go just below
+ * wherever the list has them: the depth fills and the surfaces go just below
  * the lowest S-101 or S-102 chart of the stack in the list, the rest of the
  * S-101 charts just above the highest chart shown with one of them. A
  * forecast keeps its place, as does a chart listed between, which thus lies
  * over the water and under the rest, as an overlay put above an S-101 chart
  * should; a forecast listed below the water goes just above it, so the water
- * stays over the charts the list has under it. Charts that no pane shows
- * together stack apart, and every other chart keeps its place.
+ * stays over the charts the list has under it. Another S-100 chart that a
+ * pane shows and a stacked chart passes on its way stacks with it, so the
+ * pane keeps them in list order. Charts that no pane shows together stack
+ * apart, and every other chart keeps its place.
  */
 export function chartZIndices(
   charts: StackedChart[],
@@ -66,23 +68,37 @@ export function chartZIndices(
   const stacked = new Set(
     shown.filter((s100) => new Set(s100.map((i) => kinds[i])).size > 1).flat()
   );
-  if (!stacked.size) {
-    return own.map((zIndex) => ({ zIndex }));
-  }
-  // A pane keeps its S-100 charts in list order, so the others it shows beside
-  // a stacked one stack with it.
-  for (let grown = true; grown;) {
-    grown = false;
-    for (const s100 of shown) {
-      if (
-        s100.some((i) => stacked.has(i)) &&
-        s100.some((i) => !stacked.has(i))
-      ) {
-        s100.forEach((i) => stacked.add(i));
-        grown = true;
-      }
+  let places = stackPlaces(kinds, own, shown, stacked);
+  // A pane keeps its S-100 charts of one kind in list order: one that a
+  // stacked chart passes on its way to its place stacks with it.
+  const passes = (i: number, j: number) => {
+    const { zIndex, depthZIndex } = places[i];
+    const lowest = Math.min(own[i], zIndex, depthZIndex ?? zIndex);
+    return lowest < own[j] && own[j] < Math.max(own[i], zIndex);
+  };
+  for (;;) {
+    const passed = shown.flatMap((s100) =>
+      s100.filter(
+        (j) =>
+          !stacked.has(j) && s100.some((i) => stacked.has(i) && passes(i, j))
+      )
+    );
+    if (!passed.length) {
+      return places;
     }
+    passed.forEach((j) => stacked.add(j));
+    places = stackPlaces(kinds, own, shown, stacked);
   }
+}
+
+/** The places of the charts, with the stacked ones stacked. */
+function stackPlaces(
+  kinds: (StackKind | undefined)[],
+  own: number[],
+  shown: number[][],
+  stacked: Set<number>
+): ChartZIndex[] {
+  const places: ChartZIndex[] = own.map((zIndex) => ({ zIndex }));
   // Charts a pane shows together share a stack.
   const parent = own.map((_, i) => i);
   const root = (i: number): number =>
@@ -90,10 +106,11 @@ export function chartZIndices(
   // What the rest of the S-101 charts of a stack has to cover: the charts a
   // pane shows with one of them, not those only another pane shows.
   const besideS101 = new Set<number>();
-  for (const s100 of shown.filter((s) => s.some((i) => stacked.has(i)))) {
-    s100.forEach((i) => (parent[root(i)] = root(s100[0])));
-    if (s100.some((i) => kinds[i] === 's-101')) {
-      s100.forEach((i) => besideS101.add(i));
+  for (const s100 of shown) {
+    const members = s100.filter((i) => stacked.has(i));
+    members.forEach((i) => (parent[root(i)] = root(members[0])));
+    if (members.some((i) => kinds[i] === 's-101')) {
+      members.forEach((i) => besideS101.add(i));
     }
   }
   const stacks = new Map<number, number[]>();
@@ -101,14 +118,13 @@ export function chartZIndices(
     stacks.set(root(i), [...(stacks.get(root(i)) ?? []), i]);
   }
 
-  const places: ChartZIndex[] = own.map((zIndex) => ({ zIndex }));
   const inBand = (base: number, width: number, of: number[], i: number) =>
     base + (width * (of.indexOf(i) + 1)) / (of.length + 1);
   for (const members of stacks.values()) {
     const s101 = members.filter((i) => kinds[i] === 's-101');
     const s102 = members.filter((i) => kinds[i] === 's-102');
-    // Every stack holds an S-101 or S-102 chart: a pane showing forecasts
-    // alone stacks nothing.
+    // Every stack holds an S-101 or S-102 chart: a stack grows from a pane
+    // showing one beside another kind, and by the charts such panes show.
     const low = own[Math.min(...s101, ...s102)];
     const lifted = members.filter(
       (i) => kinds[i] === 'forecast' && own[i] < low

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartZIndices } from './s100-stack';
+import { chartZIndices, type ChartZIndex } from './s100-stack';
 
 /** Charts `c0`, `c1`, … of these types, all on one pane unless panes are given. */
 const zIndices = (types: (string | undefined)[], panes?: string[][]) => {
@@ -268,6 +268,39 @@ describe('chartZIndices', () => {
     expect(c.zIndex).toBeLessThan(d.zIndex);
   });
 
+  it('keeps split view without forecasts as before', () => {
+    // The second pane shows S-102 charts alone, the main pane S-101 and
+    // S-102 with a raster chart listed between.
+    expect(
+      zIndices(
+        ['S-102', 'tilejson', 'S-101', 'S-102'],
+        [
+          ['c1', 'c2', 'c3'],
+          ['c0', 'c3']
+        ]
+      )
+    ).toEqual([
+      { zIndex: 10 },
+      { zIndex: 11 },
+      { zIndex: 13.125, depthZIndex: 11.625 },
+      { zIndex: 11.875 }
+    ]);
+    expect(
+      zIndices(
+        ['S-101', 'S-102', 'tilejson', 'S-102'],
+        [
+          ['c1', 'c2', 'c3'],
+          ['c0', 'c1']
+        ]
+      )
+    ).toEqual([
+      { zIndex: 11.125, depthZIndex: 9.625 },
+      { zIndex: 9.875 },
+      { zIndex: 12 },
+      { zIndex: 13 }
+    ]);
+  });
+
   it('keeps every pane in S-100 order, all places apart', () => {
     // Every list of up to four charts, each on the main pane, the second or
     // both: S-100 order, charts of one kind in list order, other charts in
@@ -323,9 +356,10 @@ describe('chartZIndices', () => {
             ]) {
               same.slice(1).forEach((j, k) => {
                 const i = same[k];
+                const bottom = (c: ChartZIndex) => c.depthZIndex ?? c.zIndex;
                 if (
                   z[i].zIndex >= z[j].zIndex ||
-                  (z[i].depthZIndex ?? 0) > (z[j].depthZIndex ?? 0)
+                  bottom(z[i]) >= bottom(z[j])
                 ) {
                   wrong.push(`${at}: charts ${i} and ${j} out of order`);
                 }
