@@ -3,7 +3,8 @@ export interface ChartZIndex {
   zIndex: number;
   /**
    * An S-101 chart's depth area fills, drawn apart from the rest of the
-   * chart where S-102 surfaces lie between them; unset, one layer draws all.
+   * chart where S-102 surfaces or S-104/S-111 forecasts lie between them;
+   * unset, one layer draws all.
    */
   depthZIndex?: number;
 }
@@ -18,9 +19,11 @@ export interface StackedChart {
 const FIRST_CHART_Z_INDEX = 10;
 // The room each kind of layer gets beside a chart's place, between it and
 // the next: the S-101 depth fills and then the S-102 surfaces below the
-// first place, the rest of the S-101 charts above the last. Each kind keeps
-// its list order within its room.
-const BAND = 0.25;
+// first place, the S-104/S-111 forecasts and then the rest of the S-101
+// charts above the last. Each kind keeps its list order within its room.
+const BAND = 0.2;
+
+const isForecast = (kind?: string) => kind === 's-104' || kind === 's-111';
 
 /**
  * The places of the map's charts, given in list order (the topmost last),
@@ -28,10 +31,19 @@ const BAND = 0.25;
  * surfaces lie over the depth area fills of the S-101 charts and under
  * everything else S-101 draws: the fills and the surfaces go just below the
  * first such chart of the list, the rest of the S-101 charts just above the
- * last. Only charts a pane shows beside one of the other kind stack so;
- * every other chart keeps its place in the list. A chart listed between
- * them thus lies over the water of the S-101 charts and the S-102 surfaces
- * and under the rest, as an overlay put above an S-101 chart should.
+ * last. A chart listed between them thus lies over the water of the S-101
+ * charts and the S-102 surfaces and under the rest, as an overlay put above
+ * an S-101 chart should.
+ *
+ * S-104 water levels and S-111 currents go over the water too, wherever
+ * the list has them: over the S-101 fills and the S-102 surfaces, which
+ * would hide them (S-98 puts currents over gridded bathymetry), and under
+ * the land, aids, dangers and text of the S-101 charts, which they would
+ * hide. They go just below the rest of the S-101 charts, or just above the
+ * last S-102 chart they are shown with where no S-101 chart is.
+ *
+ * Only charts a pane shows beside one of another kind stack so; every other
+ * chart keeps its place in the list.
  */
 export function chartZIndices(
   charts: StackedChart[],
@@ -39,37 +51,50 @@ export function chartZIndices(
 ): ChartZIndex[] {
   const kinds = charts.map((c) => c.type?.toLowerCase());
   const own = kinds.map((_, i) => FIRST_CHART_Z_INDEX + i);
-  const besideOther = (kind: string, other: string) =>
-    kinds.flatMap((k, i) =>
-      k === kind &&
-      panes.some(
-        (pane) =>
-          pane.has(charts[i].id) &&
-          charts.some((c, j) => kinds[j] === other && pane.has(c.id))
-      )
-        ? [i]
-        : []
+  const shownWith = (i: number, other: (kind?: string) => boolean) =>
+    panes.some(
+      (pane) =>
+        pane.has(charts[i].id) &&
+        charts.some((c, j) => other(kinds[j]) && pane.has(c.id))
     );
-  const s101 = besideOther('s-101', 's-102');
-  const s102 = besideOther('s-102', 's-101');
-  if (!s101.length || !s102.length) {
+  const indices = (keep: (kind: string | undefined, i: number) => boolean) =>
+    kinds.flatMap((k, i) => (keep(k, i) ? [i] : []));
+  const is = (kind: string) => (k?: string) => k === kind;
+
+  const s101 = indices(
+    (k, i) =>
+      k === 's-101' && (shownWith(i, is('s-102')) || shownWith(i, isForecast))
+  );
+  const s102 = indices((k, i) => k === 's-102' && shownWith(i, is('s-101')));
+  const forecasts = indices(
+    (k, i) =>
+      isForecast(k) && (shownWith(i, is('s-101')) || shownWith(i, is('s-102')))
+  );
+  if (!s101.length && !forecasts.length) {
     return own.map((zIndex) => ({ zIndex }));
   }
-  const stack = [...s101, ...s102];
-  const fills = own[Math.min(...stack)] - 2 * BAND;
-  const surfaces = own[Math.min(...stack)] - BAND;
-  const rest = own[Math.max(...stack)];
+  // The S-102 charts the forecasts lie over, though no S-101 chart is
+  // shown with them; these keep their own places.
+  const under = indices(
+    (k, i) => k === 's-102' && !s102.includes(i) && shownWith(i, isForecast)
+  );
+  const depth = [...s101, ...s102];
+  const high = own[Math.max(...depth, ...under)];
+  const low = depth.length ? own[Math.min(...depth)] : high;
   const inBand = (base: number, of: number[], i: number) =>
     base + (BAND * (of.indexOf(i) + 1)) / (of.length + 1);
   return kinds.map((_, i) => {
     if (s101.includes(i)) {
       return {
-        zIndex: inBand(rest, s101, i),
-        depthZIndex: inBand(fills, s101, i)
+        zIndex: inBand(high + BAND, s101, i),
+        depthZIndex: inBand(low - 2 * BAND, s101, i)
       };
     }
     if (s102.includes(i)) {
-      return { zIndex: inBand(surfaces, s102, i) };
+      return { zIndex: inBand(low - BAND, s102, i) };
+    }
+    if (forecasts.includes(i)) {
+      return { zIndex: inBand(high, forecasts, i) };
     }
     return { zIndex: own[i] };
   });
