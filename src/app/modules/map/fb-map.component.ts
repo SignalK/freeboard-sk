@@ -514,7 +514,7 @@ export class FBMapComponent implements OnInit, OnDestroy {
   // Matches the zoom buttons: the active pane's zoom.
   protected mapZoomText = computed(() => zoomDisplayText(this.viewZoom()));
   /** The zoom of the pane the zoom buttons act on. */
-  /** Each chart's place in the layer order (S-102 between S-101's parts). */
+  /** Each chart's place in the layer order (see `chartZIndices`). */
   protected chartZ = computed(() => {
     const main = new Set(this.skres.charts().map((c) => c[0]));
     const secondary = this.skres.secondaryChartIds();
