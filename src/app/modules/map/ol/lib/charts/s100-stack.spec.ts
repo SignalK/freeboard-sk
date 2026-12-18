@@ -268,9 +268,9 @@ describe('chartZIndices', () => {
     expect(c.zIndex).toBeLessThan(d.zIndex);
   });
 
-  it('keeps split view without forecasts as before', () => {
-    // The second pane shows S-102 charts alone, the main pane S-101 and
-    // S-102 with a raster chart listed between.
+  it('keeps these split views without forecasts as before', () => {
+    // One pane shows S-102 charts alone, the other S-101 and S-102 with a
+    // raster chart listed between or above.
     expect(
       zIndices(
         ['S-102', 'tilejson', 'S-101', 'S-102'],

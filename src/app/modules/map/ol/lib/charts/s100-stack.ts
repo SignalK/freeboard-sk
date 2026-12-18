@@ -18,8 +18,8 @@ export interface StackedChart {
 // The first chart's place: the layers below it are not charts.
 const FIRST_CHART_Z_INDEX = 10;
 // The room each kind of layer gets beside a chart's place, between it and
-// the next: the S-101 depth fills and then the S-102 surfaces (sharing the
-// upper half of their room with the forecasts listed lower) below the lowest
+// the next: the S-101 depth fills and then the S-102 surfaces (giving the
+// upper half of their room to the forecasts listed lower) below the lowest
 // S-101 or S-102 place of their stack, the rest of the S-101 charts above
 // the highest. Each kind keeps its list order within its room.
 const BAND = 0.25;
@@ -91,7 +91,6 @@ export function chartZIndices(
   }
 }
 
-/** The places of the charts, with the stacked ones stacked. */
 function stackPlaces(
   kinds: (StackKind | undefined)[],
   own: number[],
@@ -124,7 +123,8 @@ function stackPlaces(
     const s101 = members.filter((i) => kinds[i] === 's-101');
     const s102 = members.filter((i) => kinds[i] === 's-102');
     // Every stack holds an S-101 or S-102 chart: a stack grows from a pane
-    // showing one beside another kind, and by the charts such panes show.
+    // showing one beside another kind, and by charts that share a pane with
+    // one already stacked.
     const low = own[Math.min(...s101, ...s102)];
     const lifted = members.filter(
       (i) => kinds[i] === 'forecast' && own[i] < low
