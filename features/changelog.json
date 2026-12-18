@@ -283,5 +283,8 @@
   { "feature": "weather-forecast", "pr": 1607, "kind": "enhanced", "since": "v3.6.0-beta.4", "date": "2026-12-16", "title": "feat(weather): choose the weather provider in the forecast popup" },
   { "feature": "extension-map-actions", "pr": 1598, "kind": "enhanced", "since": "v3.6.0-beta.4", "date": "2026-12-15", "title": "feat(plotterext): let an extension handle edit and delete for its resources" },
   { "feature": "screen-widgets", "pr": 1615, "kind": "enhanced", "date": "2026-12-18", "title": "feat(plotterext): edit any map widget from the chart's context menu" },
-  { "feature": "toolbar-overflow", "pr": 1616, "kind": "enhanced", "date": "2026-12-18", "title": "feat(settings): arrange the right toolbar's buttons" }
+  { "feature": "toolbar-overflow", "pr": 1616, "kind": "enhanced", "date": "2026-12-18", "title": "feat(settings): arrange the right toolbar's buttons" },
+  { "feature": null, "pr": 1611, "kind": "skip", "reason": "perf: S-102 loads only the surfaces suited to the display scale and frees those out of view; nothing new to see" },
+  { "feature": null, "pr": 1612, "kind": "skip", "reason": "perf: S-101 skips cells the view has already left before portraying them; nothing new to see" },
+  { "feature": null, "pr": 1613, "kind": "skip", "reason": "perf: S-102 surfaces are drawn in their worker instead of on the page; nothing new to see" }
 ]
