@@ -5,11 +5,13 @@ import {
   withInterceptorsFromDi
 } from '@angular/common/http';
 import { AppComponent } from './app/app.component';
+import { provideTooltipDefaults } from './app/lib/tooltip-defaults';
 
 bootstrapApplication(AppComponent, {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true, runCoalescing: true }),
-    provideHttpClient(withInterceptorsFromDi())
+    provideHttpClient(withInterceptorsFromDi()),
+    provideTooltipDefaults()
   ]
 })
   .then((appRef) => {
