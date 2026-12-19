@@ -148,7 +148,7 @@ describe('S-101 chart depth fills', () => {
     vi.unstubAllGlobals();
   });
 
-  it('draws in one layer while no S-102 surface lies between its parts', () => {
+  it('draws in one layer while nothing lies between its parts', () => {
     expect(zIndices()).toEqual([12]);
   });
 
