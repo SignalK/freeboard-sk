@@ -328,6 +328,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
   type Sheet = {
     points: number[][];
     pointMeta: Array<{ name: string }>;
+    coordsMeta?: Array<{ name: string }>;
     data: {
       resource: [
         string,
@@ -345,11 +346,19 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
   const names = (sheet: Sheet) => ({
     points: sheet.points.map((p) => routeCoordinates.indexOf(p)),
     pointMeta: sheet.pointMeta.map((m) => m.name),
-    coordinatesMeta:
-      sheet.data.resource[1].feature.properties.coordinatesMeta.map(
-        (m) => m.name
-      )
+    coordinatesMeta: (sheet.coordsMeta ?? []).map((m) => m.name)
   });
+  const routeMetaNames = (sheet: Sheet) =>
+    sheet.data.resource[1].feature.properties.coordinatesMeta.map(
+      (m) => m.name
+    );
+  const saves = (...results: boolean[]) => {
+    const fn = vi.fn();
+    for (const r of results) {
+      fn.mockResolvedValueOnce(r);
+    }
+    return fn.mockResolvedValue(true);
+  };
   const original = {
     points: [0, 1, 2],
     pointMeta: ['P0', 'P1', 'P2'],
@@ -357,7 +366,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
   };
 
   it('puts back and re-saves a stored route', () => {
-    const updateRouteCoords = vi.fn();
+    const updateRouteCoords = saves();
     const fixture = mountRoutePoints({
       skres: { updateRouteCoords, fromCache: (): undefined => undefined },
       routeBuffers: { get: (): undefined => undefined }
@@ -368,13 +377,19 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     sheet.drop({ previousIndex: 0, currentIndex: 2 });
     expect(names(sheet).points).toEqual([1, 2, 0]);
     expect(sheet.canUndo()).toBe(true);
+    // The save changes the cached route, so it can put it back if the write
+    // fails; the sheet leaves the route's own array alone.
+    expect(routeMetaNames(sheet)).toEqual(['P0', 'P1', 'P2']);
+    expect(
+      updateRouteCoords.mock.calls[0][2].map((m: { name: string }) => m.name)
+    ).toEqual(['P1', 'P2', 'P0']);
 
     sheet.undo();
     expect(names(sheet)).toEqual(original);
-    // The route keeps its own coordinatesMeta array.
     expect(sheet.data.resource[1].feature.properties.coordinatesMeta).toBe(
       meta
     );
+    expect(routeMetaNames(sheet)).toEqual(['P0', 'P1', 'P2']);
     expect(updateRouteCoords).toHaveBeenCalledTimes(2);
     const [id, coords, coordsMeta] = updateRouteCoords.mock.calls[1];
     expect(id).toBe('rte-1');
@@ -389,7 +404,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
 
   it('puts back a draft route through its edit buffer', () => {
     const replace = vi.fn();
-    const updateRouteCoords = vi.fn();
+    const updateRouteCoords = saves();
     const fixture = mountRoutePoints({
       skres: { updateRouteCoords, fromCache: (): undefined => undefined },
       routeBuffers: { get: () => ({ saved: false, dirty: true }), replace }
@@ -409,12 +424,101 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
       )
     );
     expect(names(sheet)).toEqual(original);
+    expect(routeMetaNames(sheet)).toEqual(['P0', 'P1', 'P2']);
+  });
+
+  it("keeps a draft route's own metadata in the order its buffer has", () => {
+    const fixture = mountRoutePoints({
+      skres: {
+        updateRouteCoords: saves(),
+        fromCache: (): undefined => undefined
+      },
+      routeBuffers: {
+        get: () => ({ saved: false, dirty: true }),
+        replace: vi.fn()
+      }
+    });
+    const sheet = fixture.componentInstance as unknown as Sheet;
+
+    sheet.drop({ previousIndex: 2, currentIndex: 0 });
+
+    expect(routeMetaNames(sheet)).toEqual(['P2', 'P0', 'P1']);
+  });
+
+  it('shows the order again and drops the undo step when a re-order fails to save', async () => {
+    const updateRouteCoords = saves(false);
+    const fixture = mountRoutePoints({
+      skres: { updateRouteCoords, fromCache: (): undefined => undefined },
+      routeBuffers: { get: (): undefined => undefined }
+    });
+    const sheet = fixture.componentInstance as unknown as Sheet;
+
+    sheet.drop({ previousIndex: 0, currentIndex: 2 });
+    expect(names(sheet).points).toEqual([1, 2, 0]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(names(sheet)).toEqual(original);
+    expect(sheet.canUndo()).toBe(false);
+    expect(routeMetaNames(sheet)).toEqual(['P0', 'P1', 'P2']);
+  });
+
+  it('keeps the undo step when an undo fails to save, so it can be tried again', async () => {
+    const updateRouteCoords = saves(true, false);
+    const fixture = mountRoutePoints({
+      skres: { updateRouteCoords, fromCache: (): undefined => undefined },
+      routeBuffers: { get: (): undefined => undefined }
+    });
+    const sheet = fixture.componentInstance as unknown as Sheet;
+
+    sheet.drop({ previousIndex: 0, currentIndex: 2 });
+    await Promise.resolve();
+    sheet.undo();
+    expect(names(sheet)).toEqual(original);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(names(sheet).points).toEqual([1, 2, 0]);
+    expect(names(sheet).coordinatesMeta).toEqual(['P1', 'P2', 'P0']);
+    expect(sheet.canUndo()).toBe(true);
+
+    sheet.undo();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(names(sheet)).toEqual(original);
+    expect(sheet.canUndo()).toBe(false);
+    expect(updateRouteCoords).toHaveBeenCalledTimes(3);
+  });
+
+  it('leaves a later re-order in place when an earlier one fails to save', async () => {
+    let failFirst: (saved: boolean) => void = () => undefined;
+    const updateRouteCoords = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => (failFirst = resolve))
+      )
+      .mockResolvedValue(true);
+    const fixture = mountRoutePoints({
+      skres: { updateRouteCoords, fromCache: (): undefined => undefined },
+      routeBuffers: { get: (): undefined => undefined }
+    });
+    const sheet = fixture.componentInstance as unknown as Sheet;
+
+    sheet.drop({ previousIndex: 0, currentIndex: 2 });
+    sheet.drop({ previousIndex: 0, currentIndex: 1 });
+    failFirst(false);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // The later save writes the whole order, so the sheet keeps showing it.
+    expect(names(sheet).points).toEqual([2, 1, 0]);
+    expect(sheet.canUndo()).toBe(true);
   });
 
   it('undoes several re-orders one at a time', () => {
     const fixture = mountRoutePoints({
       skres: {
-        updateRouteCoords: vi.fn(),
+        updateRouteCoords: saves(),
         fromCache: (): undefined => undefined
       },
       routeBuffers: { get: (): undefined => undefined }
@@ -436,7 +540,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
   });
 
   it('shows Undo only after a re-order, and Ctrl-Z uses it', () => {
-    const updateRouteCoords = vi.fn();
+    const updateRouteCoords = saves();
     const fixture = mountRoutePoints({
       skres: { updateRouteCoords, fromCache: (): undefined => undefined },
       routeBuffers: { get: (): undefined => undefined }

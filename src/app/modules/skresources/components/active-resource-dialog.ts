@@ -25,10 +25,21 @@ import { SKResourceService } from '../resources.service';
 import { CourseService } from '../../course';
 import { Convert } from 'src/app/lib/convert';
 import { RouteBufferRegistry } from '../../plotterext/route-buffer.registry';
-import { buildRoutePoints, editsRouteBuffer } from './route-reorder.util';
+import {
+  buildRoutePoints,
+  editsRouteBuffer,
+  PointMeta
+} from './route-reorder.util';
 import { isUndoKeyEvent } from 'src/app/lib/undo-keys';
 import { routePointsMeta } from './route-points-meta.util';
 import { followedPointIndex } from '../../map/route-point-pick';
+
+/** A route's point order as the Points sheet shows it. */
+interface PointOrder {
+  points: Array<Position>;
+  pointMeta: Array<{ name: string; description: string }>;
+  coordsMeta?: Array<PointMeta>;
+}
 
 @Component({
   selector: 'ap-dest-modal',
@@ -222,11 +233,15 @@ export class ActiveResourcePropertiesModal implements OnInit {
   protected closestPoint = signal<number>(-1);
   protected canUndo = signal<boolean>(false);
   /** The order before each re-order made in this sheet, newest last. */
-  private reorderUndoStack: Array<{
-    points: Array<Position>;
-    pointMeta: Array<{ name: string; description: string }>;
-    coordsMeta?: Array<unknown>;
-  }> = [];
+  private reorderUndoStack: Array<PointOrder> = [];
+  /**
+   * The sheet's own copy of the route's `coordinatesMeta`. For a stored route
+   * that array is the cached route's, and the save takes its rollback copy from
+   * the cache, so the sheet must not change it before the save does.
+   */
+  private coordsMeta?: Array<PointMeta>;
+  /** Counts re-orders and undos, so only the latest one's failed save rolls back. */
+  private orderChanges = 0;
 
   protected app = inject(AppFacade);
   protected modalRef = inject(MatBottomSheetRef<ActiveResourcePropertiesModal>);
@@ -272,6 +287,8 @@ export class ActiveResourcePropertiesModal implements OnInit {
         }
         this.readOnly =
           this.data.resource[1].feature.properties?.readOnly ?? false;
+        this.coordsMeta =
+          this.data.resource[1].feature.properties?.coordinatesMeta?.slice();
         this.pointMeta = this.getPointsMeta();
       }
     }
@@ -290,7 +307,7 @@ export class ActiveResourcePropertiesModal implements OnInit {
   getPointsMeta() {
     return routePointsMeta(
       this.points.length,
-      this.data.resource[1].feature.properties?.coordinatesMeta,
+      this.coordsMeta,
       (id) => this.skres.fromCache('waypoints', id)?.[1]
     );
   }
@@ -300,23 +317,27 @@ export class ActiveResourcePropertiesModal implements OnInit {
       if (e.previousIndex === e.currentIndex) {
         return;
       }
-      const selPosition = this.points[this.selIndex()];
-      const meta = this.data.resource[1].feature.properties?.coordinatesMeta;
-      this.reorderUndoStack.push({
-        points: this.points.slice(),
-        pointMeta: this.pointMeta.slice(),
-        coordsMeta: meta ? meta.slice() : undefined
-      });
+      const before = this.currentOrder();
+      this.reorderUndoStack.push(before);
       this.canUndo.set(true);
+      const selPosition = this.points[this.selIndex()];
       moveItemInArray(this.points, e.previousIndex, e.currentIndex);
       this.legs = this.getLegs();
-      if (meta) {
-        moveItemInArray(meta, e.previousIndex, e.currentIndex);
+      if (this.coordsMeta) {
+        moveItemInArray(this.coordsMeta, e.previousIndex, e.currentIndex);
       }
       moveItemInArray(this.pointMeta, e.previousIndex, e.currentIndex);
-
       this.updateFlag(selPosition);
-      this.persistOrder();
+
+      // A failed save leaves the route as it was, so the sheet shows that
+      // order again and this re-order has nothing left to undo.
+      this.persistOrder(() => {
+        this.showOrder(before);
+        if (this.reorderUndoStack.at(-1) === before) {
+          this.reorderUndoStack.pop();
+        }
+        this.canUndo.set(this.reorderUndoStack.length > 0);
+      });
     }
   }
 
@@ -327,17 +348,32 @@ export class ActiveResourcePropertiesModal implements OnInit {
     if (!snapshot) {
       return;
     }
+    const current = this.currentOrder();
+    this.showOrder(snapshot);
+    // A failed save leaves the route re-ordered, so the sheet shows that
+    // order again and keeps the undo step for another try.
+    this.persistOrder(() => {
+      this.showOrder(current);
+      this.reorderUndoStack.push(snapshot);
+      this.canUndo.set(true);
+    });
+  }
+
+  private currentOrder(): PointOrder {
+    return {
+      points: this.points.slice(),
+      pointMeta: this.pointMeta.slice(),
+      coordsMeta: this.coordsMeta?.slice()
+    };
+  }
+
+  private showOrder(order: PointOrder) {
     const selPosition = this.points[this.selIndex()];
-    this.points = snapshot.points;
-    this.pointMeta = snapshot.pointMeta;
-    const meta = this.data.resource[1].feature.properties?.coordinatesMeta;
-    if (meta && snapshot.coordsMeta) {
-      // The route's own array: restore it in place, as drop() changes it.
-      meta.splice(0, meta.length, ...snapshot.coordsMeta);
-    }
+    this.points = order.points.slice();
+    this.pointMeta = order.pointMeta.slice();
+    this.coordsMeta = order.coordsMeta?.slice();
     this.legs = this.getLegs();
     this.updateFlag(selPosition);
-    this.persistOrder();
   }
 
   /** Ctrl-Z / Cmd-Z undoes the last re-order while this sheet is open. */
@@ -350,19 +386,35 @@ export class ActiveResourcePropertiesModal implements OnInit {
     this.undo();
   }
 
-  /** Save the current point order the same way for a re-order and an undo. */
-  private persistOrder() {
+  /**
+   * Save the current point order the same way for a re-order and an undo.
+   * `onFailed` runs if the save fails and nothing has changed the order since.
+   */
+  private persistOrder(onFailed: () => void) {
     const id = this.data.resource[0];
-    const coordsMeta =
-      this.data.resource[1].feature.properties?.coordinatesMeta;
+    const change = ++this.orderChanges;
     if (editsRouteBuffer(this.routeBuffers.get(id))) {
       // Unsaved draft / dirty route: reorder the edit buffer (emits
       // route.dirty). Persistence stays deferred to an explicit Save, matching
-      // how draft geometry edits already work (#583).
-      this.routeBuffers.replace(id, buildRoutePoints(this.points, coordsMeta));
-    } else {
-      this.skres.updateRouteCoords(id, this.points, coordsMeta);
+      // how draft geometry edits already work (#583). Nothing is written, so
+      // the route's own metadata can follow the sheet straight away.
+      const meta = this.data.resource[1].feature.properties?.coordinatesMeta;
+      if (meta && this.coordsMeta) {
+        meta.splice(0, meta.length, ...this.coordsMeta);
+      }
+      this.routeBuffers.replace(
+        id,
+        buildRoutePoints(this.points, this.coordsMeta)
+      );
+      return;
     }
+    this.skres
+      .updateRouteCoords(id, this.points, this.coordsMeta)
+      .then((saved) => {
+        if (!saved && change === this.orderChanges) {
+          onFailed();
+        }
+      });
   }
 
   updateFlag(selPosition: Position) {
