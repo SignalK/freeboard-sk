@@ -26,13 +26,7 @@ import { Stroke, Style } from 'ol/style';
 import { toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
-import {
-  AUGMENTED_RENDER_BUFFER,
-  buildFeatures,
-  scaleAt,
-  Stylist
-} from '@dirkwa/s-100/render';
-import type { Catalogue } from '@dirkwa/s-100/render';
+import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import { MapComponent } from '../map.component';
@@ -41,6 +35,7 @@ import { chartNightMode } from './chart-night-mode';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import {
   cellsInPanes,
   contextKey,
@@ -68,6 +63,13 @@ import { TaskQueue } from './portrayal-queue';
 
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
+
+/**
+ * Room beyond a feature for its symbols and the catalogue's augmented lines
+ * (light sectors reach 26 mm), as the library's `AUGMENTED_RENDER_BUFFER`:
+ * the layer is made before the chart provider's library is loaded.
+ */
+export const S101_RENDER_BUFFER = Math.ceil(30 * (96 / 25.4));
 
 // The property naming the cell a feature was portrayed from, or outlines.
 const CELL = 'cell';
@@ -142,6 +144,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private mapComponent = inject(MapComponent);
   private s57 = inject(S57Service);
   private s101 = inject(S101Service);
+  private runtime = inject(S100RuntimeService);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
 
@@ -149,6 +152,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private depthLayer?: VectorImageLayer<VectorSource<Feature>>;
   private source = new VectorSource<Feature>();
   private catalogue?: Catalogue;
+  private lib?: S100Lib;
   private stylist?: Stylist;
   private shown: ShownGroups = { other: new Set(), text: new Set() };
   private palette?: string;
@@ -277,7 +281,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       // Text gives way where it would overlap; symbols never do (s-100 marks
       // them so), as on S-57 charts.
       declutter: true,
-      renderBuffer: AUGMENTED_RENDER_BUFFER,
+      renderBuffer: S101_RENDER_BUFFER,
       properties: {
         [ON_TWIN]: ((twin) => this.addTwin(twin, part)) as OnTwin
       }
@@ -363,12 +367,14 @@ export class S101ChartLayerComponent implements OnDestroy {
       throw new Error(`cell list: HTTP ${res.status}`);
     }
     const list = (await res.json()) as S101CellList;
-    const catalogue = await this.s101.catalogue(
-      new URL(list.catalogue ?? 'catalogue', listUrl).href
-    );
+    const [catalogue, lib] = await Promise.all([
+      this.s101.catalogue(new URL(list.catalogue ?? 'catalogue', listUrl).href),
+      this.runtime.lib(listUrl, list.runtime)
+    ]);
     if (!this.current(generation)) {
       return;
     }
+    this.lib = lib;
     this.cells = list.cells;
     this.source.addFeatures(list.cells.map(outlineFeature));
     this.catalogue = catalogue;
@@ -388,7 +394,7 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   /** A palette changes only the styles: the cells are not portrayed again. */
   private applyPalette() {
-    if (!this.catalogue) {
+    if (!this.catalogue || !this.lib) {
       return;
     }
     const palette = s101Palette(
@@ -400,7 +406,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       return;
     }
     this.palette = palette;
-    this.stylist = new Stylist(this.catalogue, palette);
+    this.stylist = new this.lib.render.Stylist(this.catalogue, palette);
     this.stylist.onPatternReady = () => this.redraw();
     this.redraw();
   }
@@ -419,7 +425,9 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (cached?.resolution === resolution && cached.center === center) {
       return cached.scale;
     }
-    const scale = scaleAt(resolution, toLonLat(center ?? [0, 0])[1]);
+    const scale = this.lib
+      ? this.lib.render.scaleAt(resolution, toLonLat(center ?? [0, 0])[1])
+      : Infinity;
     this.scales.set(map, { resolution, center, scale });
     return scale;
   }
@@ -591,7 +599,8 @@ export class S101ChartLayerComponent implements OnDestroy {
     { features: Feature[]; context: string; coverage: Polygon[] } | undefined
   > {
     const catalogue = this.catalogue;
-    if (!catalogue) {
+    const lib = this.lib;
+    if (!catalogue || !lib) {
       return { features: [], context: '', coverage: [] };
     }
     const names = (catalogue as Catalogue & { names?: S101Names }).names;
@@ -603,6 +612,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         // The worker takes the bytes it is sent, so it gets copies.
         const portrayed = await this.portrayals.runIfWanted(wanted, () =>
           this.s101.portray(
+            lib,
             catalogue,
             files.map((f) => f.slice()),
             params
@@ -614,7 +624,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         const features = await buildInSlices(portrayed.instructions, (one) => {
           const [id] = one.keys();
           const details = s101Details(portrayed.ds, Number(id), names);
-          const { features } = buildFeatures(portrayed.ds, one);
+          const { features } = lib.render.buildFeatures(portrayed.ds, one);
           for (const f of features) {
             f.set(S101_DETAILS, details, true);
             f.set(CELL, cellName, true);
@@ -623,7 +633,8 @@ export class S101ChartLayerComponent implements OnDestroy {
         });
         const coverage = dataCoverage(
           portrayed.ds,
-          (instructions) => buildFeatures(portrayed.ds, instructions).features
+          (instructions) =>
+            lib.render.buildFeatures(portrayed.ds, instructions).features
         );
         return { features, coverage };
       }

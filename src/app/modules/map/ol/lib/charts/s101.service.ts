@@ -15,7 +15,7 @@ import MultiPoint from 'ol/geom/MultiPoint';
 import MultiPolygon from 'ol/geom/MultiPolygon';
 import Point from 'ol/geom/Point';
 import Polygon, { fromCircle } from 'ol/geom/Polygon';
-import { PortrayalClient } from '@dirkwa/s-100/portray-client';
+import type { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
 import type { S101Dataset } from '@dirkwa/s-100/s101';
@@ -23,12 +23,15 @@ import type { GmlDataset } from '@dirkwa/s-100/gml';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import type { Options as S57Options, S101PaletteSetting } from './s57.service';
+import type { S100Lib, S100RuntimeRef } from './s100-runtime.service';
 
 /** An S-101 chart's cell list, as the chart provider serves it. */
 export interface S101CellList {
   product: string;
   /** The portrayal catalogue's URL, relative to the list's. */
   catalogue?: string;
+  /** The library to draw with; missing from older chart providers. */
+  runtime?: S100RuntimeRef;
   cells: S101CellEntry[];
 }
 
@@ -726,12 +729,13 @@ export function contextKey(params: ContextParameter[]): string {
 
 /**
  * Loads the S-101 portrayal catalogue and runs the portrayal in one web
- * worker shared by every S-101 chart.
+ * worker shared by every S-101 chart drawn with the same runtime.
  */
 @Injectable({ providedIn: 'root' })
 export class S101Service {
   private catalogues = new Map<string, Promise<Catalogue>>();
-  private client?: Promise<PortrayalClient>;
+  /** The portrayal worker of each runtime, by its folder. */
+  private clients = new Map<string, Promise<PortrayalClient>>();
   /** A worker per GML catalogue (S-122): its rules are not S-101's. */
   private gmlClients = new Map<string, Promise<PortrayalClient>>();
 
@@ -748,11 +752,12 @@ export class S101Service {
 
   /** Parses a cell with its updates and portrays it. */
   async portray(
+    lib: S100Lib,
     cat: Catalogue,
     files: Uint8Array[],
     params: ContextParameter[]
   ): Promise<PortrayedCell> {
-    const client = await this.portrayer(cat);
+    const client = await this.portrayer(lib, cat);
     const [base, ...updates] = files;
     const r = await client.load(base, cat.fcLua, params, updates);
     if (r.errors.length) {
@@ -766,18 +771,20 @@ export class S101Service {
    * `key`, with the catalogue's own context parameters.
    */
   async portrayGml(
+    lib: S100Lib,
     key: string,
     cat: Catalogue,
     text: string
   ): Promise<{ ds: GmlDataset; instructions: Map<string, string> }> {
-    let client = this.gmlClients.get(key);
+    const id = `${lib.base}|${key}`;
+    let client = this.gmlClients.get(id);
     if (!client) {
-      client = this.startClient(cat, (failed) => {
-        if (this.gmlClients.get(key) === failed) {
-          this.gmlClients.delete(key);
+      client = this.startClient(lib, cat, (failed) => {
+        if (this.gmlClients.get(id) === failed) {
+          this.gmlClients.delete(id);
         }
       });
-      this.gmlClients.set(key, client);
+      this.gmlClients.set(id, client);
     }
     const r = await (await client).loadGml(text, cat.fcLua, cat.context);
     if (r.errors.length) {
@@ -786,32 +793,28 @@ export class S101Service {
     return { ds: r.ds, instructions: r.instructions };
   }
 
-  private portrayer(cat: Catalogue): Promise<PortrayalClient> {
-    if (this.client) {
-      return this.client;
+  private portrayer(lib: S100Lib, cat: Catalogue): Promise<PortrayalClient> {
+    let client = this.clients.get(lib.base);
+    if (!client) {
+      client = this.startClient(lib, cat, (failed) => {
+        if (this.clients.get(lib.base) === failed) {
+          this.clients.delete(lib.base);
+        }
+      });
+      this.clients.set(lib.base, client);
     }
-    this.client = this.startClient(cat, (failed) => {
-      if (this.client === failed) {
-        this.client = undefined;
-      }
-    });
-    return this.client;
+    return client;
   }
 
   private startClient(
+    lib: S100Lib,
     cat: Catalogue,
     retired: (client: Promise<PortrayalClient>) => void
   ): Promise<PortrayalClient> {
-    const worker = new Worker(new URL('./s101.worker', import.meta.url), {
-      type: 'module'
-    });
+    const worker = new Worker(lib.workerUrl, { type: 'module' });
     const client = (async () => {
-      const c = new PortrayalClient(worker);
-      await c.init(
-        cat.rules,
-        cat.hostLua,
-        new URL('assets/s101/glue.wasm', document.baseURI).href
-      );
+      const c = new lib.portrayClient.PortrayalClient(worker);
+      await c.init(cat.rules, cat.hostLua, lib.luaWasm);
       return c;
     })();
     // A worker that failed answers nothing again: the next portrayal starts a new one.

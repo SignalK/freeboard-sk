@@ -7,20 +7,30 @@ import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
 import type VectorImageLayer from 'ol/layer/VectorImage';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
-import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
+import {
+  AUGMENTED_RENDER_BUFFER,
+  type Catalogue,
+  type Stylist
+} from '@dirkwa/s-100/render';
 
 import { AppFacade } from 'src/app/app.facade';
 import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
-import { S101ChartLayerComponent } from './layer-s101-chart.component';
+import {
+  S101_RENDER_BUFFER,
+  S101ChartLayerComponent
+} from './layer-s101-chart.component';
+import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 
 /** The parts of the layer the palette runs through. */
 interface LayerInternals {
   chart: () => unknown;
   zIndex: () => number;
   catalogue?: Catalogue;
+  lib?: S100Lib;
   stylist?: Stylist;
   layer?: { changed(): void };
   applyPalette(): void;
@@ -66,6 +76,7 @@ describe('S-101 chart palette', () => {
     redraws = 0;
     layer.layer = { changed: () => redraws++ };
     layer.catalogue = catalogue;
+    layer.lib = testS100Lib;
     layer.applyPalette();
     TestBed.tick();
   });
@@ -200,5 +211,11 @@ describe('S-101 chart depth fills', () => {
     depthZIndex.set(undefined);
     TestBed.tick();
     expect(drawn()).toEqual([['fill', 'line']]);
+  });
+});
+
+describe('S-101 render buffer', () => {
+  it('leaves the room the library says its augmented lines need', () => {
+    expect(S101_RENDER_BUFFER).toBeGreaterThanOrEqual(AUGMENTED_RENDER_BUFFER);
   });
 });

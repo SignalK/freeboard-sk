@@ -13,8 +13,12 @@ import { S101Service } from './s101.service';
 import { S102Service } from './s102.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S102ChartLayerComponent } from './layer-s102-chart.component';
+import { coverageImage } from '@dirkwa/s-100/coverage-fill';
+import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
 import { drawGrids, type SurfaceStyle } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
+import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 
 interface Entry {
   name: string;
@@ -37,7 +41,7 @@ interface Entry {
 interface LayerInternals {
   chart: () => unknown;
   zIndex: () => number;
-  catalogue?: { url: string; cat: Catalogue };
+  catalogue?: { url: string; cat: Catalogue; lib: S100Lib };
   lookups?: { key: string; lookups: unknown[] };
   loaded: Map<string, Entry>;
   contourStyle?: Style;
@@ -65,13 +69,22 @@ describe('S-102 chart palette', () => {
   // What the worker holds for the dataset, which it draws.
   let grids: S102Grid[] = [];
   const drawn = (style: SurfaceStyle) =>
-    drawGrids(grids, 12, style).map((d) => ({
+    drawGrids(
+      { coverageImage, depthContour, gridExtent },
+      grids,
+      12,
+      style
+    ).map((d) => ({
       url: 'data:,',
       extent: d.extent,
       contour: d.contour
     }));
   let worker: {
-    draw: (handle: unknown, style: SurfaceStyle) => Promise<unknown>;
+    draw: (
+      lib: S100Lib,
+      handle: unknown,
+      style: SurfaceStyle
+    ) => Promise<unknown>;
     drop: () => void;
     forget: () => void;
     holds: () => boolean;
@@ -99,7 +112,7 @@ describe('S-102 chart palette', () => {
     s57 = { options: { ...DefaultOptions }, refresh: new Subject<void>() };
     grids = [];
     worker = {
-      draw: (_handle, style) => Promise.resolve(drawn(style)),
+      draw: (_lib, _handle, style) => Promise.resolve(drawn(style)),
       drop: () => undefined,
       forget: () => undefined,
       holds: () => true
@@ -124,7 +137,7 @@ describe('S-102 chart palette', () => {
     ) as unknown as LayerInternals;
     layer.chart = signal(['quebec-s102', {}]);
     layer.zIndex = signal(0);
-    layer.catalogue = { url: 'catalogue', cat: catalogue };
+    layer.catalogue = { url: 'catalogue', cat: catalogue, lib: testS100Lib };
     // The depth shades for the default settings, as the catalogue's rules gave them.
     layer.lookups = { key: '[]', lookups: [] };
     entry = {
@@ -216,7 +229,7 @@ describe('S-102 chart palette', () => {
     entry.grids = [grid];
     const asked: number[] = [];
     const answers: (() => void)[] = [];
-    worker.draw = (_handle, style) => {
+    worker.draw = (_lib, _handle, style) => {
       asked.push(style.safetyDepth);
       return new Promise((resolve) =>
         answers.push(() => resolve(drawn(style)))
@@ -290,7 +303,7 @@ describe('S-102 chart palette', () => {
     changeSettings({ safetyDepth: 2 });
     await settled();
     expect(entry.contour).toHaveLength(0);
-    worker.draw = (_handle, style) => Promise.resolve(drawn(style));
+    worker.draw = (_lib, _handle, style) => Promise.resolve(drawn(style));
     // What a move of the map does.
     internals.update();
     await settled();

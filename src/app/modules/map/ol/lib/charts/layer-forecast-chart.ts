@@ -22,8 +22,7 @@ import type { Subscription } from 'rxjs';
 import { fromLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
-import { nodePosition } from '@dirkwa/s-100/coverage';
-import { Stylist, type Catalogue } from '@dirkwa/s-100/render';
+import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
@@ -35,6 +34,7 @@ import {
   type S102DatasetEntry as DatasetEntry,
   type S102DatasetList as DatasetList
 } from './s102.service';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
 import {
@@ -92,6 +92,8 @@ export interface ForecastCatalogue {
   /** The catalogue's URL, which names it. */
   key: string;
   cat: Catalogue;
+  /** The library the chart provider draws the product with. */
+  lib: S100Lib;
 }
 
 /**
@@ -138,7 +140,7 @@ export abstract class ForecastChartLayer<
       this.stylistFor = {
         key: catalogue.key,
         palette,
-        stylist: new Stylist(catalogue.cat, palette)
+        stylist: new catalogue.lib.render.Stylist(catalogue.cat, palette)
       };
       this.paletteChanged();
     }
@@ -171,6 +173,7 @@ export abstract class ForecastChartLayer<
 
   private mapComponent = inject(MapComponent);
   private s101 = inject(S101Service);
+  private runtime = inject(S100RuntimeService);
   private s57 = inject(S57Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
@@ -371,7 +374,11 @@ export abstract class ForecastChartLayer<
       throw new Error('the chart provider names no portrayal catalogue');
     }
     const key = new URL(list.catalogue, this.listUrl).href;
-    const catalogue = { key, cat: await this.s101.catalogue(key) };
+    const [cat, lib] = await Promise.all([
+      this.s101.catalogue(key),
+      this.runtime.lib(this.listUrl, list.runtime)
+    ]);
+    const catalogue = { key, cat, lib };
     const commit = await this.prepare(catalogue);
     if (!this.current(generation)) {
       return;
@@ -452,6 +459,10 @@ export abstract class ForecastChartLayer<
     s: SeriesState<V>,
     views: LonLatExtent[]
   ) {
+    const lib = this.catalogue?.lib;
+    if (!lib) {
+      return;
+    }
     const nodes = drawnNodes(s.series.geometry, this.maxNodes, views);
     if (
       s.failed !== s.nodes &&
@@ -466,7 +477,9 @@ export abstract class ForecastChartLayer<
       let f = s.made.get(node);
       if (!f) {
         f = new Feature(
-          new Point(fromLonLat(nodePosition(s.series.geometry, node)))
+          new Point(
+            fromLonLat(lib.coverage.nodePosition(s.series.geometry, node))
+          )
         );
         f.set('state', s);
         f.set('node', node);
@@ -513,7 +526,12 @@ export abstract class ForecastChartLayer<
         }
         throw new Error(`HTTP ${res.status}`);
       }
+      const lib = this.catalogue?.lib;
+      if (!lib) {
+        throw new Error('no S-100 runtime');
+      }
       const opened = await this.forecasts.open(
+        lib.base,
         this.product,
         new Uint8Array(await res.arrayBuffer())
       );
@@ -559,7 +577,11 @@ export abstract class ForecastChartLayer<
       return;
     }
     for (const [index, s] of entry.series.entries()) {
-      const frame = frameAt(s.series.times, this.instant);
+      const frame = frameAt(
+        s.series.times,
+        this.instant,
+        catalogue.lib.coverage.nearestTime
+      );
       if (frame === s.wanted) {
         continue;
       }

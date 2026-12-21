@@ -9,9 +9,11 @@ import { AppFacade } from 'src/app/app.facade';
 import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { ForecastService, type ForecastSeries } from './forecast.service';
+import { testS100Lib } from './s100-lib.testing';
 import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
+import type { ForecastCatalogue } from './layer-forecast-chart';
 import { adjustedDepths, WaterLevelService } from './water-level.service';
 
 const NOON = '2025-11-17T12:00:00Z';
@@ -102,7 +104,12 @@ describe('S-104 water levels handed to S-102', () => {
               new Promise<WaterLevel>((resolve, reject) =>
                 reads.push({ frame, resolve, reject })
               ),
-            portray: (_key: string, _rules: unknown, xml: string) => {
+            portray: (
+              _runtime: string,
+              _key: string,
+              _rules: unknown,
+              xml: string
+            ) => {
               portrayed.push(xml);
               if (failPortray) {
                 failPortray = false;
@@ -122,7 +129,11 @@ describe('S-104 water levels handed to S-102', () => {
     // The inputs a template would bind; without a map the layer draws nothing itself.
     layer.chart = signal(['s104', { url: '' }, true]);
     layer.zIndex = signal(0);
-    layer.catalogue = { key: 'catalogue', cat: { rules: {}, palettes: {} } };
+    layer.catalogue = {
+      key: 'catalogue',
+      cat: { rules: {}, palettes: {} },
+      lib: testS100Lib
+    };
     entry = {
       handle: { worker: 1, dataset: 0 },
       closed: false,
@@ -268,7 +279,7 @@ interface PaletteInternals {
   chart: () => unknown;
   zIndex: () => number;
   source: { getRevision(): number };
-  stylist(catalogue: { key: string; cat: Catalogue }): Stylist;
+  stylist(catalogue: ForecastCatalogue): Stylist;
 }
 
 describe('S-104 palette', () => {
@@ -280,7 +291,8 @@ describe('S-104 palette', () => {
         Dusk: { CHBLK: '#111111' },
         Night: { CHBLK: '#222222' }
       }
-    } as unknown as Catalogue
+    } as unknown as Catalogue,
+    lib: testS100Lib
   };
   let night: ReturnType<typeof signal<boolean>>;
   let s57: { options: Options };
