@@ -7,6 +7,7 @@ import type { CoverageImage } from '@dirkwa/s-100/coverage-fill';
 import { releaseCanvas } from 'ol/dom';
 
 import { contextKey, reaches, type ScaledEntry } from './s101.service';
+import type { S100Lib, S100RuntimeRef } from './s100-runtime.service';
 import type { Options as S57Options } from './s57.service';
 import type { SurfaceStyle } from './s102-drawing';
 import type {
@@ -21,6 +22,8 @@ export interface S102DatasetList {
   product: string;
   /** The S-102 portrayal catalogue's URL, relative to the list's. */
   catalogue?: string;
+  /** The library to draw with; missing from older chart providers. */
+  runtime?: S100RuntimeRef;
   datasets: S102DatasetEntry[];
 }
 
@@ -129,8 +132,10 @@ export class S102Service {
    * Reads a dataset into the worker, which keeps it; the bytes go to the
    * worker and are gone here. `drop` lets it go.
    */
-  async read(bytes: Uint8Array<ArrayBuffer>): Promise<Surface> {
-    const answer = await this.ask({ id: 0, read: bytes }, [bytes.buffer]);
+  async read(lib: S100Lib, bytes: Uint8Array<ArrayBuffer>): Promise<Surface> {
+    const answer = await this.ask({ id: 0, runtime: lib.base, read: bytes }, [
+      bytes.buffer
+    ]);
     if (!answer.surface || answer.worker === undefined) {
       throw new Error('S-102 dataset not read');
     }
@@ -145,6 +150,7 @@ export class S102Service {
    * that read it is gone, so the surface is read again.
    */
   async draw(
+    lib: S100Lib,
     handle: SurfaceHandle,
     style: SurfaceStyle
   ): Promise<SurfaceImage[]> {
@@ -153,6 +159,7 @@ export class S102Service {
     }
     const answer = await this.ask({
       id: 0,
+      runtime: lib.base,
       draw: { handle: handle.id, style }
     });
     const images: SurfaceImage[] = [];
@@ -195,11 +202,12 @@ export class S102Service {
    * parameters (the mariner's contours, four shades or two).
    */
   lookups(
+    lib: S100Lib,
     key: string,
     cat: Catalogue,
     params: ContextParameter[]
   ): Promise<CoverageLookup[]> {
-    const id = `${key}|${contextKey(params)}`;
+    const id = `${lib.base}|${key}|${contextKey(params)}`;
     let lookups = this.portrayed.get(id);
     if (!lookups) {
       const rules: S102Rules = {
@@ -207,11 +215,14 @@ export class S102Service {
         rules: cat.rules,
         hostLua: cat.hostLua,
         fcLua: cat.fcLua,
-        wasmUri: new URL('assets/s101/glue.wasm', document.baseURI).href
+        wasmUri: lib.luaWasm
       };
-      lookups = this.ask({ id: 0, portray: rules, params }).then(
-        (a) => a.lookups ?? []
-      );
+      lookups = this.ask({
+        id: 0,
+        runtime: lib.base,
+        portray: rules,
+        params
+      }).then((a) => a.lookups ?? []);
       this.portrayed.set(id, lookups);
       lookups.catch(() => this.portrayed.delete(id));
     }

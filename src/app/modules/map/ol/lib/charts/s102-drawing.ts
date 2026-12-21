@@ -1,7 +1,6 @@
 // Drawing an S-102 surface: the depth shades as an image, and the safety
 // contour. Free of the page, so the S-102 worker runs it.
-import { coverageImage, type CoverageImage } from '@dirkwa/s-100/coverage-fill';
-import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
+import type { CoverageImage } from '@dirkwa/s-100/coverage-fill';
 import type { CoverageLookup } from '@dirkwa/s-100/instructions';
 import type { S102Grid } from '@dirkwa/s-100/s102';
 
@@ -39,8 +38,16 @@ export interface GridDrawing {
   contour: [number, number][][];
 }
 
+/** The library functions a drawing takes, from the chart provider's runtime. */
+export interface DrawingLib {
+  coverageImage: typeof import('@dirkwa/s-100/coverage-fill').coverageImage;
+  depthContour: typeof import('@dirkwa/s-100/depth').depthContour;
+  gridExtent: typeof import('@dirkwa/s-100/depth').gridExtent;
+}
+
 /** Draws each grid of a surface in `style`. */
 export function drawGrids(
+  lib: DrawingLib,
   grids: S102Grid[],
   verticalDatum: number,
   style: SurfaceStyle
@@ -51,15 +58,15 @@ export function drawGrids(
       : undefined;
     const drawn = depth ? { ...grid, depth } : grid;
     return {
-      image: coverageImage(
+      image: lib.coverageImage(
         drawn.depth,
         drawn.columns,
         drawn.rows,
         style.lookups,
         style.palette
       ),
-      extent: gridExtent(drawn),
-      contour: depthContour(drawn, style.safetyDepth)
+      extent: lib.gridExtent(drawn),
+      contour: lib.depthContour(drawn, style.safetyDepth)
     };
   });
 }

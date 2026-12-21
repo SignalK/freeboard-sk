@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
-import { nearestTime, type CoverageGeometry } from '@dirkwa/s-100/coverage';
+import type { CoverageGeometry, nearestTime } from '@dirkwa/s-100/coverage';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import { ChartTimeDimension } from 'src/app/types';
@@ -28,13 +28,21 @@ export interface ForecastHandle {
   dataset: number;
 }
 
+/** `runtime`: the folder of the chart provider's S-100 runtime to read and portray with. */
 export type ForecastRequest =
-  | { op: 'open'; id: number; product: ForecastProduct; bytes: Uint8Array }
+  | {
+      op: 'open';
+      id: number;
+      runtime: string;
+      product: ForecastProduct;
+      bytes: Uint8Array;
+    }
   | { op: 'read'; id: number; handle: number; series: number; time: number }
   | { op: 'close'; handle: number }
   | {
       op: 'portray';
       id: number;
+      runtime: string;
       /** Names the catalogue: its rules are loaded again only when it changes. */
       key: string;
       rules: Record<string, string>;
@@ -177,12 +185,13 @@ export class ForecastService {
 
   /** Opens a dataset; the bytes go to the worker and are gone here. */
   async open(
+    runtime: string,
     product: ForecastProduct,
     bytes: Uint8Array
   ): Promise<OpenForecast> {
     const worker = this.reader();
     const reply = await this.ask(
-      (id) => ({ op: 'open', id, product, bytes }),
+      (id) => ({ op: 'open', id, runtime, product, bytes }),
       [bytes.buffer as ArrayBuffer]
     );
     return {
@@ -215,6 +224,7 @@ export class ForecastService {
    * document (`xsltDataset`): the drawing items by feature id.
    */
   async portray(
+    runtime: string,
     key: string,
     rules: Record<string, string>,
     xml: string
@@ -222,6 +232,7 @@ export class ForecastService {
     const reply = await this.ask((id) => ({
       op: 'portray',
       id,
+      runtime,
       key,
       rules,
       xml
@@ -297,7 +308,11 @@ const SINGLE_TIME_REACH_MS = 3600000;
  * outside the times by more than half a step: a forecast does not stand for
  * the hours before or after it.
  */
-export function frameAt(times: string[], instant: number): number {
+export function frameAt(
+  times: string[],
+  instant: number,
+  nearest: typeof nearestTime
+): number {
   if (times.length === 0) {
     return -1;
   }
@@ -310,5 +325,5 @@ export function frameAt(times: string[], instant: number): number {
   if (instant < first - reach || instant > last + reach) {
     return -1;
   }
-  return nearestTime(times, instant);
+  return nearest(times, instant);
 }

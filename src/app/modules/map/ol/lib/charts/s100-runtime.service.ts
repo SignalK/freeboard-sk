@@ -1,0 +1,176 @@
+import { Injectable, inject } from '@angular/core';
+import Feature from 'ol/Feature';
+import Circle from 'ol/geom/Circle';
+import LineString from 'ol/geom/LineString';
+import MultiLineString from 'ol/geom/MultiLineString';
+import MultiPoint from 'ol/geom/MultiPoint';
+import Point from 'ol/geom/Point';
+import Polygon from 'ol/geom/Polygon';
+import { fromLonLat, toLonLat } from 'ol/proj';
+import { Fill, Icon, Stroke, Style, Text } from 'ol/style';
+import type { OpenLayersParts, RuntimeManifest } from '@dirkwa/s-100/runtime';
+
+import { AppFacade } from 'src/app/app.facade';
+
+/**
+ * The `@dirkwa/s-100` runtime an S-100 chart's cell or dataset list names:
+ * the library release the chart provider packs its catalogues with, built
+ * for loading at run time. Freeboard draws with it instead of bundling the
+ * library, so a drawing fix arrives with the chart provider.
+ */
+export interface S100RuntimeRef {
+  api: number;
+  version: string;
+  /** The folder of runtime.json and the modules, relative to the list's URL. */
+  url: string;
+}
+
+/** The runtime APIs (library major versions) this Freeboard draws with. */
+export const SUPPORTED_RUNTIME_APIS: readonly number[] = [1];
+
+/** The library modules the page draws with, loaded from one runtime. */
+export interface S100Lib {
+  /** The runtime's folder: workers load their modules from here. */
+  base: string;
+  /** The portrayal worker (the library's `worker` module). */
+  workerUrl: string;
+  /** The Lua engine's WebAssembly. */
+  luaWasm: string;
+  render: typeof import('@dirkwa/s-100/render');
+  instructions: typeof import('@dirkwa/s-100/instructions');
+  coverage: typeof import('@dirkwa/s-100/coverage');
+  coverageFill: typeof import('@dirkwa/s-100/coverage-fill');
+  xslt: typeof import('@dirkwa/s-100/xslt');
+  portrayClient: typeof import('@dirkwa/s-100/portray-client');
+}
+
+/** Why an S-100 chart cannot be drawn with the runtime its provider names. */
+export class S100RuntimeError extends Error {}
+
+/**
+ * The runtime's folder for a list at `listUrl`: only on the page's own
+ * origin, since Freeboard runs its code and starts its workers, and only
+ * of an API this Freeboard knows.
+ */
+export function runtimeBase(
+  listUrl: string,
+  runtime: S100RuntimeRef | undefined,
+  origin: string
+): string {
+  if (!runtime) {
+    throw new S100RuntimeError(
+      'S-100 charts need a newer chart provider: update signalk-charts-provider-simple.'
+    );
+  }
+  if (!SUPPORTED_RUNTIME_APIS.includes(runtime.api)) {
+    throw new S100RuntimeError(
+      runtime.api > Math.max(...SUPPORTED_RUNTIME_APIS)
+        ? 'S-100 charts need a newer Freeboard: the chart provider draws them with a newer library.'
+        : 'S-100 charts need a newer chart provider: update signalk-charts-provider-simple.'
+    );
+  }
+  const base = new URL(runtime.url, new URL(listUrl, origin));
+  if (base.origin !== origin) {
+    throw new S100RuntimeError(
+      `S-100 runtime refused: ${base.origin} is not this server.`
+    );
+  }
+  return base.href;
+}
+
+const OPEN_LAYERS: OpenLayersParts = {
+  Feature,
+  Circle,
+  LineString,
+  MultiLineString,
+  MultiPoint,
+  Point,
+  Polygon,
+  fromLonLat,
+  toLonLat,
+  Fill,
+  Icon,
+  Stroke,
+  Style,
+  Text
+};
+
+/** Loads a runtime module by its URL, out of the bundler's reach. */
+const importUrl = (url: string): Promise<unknown> =>
+  import(/* @vite-ignore */ url);
+
+/**
+ * Loads the S-100 runtime each chart's provider names, once per runtime, and
+ * tells the user once why a chart is not drawn.
+ */
+@Injectable({ providedIn: 'root' })
+export class S100RuntimeService {
+  private app = inject(AppFacade);
+  private libs = new Map<string, Promise<S100Lib>>();
+  private told = new Set<string>();
+  /** Replaced in tests, which cannot import a URL. */
+  importModule: (url: string) => Promise<unknown> = importUrl;
+
+  /** The library to draw a chart with, from its list's `runtime`. */
+  async lib(
+    listUrl: string,
+    runtime: S100RuntimeRef | undefined
+  ): Promise<S100Lib> {
+    let base: string;
+    try {
+      base = runtimeBase(listUrl, runtime, location.origin);
+    } catch (err: unknown) {
+      this.tell(err);
+      throw err;
+    }
+    let lib = this.libs.get(base);
+    if (!lib) {
+      lib = this.load(base);
+      this.libs.set(base, lib);
+      lib.catch(() => this.libs.delete(base));
+    }
+    return lib;
+  }
+
+  private async load(base: string): Promise<S100Lib> {
+    const res = await fetch(new URL('runtime.json', base));
+    if (!res.ok) {
+      throw new Error(`S-100 runtime: HTTP ${res.status}`);
+    }
+    const manifest = (await res.json()) as RuntimeManifest;
+    const module = <T>(name: string) =>
+      this.importModule(new URL(`${name}.js`, base).href) as Promise<T>;
+    const ol = await module<{
+      useOpenLayers: (parts: OpenLayersParts) => void;
+    }>('ol');
+    ol.useOpenLayers(OPEN_LAYERS);
+    const [render, instructions, coverage, coverageFill, xslt, portrayClient] =
+      await Promise.all([
+        module<S100Lib['render']>('render'),
+        module<S100Lib['instructions']>('instructions'),
+        module<S100Lib['coverage']>('coverage'),
+        module<S100Lib['coverageFill']>('coverage-fill'),
+        module<S100Lib['xslt']>('xslt'),
+        module<S100Lib['portrayClient']>('portray-client')
+      ]);
+    return {
+      base,
+      workerUrl: new URL('worker.js', base).href,
+      luaWasm: new URL(manifest.luaWasm, base).href,
+      render,
+      instructions,
+      coverage,
+      coverageFill,
+      xslt,
+      portrayClient
+    };
+  }
+
+  private tell(err: unknown) {
+    if (!(err instanceof S100RuntimeError) || this.told.has(err.message)) {
+      return;
+    }
+    this.told.add(err.message);
+    this.app.showMessage(err.message, false, 10000);
+  }
+}

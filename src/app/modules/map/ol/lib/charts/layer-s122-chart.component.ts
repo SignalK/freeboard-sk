@@ -22,11 +22,7 @@ import type Map from 'ol/Map';
 import type { Subscription } from 'rxjs';
 
 import type { DrawItem } from '@dirkwa/s-100/instructions';
-import {
-  buildGmlFeatures,
-  Stylist,
-  type Catalogue
-} from '@dirkwa/s-100/render';
+import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
@@ -38,6 +34,7 @@ import {
   type S102DatasetList as DatasetList
 } from './s102.service';
 import { S101_DETAILS, type S101Names } from './s101-details';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import { S101Service, s101Palette } from './s101.service';
 import { featuresToDraw, fishingOnly, gmlDetails } from './s122';
 import { S57Service } from './s57.service';
@@ -48,6 +45,8 @@ const FISHING_ONLY = 's122FishingOnly';
 interface S122Catalogue {
   key: string;
   cat: Catalogue;
+  /** The library the chart provider draws the product with. */
+  lib: S100Lib;
 }
 
 // ** Freeboard S-122 Chart: marine protected areas, as the S-122 catalogue's Lua rules draw them **
@@ -63,6 +62,7 @@ export class S122ChartLayerComponent implements OnDestroy {
 
   private mapComponent = inject(MapComponent);
   private s101 = inject(S101Service);
+  private runtime = inject(S100RuntimeService);
   private s57 = inject(S57Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
@@ -203,7 +203,11 @@ export class S122ChartLayerComponent implements OnDestroy {
       throw new Error('the chart provider names no portrayal catalogue');
     }
     const key = new URL(list.catalogue, this.listUrl).href;
-    const catalogue = { key, cat: await this.s101.catalogue(key) };
+    const [cat, lib] = await Promise.all([
+      this.s101.catalogue(key),
+      this.runtime.lib(this.listUrl, list.runtime)
+    ]);
+    const catalogue = { key, cat, lib };
     if (!this.current(generation)) {
       return;
     }
@@ -264,6 +268,7 @@ export class S122ChartLayerComponent implements OnDestroy {
       throw new Error(`HTTP ${res.status}`);
     }
     const { ds: gml, instructions } = await this.s101.portrayGml(
+      catalogue.lib,
       catalogue.key,
       catalogue.cat,
       await res.text()
@@ -282,7 +287,8 @@ export class S122ChartLayerComponent implements OnDestroy {
       const mine = new globalThis.Map<string, string>(
         own === undefined ? [] : [[f.id, own]]
       );
-      for (const built of buildGmlFeatures([f], mine).features) {
+      for (const built of catalogue.lib.render.buildGmlFeatures([f], mine)
+        .features) {
         built.set(S101_DETAILS, details, true);
         built.set(FISHING_ONLY, fishing, true);
         features.push(built);
@@ -302,7 +308,7 @@ export class S122ChartLayerComponent implements OnDestroy {
       this.stylistFor?.key !== catalogue.key ||
       this.stylistFor.palette !== palette
     ) {
-      const stylist = new Stylist(catalogue.cat, palette);
+      const stylist = new catalogue.lib.render.Stylist(catalogue.cat, palette);
       stylist.onPatternReady = () => this.source.changed();
       this.stylistFor = { key: catalogue.key, palette, stylist };
     }

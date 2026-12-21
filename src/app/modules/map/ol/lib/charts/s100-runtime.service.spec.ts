@@ -1,0 +1,138 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Feature from 'ol/Feature';
+
+import { AppFacade } from 'src/app/app.facade';
+import {
+  runtimeBase,
+  S100RuntimeError,
+  S100RuntimeService
+} from './s100-runtime.service';
+
+const ORIGIN = 'http://boat.local:3000';
+const LIST = '/signalk/v1/api/resources/charts/noumea/cells';
+const RUNTIME = {
+  api: 1,
+  version: '1.6.0',
+  url: '/signalk-charts-provider-simple/s100-runtime/1.6.0/'
+};
+const BASE = `${ORIGIN}${RUNTIME.url}`;
+
+describe('runtimeBase', () => {
+  it("resolves the runtime's folder against the list", () => {
+    expect(runtimeBase(LIST, RUNTIME, ORIGIN)).toBe(BASE);
+    expect(
+      runtimeBase(`${ORIGIN}${LIST}`, { ...RUNTIME, url: '../../rt/' }, ORIGIN)
+    ).toBe(`${ORIGIN}/signalk/v1/api/resources/rt/`);
+  });
+
+  it('asks for a newer chart provider when the list names no runtime', () => {
+    expect(() => runtimeBase(LIST, undefined, ORIGIN)).toThrow(
+      /newer chart provider/
+    );
+  });
+
+  it('asks for a newer Freeboard when the runtime is of a newer API', () => {
+    expect(() => runtimeBase(LIST, { ...RUNTIME, api: 2 }, ORIGIN)).toThrow(
+      /newer Freeboard/
+    );
+  });
+
+  it('refuses a runtime on another origin', () => {
+    expect(() =>
+      runtimeBase(
+        LIST,
+        { ...RUNTIME, url: 'http://elsewhere/s100-runtime/1.6.0/' },
+        ORIGIN
+      )
+    ).toThrow(S100RuntimeError);
+  });
+});
+
+describe('S100RuntimeService', () => {
+  let service: S100RuntimeService;
+  let messages: string[];
+  let imported: string[];
+  let given: Record<string, unknown> | undefined;
+
+  beforeEach(() => {
+    messages = [];
+    imported = [];
+    given = undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: URL) =>
+        Promise.resolve(
+          url.href.endsWith('runtime.json')
+            ? new Response(
+                JSON.stringify({
+                  api: 1,
+                  version: '1.6.0',
+                  modules: [],
+                  luaWasm: 'glue.wasm'
+                })
+              )
+            : new Response('', { status: 404 })
+        )
+      )
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: AppFacade,
+          useValue: { showMessage: (text: string) => messages.push(text) }
+        }
+      ]
+    });
+    service = TestBed.inject(S100RuntimeService);
+    service.importModule = (url) => {
+      imported.push(url);
+      const name = url.slice(url.lastIndexOf('/') + 1);
+      return Promise.resolve(
+        name === 'ol.js'
+          ? {
+              useOpenLayers: (parts: Record<string, unknown>) => (given = parts)
+            }
+          : { name }
+      );
+    };
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
+  });
+
+  it("loads the runtime's modules once, after giving it the page's OpenLayers", async () => {
+    const list = `${location.origin}${LIST}`;
+    const [a, b] = await Promise.all([
+      service.lib(list, RUNTIME),
+      service.lib(list, RUNTIME)
+    ]);
+    expect(a).toBe(b);
+    const base = `${location.origin}${RUNTIME.url}`;
+    expect(imported[0]).toBe(`${base}ol.js`);
+    expect(imported).toHaveLength(7);
+    expect(given?.['Feature']).toBe(Feature);
+    expect(a.base).toBe(base);
+    expect(a.workerUrl).toBe(`${base}worker.js`);
+    expect(a.luaWasm).toBe(`${base}glue.wasm`);
+    expect(a.render).toEqual({ name: 'render.js' });
+  });
+
+  it('tells the user once why charts are not drawn', async () => {
+    const list = `${location.origin}${LIST}`;
+    await expect(service.lib(list, undefined)).rejects.toThrow();
+    await expect(service.lib(list, undefined)).rejects.toThrow();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatch(/signalk-charts-provider-simple/);
+  });
+
+  it('loads a runtime again after a failed load', async () => {
+    const list = `${location.origin}${LIST}`;
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('', { status: 404 }));
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(/HTTP 404/);
+    await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});

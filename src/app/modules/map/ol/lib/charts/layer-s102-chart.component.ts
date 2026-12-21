@@ -26,7 +26,7 @@ import { fromLonLat, toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
 import type { CoverageLookup } from '@dirkwa/s-100/instructions';
-import { scaleAt, type Catalogue } from '@dirkwa/s-100/render';
+import type { Catalogue } from '@dirkwa/s-100/render';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
@@ -34,6 +34,7 @@ import { chartNightMode } from './chart-night-mode';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import {
   cellsInPanes,
   contextKey,
@@ -117,6 +118,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private s57 = inject(S57Service);
   private s102 = inject(S102Service);
   private s101 = inject(S101Service);
+  private runtime = inject(S100RuntimeService);
   private waterLevels = inject(WaterLevelService);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
@@ -127,7 +129,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private contourStyle?: Style;
   private datasets: S102DatasetEntry[] = [];
   private listUrl = '';
-  private catalogue?: { url: string; cat: Catalogue };
+  private catalogue?: { url: string; cat: Catalogue; lib: S100Lib };
   /** The depth shades the catalogue gave for the context parameters keyed. */
   private lookups?: { key: string; lookups: CoverageLookup[] };
   private loaded = new globalThis.Map<string, LoadedDataset | Promise<void>>();
@@ -278,11 +280,14 @@ export class S102ChartLayerComponent implements OnDestroy {
       throw new Error('the chart provider names no portrayal catalogue');
     }
     const url = new URL(list.catalogue, this.listUrl).href;
-    const cat = await this.s101.catalogue(url);
+    const [cat, lib] = await Promise.all([
+      this.s101.catalogue(url),
+      this.runtime.lib(this.listUrl, list.runtime)
+    ]);
     if (!this.current(generation)) {
       return;
     }
-    this.catalogue = { url, cat };
+    this.catalogue = { url, cat, lib };
     this.datasets = list.datasets;
     this.update();
   }
@@ -303,7 +308,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       return this.lookups.lookups;
     }
     const generation = this.generation;
-    this.s102.lookups(catalogue.url, catalogue.cat, params).then(
+    this.s102.lookups(catalogue.lib, catalogue.url, catalogue.cat, params).then(
       (lookups) => {
         if (!this.current(generation) || this.lookups?.key === key) {
           return;
@@ -318,6 +323,10 @@ export class S102ChartLayerComponent implements OnDestroy {
 
   /** What each pane showing the chart sees: its extent in lon/lat and its scale. */
   private paneViews(): PaneView[] {
+    const lib = this.catalogue?.lib;
+    if (!lib) {
+      return [];
+    }
     const maps = [
       this.mapComponent.getMap(),
       ...[...this.twins].map((t) => t.getMapInternal())
@@ -336,7 +345,10 @@ export class S102ChartLayerComponent implements OnDestroy {
             'EPSG:3857',
             'EPSG:4326'
           ),
-          scale: scaleAt(res, toLonLat(view.getCenter() ?? [0, 0])[1])
+          scale: lib.render.scaleAt(
+            res,
+            toLonLat(view.getCenter() ?? [0, 0])[1]
+          )
         }
       ];
     });
@@ -450,7 +462,12 @@ export class S102ChartLayerComponent implements OnDestroy {
       // Panning back loads a dataset left out here again.
       const read = await this.reads.runIfWanted(
         () => this.current(generation) && this.wanted.has(dataset.name),
-        () => this.s102.read(bytes)
+        () => {
+          const lib = this.catalogue?.lib;
+          return lib
+            ? this.s102.read(lib, bytes)
+            : Promise.reject(new Error('no S-100 runtime'));
+        }
       );
       if (!this.current(generation)) {
         if (read) {
@@ -542,8 +559,9 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     const settings = this.s57.options;
     const lookups = this.currentLookups();
-    const palettes = this.catalogue?.cat.palettes;
-    if (!lookups || !palettes) {
+    const catalogue = this.catalogue;
+    const palettes = catalogue?.cat.palettes;
+    if (!lookups || !catalogue || !palettes) {
       return false;
     }
     // Drawn in the palette of the S-101 charts beside them.
@@ -591,7 +609,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       }
       entry.drawing = true;
       this.s102
-        .draw(entry.handle, style)
+        .draw(catalogue.lib, entry.handle, style)
         .then(
           (images) =>
             this.place(entry, request, generation, images, contourStyle),

@@ -8,7 +8,6 @@ import { Circle, Fill, Style } from 'ol/style';
 
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 import type { WaterLevel } from '@dirkwa/s-100/s104';
-import { xsltDataset } from '@dirkwa/s-100/xslt';
 
 import { AppFacade } from 'src/app/app.facade';
 import type { ForecastSeries } from './forecast.service';
@@ -108,9 +107,10 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
     const fresh = [...new Set(shown.values())].filter((t) => !known.has(t));
     if (fresh.length) {
       const items = await this.forecasts.portray(
+        catalogue.lib.base,
         catalogue.key,
         catalogue.cat.rules,
-        xsltDataset(
+        catalogue.lib.xslt.xsltDataset(
           fresh.map((text, i) => ({
             id: String(i),
             code: 'WaterLevel',
