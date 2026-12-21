@@ -1984,35 +1984,6 @@ failure looks unrelated to Freeboard.
 run `build:helper` alongside `build:web`). The helper compiles to `plugin/`, which is
 what `main` resolves to.
 
-### `externalDependencies` also reaches Vite's prebundle under `ng serve`
-
-**The trap.** `angular.json` marks some Node built-ins (`url`, `module`, `fs`, …) as
-`externalDependencies`, because wasmoon, the Lua engine behind S-101 charts,
-references them and `ng build` cannot resolve them otherwise. Under `ng serve`,
-Angular hands the same list to Vite's dependency prebundler. There it overrides
-each package's own browser mapping: geotiff, under OpenLayers, maps `url` and
-`fs` to `false` for browsers. The prebundled chunks then keep a bare
-`import ... from "url"`, and the app dies at load with *Failed to resolve module
-specifier "url"*. `ng build` is unaffected, so CI stays green (#1603).
-
-The fix is the `dev-server` build configuration, which empties the list. The
-development serve target combines it with `build:development`. Vite then stubs
-the built-ins itself (`browser-external:url`). The config looks like dead weight
-and JSON can't hold a comment to say otherwise. Folding the serve target back to
-plain `build:development` brings the crash back.
-
-**What to do instead.**
-
-- **Keep `dev-server` on the development serve target.** When you add a package
-  that needs a new `externalDependencies` entry, run `npm start` as well as
-  `build:web`. Only the dev server shows this failure.
-- **Don't add `dev-server` to `ng serve -c production`.** Script optimization
-  turns prebundling off there, so esbuild bundles `node_modules` and needs the
-  externals, just as `ng build` does.
-- **A development serve without prebundling won't build.** That covers
-  `--no-prebundle` and a disabled Angular cache. With no list, esbuild can't
-  resolve wasmoon's `url`. Leave prebundling on.
-
 ---
 
 ## When submitting a PR
