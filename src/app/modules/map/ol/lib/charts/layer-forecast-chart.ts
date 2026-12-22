@@ -528,6 +528,10 @@ export abstract class ForecastChartLayer<
       opening === this.openings &&
       this.openingOf.get(dataset.name) === ticket;
     try {
+      const lib = this.catalogue?.lib;
+      if (!lib) {
+        throw new Error('no S-100 runtime');
+      }
       const res = await fetch(new URL(dataset.file, this.listUrl).href);
       if (!res.ok) {
         if (res.status === 404 && owned() && !this.missing.has(dataset.file)) {
@@ -537,15 +541,12 @@ export abstract class ForecastChartLayer<
         }
         throw new Error(`HTTP ${res.status}`);
       }
-      const lib = this.catalogue?.lib;
-      if (!lib) {
-        throw new Error('no S-100 runtime');
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!owned()) {
+        // The runtime it was fetched for may be gone: its bytes go to no other.
+        return;
       }
-      const opened = await this.forecasts.open(
-        lib.base,
-        this.product,
-        new Uint8Array(await res.arrayBuffer())
-      );
+      const opened = await this.forecasts.open(lib.base, this.product, bytes);
       if (!owned() || !this.datasets.some((d) => d.name === dataset.name)) {
         this.forecasts.close(opened.handle);
         if (owned()) {
