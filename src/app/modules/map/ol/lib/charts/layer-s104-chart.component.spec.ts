@@ -261,6 +261,60 @@ describe('S-104 water levels handed to S-102', () => {
     expect(portrayed.length).toBe(3);
   });
 
+  it('runs the label rules again with another runtime', async () => {
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    expect(portrayed.length).toBe(1);
+
+    layer.catalogue = {
+      key: 'catalogue',
+      cat: { rules: {}, palettes: {} },
+      lib: { ...testS100Lib, base: 'http://localhost/s100-runtime/other/' }
+    };
+    showAt(ONE);
+    reads[1].resolve(level(1));
+    await settle();
+    expect(portrayed.length).toBe(2);
+  });
+
+  it('closes the datasets opened with the runtime a refreshed list replaces', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      generation: number;
+      s101: unknown;
+      runtime: unknown;
+      start(generation: number): Promise<void>;
+    };
+    const other = {
+      ...testS100Lib,
+      base: 'http://localhost/s100-runtime/other/'
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    internals.s101 = {
+      catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
+    };
+    internals.runtime = { lib: () => Promise.resolve(other) };
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            catalogue: 'catalogue',
+            datasets: [{ name: 'dataset' }]
+          })
+        )
+      );
+    try {
+      await internals.start(internals.generation);
+    } finally {
+      globalThis.fetch = fetched;
+    }
+    expect(entry.closed).toBe(true);
+    expect(layer.loaded.size).toBe(0);
+    expect((layer.catalogue as ForecastCatalogue).lib).toBe(other);
+  });
+
   it('keeps the noon water level when the 13:00 read fails', async () => {
     showAt(NOON);
     reads[0].resolve(level(1));
