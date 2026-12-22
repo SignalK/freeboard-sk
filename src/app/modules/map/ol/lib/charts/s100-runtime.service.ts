@@ -48,6 +48,25 @@ export interface S100Lib {
 export class S100RuntimeError extends Error {}
 
 /**
+ * How long a runtime may take to load. A load that never settles would
+ * otherwise be shared by every later request for the same runtime.
+ */
+const RUNTIME_LOAD_TIMEOUT_MS = 30000;
+
+/** `promise`, or `timedOut()` as its failure once `ms` have passed without it settling. */
+export function within<T>(
+  promise: Promise<T>,
+  ms: number,
+  timedOut: () => Error
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(timedOut()), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
  * A browser keeps a module import that failed failed until the page is
  * loaded again, so asking again later does not help.
  */
@@ -125,6 +144,8 @@ export class S100RuntimeService {
   private told = new Set<string>();
   /** Replaced in tests, which cannot import a URL. */
   importModule: (url: string) => Promise<unknown> = importUrl;
+  /** Replaced in tests. */
+  loadTimeoutMs = RUNTIME_LOAD_TIMEOUT_MS;
 
   /** The library to draw a chart with, from its list's `runtime`. */
   async lib(
@@ -140,7 +161,14 @@ export class S100RuntimeService {
     }
     let lib = this.libs.get(base);
     if (!lib) {
-      lib = this.load(base);
+      lib = within(
+        this.load(base),
+        this.loadTimeoutMs,
+        () =>
+          new S100RuntimeError(
+            "S-100 charts: the chart provider's library did not answer."
+          )
+      );
       this.libs.set(base, lib);
       lib.catch((err: unknown) => {
         this.libs.delete(base);

@@ -165,6 +165,19 @@ describe('S100RuntimeService', () => {
     await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
   });
 
+  it('gives up on a runtime that never loads, and asks again later', async () => {
+    const list = `${location.origin}${LIST}`;
+    const importModule = service.importModule;
+    service.importModule = () => new Promise(() => undefined);
+    service.loadTimeoutMs = 10;
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(S100RuntimeError);
+    expect(messages).toEqual([
+      "S-100 charts: the chart provider's library did not answer."
+    ]);
+    service.importModule = importModule;
+    await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
+  });
+
   it('tells the user to reload the page when a module does not load', async () => {
     const list = `${location.origin}${LIST}`;
     service.importModule = () => Promise.reject(new TypeError('import failed'));
