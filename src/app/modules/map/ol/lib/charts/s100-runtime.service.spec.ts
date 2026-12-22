@@ -135,4 +135,30 @@ describe('S100RuntimeService', () => {
     await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it('tells the user to reload the page when a module does not load', async () => {
+    const list = `${location.origin}${LIST}`;
+    service.importModule = () => Promise.reject(new TypeError('import failed'));
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow('import failed');
+    expect(messages).toEqual([
+      "S-100 charts could not load the chart provider's library: reload the page."
+    ]);
+  });
+
+  it('refuses a Lua engine on another origin', async () => {
+    const list = `${location.origin}${LIST}`;
+    vi.mocked(fetch).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          api: 1,
+          version: '1.6.0',
+          modules: [],
+          luaWasm: 'http://elsewhere/glue.wasm'
+        })
+      )
+    );
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(S100RuntimeError);
+    expect(imported).toEqual([]);
+    expect(messages[0]).toMatch(/elsewhere/);
+  });
 });
