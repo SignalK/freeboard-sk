@@ -52,6 +52,11 @@ import {
 const LIVE_CHECK_MS = 60000;
 /** `wanted` of a series whose last read failed: any frame is read again. */
 const READ_AGAIN = -2;
+/**
+ * How long a refreshed list waits for its catalogue and runtime: one that
+ * never answers must not keep withdrawn datasets drawn.
+ */
+const LIST_LOAD_TIMEOUT_MS = 60000;
 interface SeriesState<V> {
   series: ForecastSeries;
   /** The features of the nodes the panes show, in the order of `nodes`. */
@@ -76,6 +81,22 @@ interface LoadedDataset<V> {
   series: SeriesState<V>[];
   /** Closed with its list or its reader: a read still under way is dropped. */
   closed: boolean;
+}
+
+/** `promise`, or a failure once `ms` have passed without it settling. */
+export function within<T>(
+  promise: Promise<T>,
+  ms: number,
+  what: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error(`${what}: no answer in ${ms / 1000} s`)),
+      ms
+    );
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -382,17 +403,21 @@ export abstract class ForecastChartLayer<
     if (!this.current(generation)) {
       return;
     }
-    if (!list.catalogue) {
-      throw new Error('the chart provider names no portrayal catalogue');
-    }
-    const key = new URL(list.catalogue, listUrl).href;
     let catalogue: ForecastCatalogue;
     let commit: () => void;
     try {
-      const [cat, lib] = await Promise.all([
-        this.s101.catalogue(key),
-        this.runtime.lib(listUrl, list.runtime)
-      ]);
+      if (!list.catalogue) {
+        throw new Error('the chart provider names no portrayal catalogue');
+      }
+      const key = new URL(list.catalogue, listUrl).href;
+      const [cat, lib] = await within(
+        Promise.all([
+          this.s101.catalogue(key),
+          this.runtime.lib(listUrl, list.runtime)
+        ]),
+        LIST_LOAD_TIMEOUT_MS,
+        'catalogue and runtime'
+      );
       catalogue = { key, cat, lib };
       commit = await this.prepare(catalogue);
     } catch (err) {
