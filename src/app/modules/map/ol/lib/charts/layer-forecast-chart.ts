@@ -34,7 +34,11 @@ import {
   type S102DatasetEntry as DatasetEntry,
   type S102DatasetList as DatasetList
 } from './s102.service';
-import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
+import {
+  S100RuntimeService,
+  within,
+  type S100Lib
+} from './s100-runtime.service';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
 import {
@@ -56,7 +60,7 @@ const READ_AGAIN = -2;
  * How long a refreshed list waits for its catalogue and runtime: one that
  * never answers must not keep withdrawn datasets drawn.
  */
-const LIST_LOAD_TIMEOUT_MS = 60000;
+export const LIST_LOAD_TIMEOUT_MS = 60000;
 interface SeriesState<V> {
   series: ForecastSeries;
   /** The features of the nodes the panes show, in the order of `nodes`. */
@@ -81,22 +85,6 @@ interface LoadedDataset<V> {
   series: SeriesState<V>[];
   /** Closed with its list or its reader: a read still under way is dropped. */
   closed: boolean;
-}
-
-/** `promise`, or a failure once `ms` have passed without it settling. */
-export function within<T>(
-  promise: Promise<T>,
-  ms: number,
-  what: string
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`${what}: no answer in ${ms / 1000} s`)),
-      ms
-    );
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -416,7 +404,10 @@ export abstract class ForecastChartLayer<
           this.runtime.lib(listUrl, list.runtime)
         ]),
         LIST_LOAD_TIMEOUT_MS,
-        'catalogue and runtime'
+        () =>
+          new Error(
+            `catalogue and runtime: no answer in ${LIST_LOAD_TIMEOUT_MS / 1000} s`
+          )
       );
       catalogue = { key, cat, lib };
       commit = await this.prepare(catalogue);

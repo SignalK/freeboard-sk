@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 import type { WaterLevel } from '@dirkwa/s-100/s104';
@@ -14,7 +14,7 @@ import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
 import type { ForecastCatalogue } from './layer-forecast-chart';
-import { within } from './layer-forecast-chart';
+import { LIST_LOAD_TIMEOUT_MS } from './layer-forecast-chart';
 import { adjustedDepths, WaterLevelService } from './water-level.service';
 
 const NOON = '2025-11-17T12:00:00Z';
@@ -377,11 +377,41 @@ describe('S-104 water levels handed to S-102', () => {
     expect(internals.listVersion).toBe('');
   });
 
-  it('gives up waiting for an answer that never comes', async () => {
-    await expect(
-      within(new Promise(() => undefined), 10, 'runtime')
-    ).rejects.toThrow('runtime: no answer');
-    await expect(within(Promise.resolve(1), 10, 'runtime')).resolves.toBe(1);
+  it('closes a withdrawn dataset when the runtime never answers', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      listVersion: string;
+      generation: number;
+      datasets: { name: string }[];
+      s101: unknown;
+      runtime: unknown;
+      start(generation: number): Promise<void>;
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    internals.listVersion = 'v1';
+    internals.datasets = [{ name: 'dataset' }];
+    internals.s101 = {
+      catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
+    };
+    internals.runtime = { lib: () => new Promise(() => undefined) };
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ catalogue: 'catalogue', datasets: [] }))
+      );
+    vi.useFakeTimers();
+    try {
+      const started = internals.start(internals.generation);
+      const failed = expect(started).rejects.toThrow('no answer');
+      await vi.advanceTimersByTimeAsync(LIST_LOAD_TIMEOUT_MS);
+      await failed;
+    } finally {
+      vi.useRealTimers();
+      globalThis.fetch = fetched;
+    }
+    expect(entry.closed).toBe(true);
+    expect(layer.loaded.size).toBe(0);
+    expect(internals.listVersion).toBe('');
   });
 
   it('gives a dataset fetched before a runtime switch to no reader', async () => {
