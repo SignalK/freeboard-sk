@@ -247,6 +247,8 @@ export class S102ChartLayerComponent implements OnDestroy {
 
   /** The chart now lists its datasets elsewhere: drops what came from the old list. */
   private restart(map: Map, chart: FBChart) {
+    // Reads still waiting on the replaced runtime must not hold up the new one's.
+    this.reads = new TaskQueue();
     this.releaseAll();
     this.failures.clear();
     clearTimeout(this.retryTimer?.handle);
