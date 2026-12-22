@@ -1706,6 +1706,8 @@ function processAISStatus() {
   });
 }
 
+const BASE_STATION_TYPE = { id: -2, name: 'Basestation' };
+
 // process AtoN values
 function processAtoN(id: string, v: PathValue): string {
   let isBaseStation = false;
@@ -1717,9 +1719,7 @@ function processAtoN(id: string, v: PathValue): string {
     d = new SKAtoN();
     d.id = id;
     d.position = null;
-    d.type = isBaseStation
-      ? { id: -2, name: 'Basestation' }
-      : { id: null, name: '' };
+    d.type = isBaseStation ? { ...BASE_STATION_TYPE } : { id: null, name: '' };
     vessels.atons.set(id, d);
   }
   if (v.path === '') {
@@ -1744,6 +1744,10 @@ function processAtoN(id: string, v: PathValue): string {
   }
   // properties
   else {
+    // The NMEA 0183 parser reports a base station as an AtoN without a type
+    if (v.path === 'sensors.ais.class' && v.value === 'BASE') {
+      d.type = { ...BASE_STATION_TYPE };
+    }
     d.properties[v.path] = v.value;
   }
 

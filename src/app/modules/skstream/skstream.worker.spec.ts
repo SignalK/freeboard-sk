@@ -10,7 +10,7 @@ import {
   processVessel,
   timedTrail
 } from './skstream.worker';
-import { SKVessel } from '../skresources/resource-classes';
+import { SKAtoN, SKVessel } from '../skresources/resource-classes';
 import { PathValue, Position } from 'src/app/types';
 import { SKStreamMessage } from 'src/app/types/stream';
 import { TRAIL_DURATION_ALL } from './track-source';
@@ -1386,5 +1386,107 @@ describe('skstream.worker AIS targets — buddy flag', () => {
     deliver(id, position);
     vi.advanceTimersByTime(1000);
     expect(buddyInUpdates.at(-1)).toBe(false);
+  });
+});
+
+// The NMEA 2000 parser reports an AIS base station under `shore.basestations`,
+// the NMEA 0183 parser under `atons` with a transponder class of BASE. Both
+// must get the Basestation type, which selects its symbol (#1635).
+describe('skstream.worker AtoN targets — base stations (#1635)', () => {
+  const position = {
+    path: 'navigation.position',
+    value: { latitude: 36.72, longitude: -2.19 }
+  };
+  const classOf = (value: string) => ({ path: 'sensors.ais.class', value });
+  let atons: Map<string, SKAtoN> | undefined;
+
+  const typeOf = (context: string, ...values: PathValue[]) => {
+    handleStreamEvent({
+      action: 'onMessage',
+      msg: { context, updates: [{ values }] } as unknown as SKStreamMessage
+    });
+    vi.advanceTimersByTime(1000);
+    return atons?.get(context)?.type;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        readyState = 1;
+        close() {}
+        send() {}
+      }
+    );
+    atons = undefined;
+    vi.stubGlobal(
+      'postMessage',
+      vi.fn(
+        (msg: {
+          action?: string;
+          result?: { atons?: Map<string, SKAtoN> };
+        }) => {
+          if (msg.action === 'update') {
+            atons = msg.result?.atons;
+          }
+        }
+      )
+    );
+    dispatchEvent(
+      new MessageEvent('message', {
+        data: {
+          cmd: 'open',
+          options: {
+            url: 'ws://localhost:3000/signalk/v1/stream',
+            config: {
+              units: {},
+              vessels: { aisShowTrack: false },
+              signalk: { maxRadius: 0, atons: true },
+              selections: {}
+            }
+          }
+        }
+      })
+    );
+    // the hello starts the timer that posts the updates
+    handleStreamEvent({
+      action: 'onMessage',
+      msg: {
+        version: '2.0.0',
+        self: 'vessels.urn:mrn:imo:mmsi:000000000'
+      } as unknown as SKStreamMessage
+    });
+  });
+
+  afterEach(() => {
+    dispatchEvent(new MessageEvent('message', { data: { cmd: 'close' } }));
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('recognises a base station reported over NMEA 0183', () => {
+    expect(
+      typeOf('atons.urn:mrn:imo:mmsi:002241062', classOf('BASE'), position)
+    ).toEqual({ id: -2, name: 'Basestation' });
+  });
+
+  it('recognises a base station reported over NMEA 2000', () => {
+    expect(
+      typeOf('shore.basestations.urn:mrn:imo:mmsi:002241062', position)
+    ).toEqual({ id: -2, name: 'Basestation' });
+  });
+
+  it('keeps the reported type of an aid to navigation', () => {
+    const atonType = { id: 13, name: 'Beacon, Port Hand' };
+    expect(
+      typeOf(
+        'atons.urn:mrn:imo:mmsi:992241062',
+        { path: 'atonType', value: atonType },
+        classOf('ATON'),
+        position
+      )
+    ).toEqual(atonType);
   });
 });
