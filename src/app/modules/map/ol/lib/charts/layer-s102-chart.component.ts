@@ -271,18 +271,23 @@ export class S102ChartLayerComponent implements OnDestroy {
   }
 
   private async start(generation: number) {
-    const res = await fetch(this.listUrl);
+    // The runtime is admitted for the list that named it, not for a later one.
+    const listUrl = this.listUrl;
+    const res = await fetch(listUrl);
     if (!res.ok) {
       throw new Error(`dataset list: HTTP ${res.status}`);
     }
     const list = (await res.json()) as S102DatasetList;
+    if (!this.current(generation)) {
+      return;
+    }
     if (!list.catalogue) {
       throw new Error('the chart provider names no portrayal catalogue');
     }
-    const url = new URL(list.catalogue, this.listUrl).href;
+    const url = new URL(list.catalogue, listUrl).href;
     const [cat, lib] = await Promise.all([
       this.s101.catalogue(url),
-      this.runtime.lib(this.listUrl, list.runtime)
+      this.runtime.lib(listUrl, list.runtime)
     ]);
     if (!this.current(generation)) {
       return;
