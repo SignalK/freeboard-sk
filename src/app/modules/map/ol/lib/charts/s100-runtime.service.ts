@@ -76,7 +76,15 @@ export function runtimeBase(
         : 'S-100 charts need a newer chart provider: update signalk-charts-provider-simple.'
     );
   }
-  const base = new URL(runtime.url, new URL(listUrl, origin));
+  const list = new URL(listUrl, origin);
+  if (list.origin !== origin) {
+    // Only this server's lists choose code to run: a list elsewhere could
+    // name any path here.
+    throw new S100RuntimeError(
+      `S-100 charts from ${list.origin} refused: only this server's charts are drawn.`
+    );
+  }
+  const base = new URL(runtime.url, list);
   if (base.origin !== origin) {
     throw new S100RuntimeError(
       `S-100 runtime refused: ${base.origin} is not this server.`
