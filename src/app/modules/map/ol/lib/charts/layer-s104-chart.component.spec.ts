@@ -315,6 +315,37 @@ describe('S-104 water levels handed to S-102', () => {
     expect((layer.catalogue as ForecastCatalogue).lib).toBe(other);
   });
 
+  it('gives a dataset fetched before a runtime switch to no reader', async () => {
+    const internals = layer as unknown as {
+      forecasts: { open?: (...args: unknown[]) => unknown };
+      openDataset(dataset: { name: string; file: string }): Promise<void>;
+      closeAll(): void;
+    };
+    const opened: unknown[] = [];
+    internals.forecasts.open = (...args: unknown[]) => {
+      opened.push(args);
+      return Promise.reject(new Error('not expected'));
+    };
+    let answer: (r: Response) => void = () => undefined;
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      new Promise<Response>((resolve) => (answer = resolve));
+    try {
+      const opening = internals.openDataset({
+        name: 'other',
+        file: 'http://localhost/other.h5'
+      });
+      // A refreshed list named another runtime while the file was on its way.
+      internals.closeAll();
+      answer(new Response(new Uint8Array(4)));
+      await opening;
+    } finally {
+      globalThis.fetch = fetched;
+      delete internals.forecasts.open;
+    }
+    expect(opened).toEqual([]);
+  });
+
   it('keeps the noon water level when the 13:00 read fails', async () => {
     showAt(NOON);
     reads[0].resolve(level(1));
