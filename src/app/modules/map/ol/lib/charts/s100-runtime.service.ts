@@ -48,6 +48,13 @@ export interface S100Lib {
 export class S100RuntimeError extends Error {}
 
 /**
+ * A browser keeps a module import that failed failed until the page is
+ * loaded again, so asking again later does not help.
+ */
+const LOAD_FAILED =
+  "S-100 charts could not load the chart provider's library: reload the page.";
+
+/**
  * The runtime's folder for a list at `listUrl`: only on the page's own
  * origin, since Freeboard runs its code and starts its workers, and only
  * of an API this Freeboard knows.
@@ -127,7 +134,14 @@ export class S100RuntimeService {
     if (!lib) {
       lib = this.load(base);
       this.libs.set(base, lib);
-      lib.catch(() => this.libs.delete(base));
+      lib.catch((err: unknown) => {
+        this.libs.delete(base);
+        this.tell(
+          err instanceof S100RuntimeError
+            ? err
+            : new S100RuntimeError(LOAD_FAILED)
+        );
+      });
     }
     return lib;
   }
@@ -138,6 +152,12 @@ export class S100RuntimeService {
       throw new Error(`S-100 runtime: HTTP ${res.status}`);
     }
     const manifest = (await res.json()) as RuntimeManifest;
+    const luaWasm = new URL(manifest.luaWasm, base);
+    if (luaWasm.origin !== new URL(base).origin) {
+      throw new S100RuntimeError(
+        `S-100 runtime refused: its Lua engine is on ${luaWasm.origin}, not this server.`
+      );
+    }
     const module = <T>(name: string) =>
       this.importModule(new URL(`${name}.js`, base).href) as Promise<T>;
     const ol = await module<{
@@ -156,7 +176,7 @@ export class S100RuntimeService {
     return {
       base,
       workerUrl: new URL('worker.js', base).href,
-      luaWasm: new URL(manifest.luaWasm, base).href,
+      luaWasm: luaWasm.href,
       render,
       instructions,
       coverage,
