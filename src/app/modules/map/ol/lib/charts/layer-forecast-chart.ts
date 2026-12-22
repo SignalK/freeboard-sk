@@ -372,21 +372,26 @@ export abstract class ForecastChartLayer<
   }
 
   private async start(generation: number) {
-    const res = await fetch(this.listUrl);
+    // The runtime is admitted for the list that named it, not for a later one.
+    const listUrl = this.listUrl;
+    const res = await fetch(listUrl);
     if (!res.ok) {
       throw new Error(`dataset list: HTTP ${res.status}`);
     }
     const list = (await res.json()) as DatasetList;
+    if (!this.current(generation)) {
+      return;
+    }
     if (!list.catalogue) {
       throw new Error('the chart provider names no portrayal catalogue');
     }
-    const key = new URL(list.catalogue, this.listUrl).href;
+    const key = new URL(list.catalogue, listUrl).href;
     let catalogue: ForecastCatalogue;
     let commit: () => void;
     try {
       const [cat, lib] = await Promise.all([
         this.s101.catalogue(key),
-        this.runtime.lib(this.listUrl, list.runtime)
+        this.runtime.lib(listUrl, list.runtime)
       ]);
       catalogue = { key, cat, lib };
       commit = await this.prepare(catalogue);
