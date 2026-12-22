@@ -134,6 +134,17 @@ describe('S100RuntimeService', () => {
     await expect(service.lib(list, RUNTIME)).rejects.toThrow(/HTTP 404/);
     await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
     expect(fetch).toHaveBeenCalledTimes(2);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).not.toMatch(/reload/);
+  });
+
+  it('does not ask for a reload when the runtime cannot be reached', async () => {
+    const list = `${location.origin}${LIST}`;
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('offline'));
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(S100RuntimeError);
+    expect(messages).toEqual([
+      "S-100 charts: the chart provider's library could not be reached."
+    ]);
   });
 
   it('tells the user to reload the page when a module does not load', async () => {

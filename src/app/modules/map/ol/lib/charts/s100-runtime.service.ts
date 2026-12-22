@@ -147,9 +147,15 @@ export class S100RuntimeService {
   }
 
   private async load(base: string): Promise<S100Lib> {
-    const res = await fetch(new URL('runtime.json', base));
+    const res = await fetch(new URL('runtime.json', base)).catch(() => {
+      throw new S100RuntimeError(
+        "S-100 charts: the chart provider's library could not be reached."
+      );
+    });
     if (!res.ok) {
-      throw new Error(`S-100 runtime: HTTP ${res.status}`);
+      throw new S100RuntimeError(
+        `S-100 charts: the chart provider's library answered HTTP ${res.status}.`
+      );
     }
     const manifest = (await res.json()) as RuntimeManifest;
     const luaWasm = new URL(manifest.luaWasm, base);
