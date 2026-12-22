@@ -152,15 +152,19 @@ function portray(
   rules: S102Rules,
   params: ContextParameter[]
 ) {
-  return portrayals.run(() => portrayLookups(runtime, rules, params));
+  // The runtime loads before the queue is taken: one that does not answer
+  // must not hold up the other runtimes' portrayals.
+  return lib(runtime).then((l) =>
+    portrayals.run(() => portrayLookups(l, runtime, rules, params))
+  );
 }
 
 async function portrayLookups(
+  l: S102WorkerLib,
   runtime: string,
   rules: S102Rules,
   params: ContextParameter[]
 ) {
-  const l = await lib(runtime);
   const p = await portrayers.get(`${runtime}|${rules.key}`, async () => {
     const made = new l.Portrayer(
       { rules: rules.rules, host: rules.hostLua },
