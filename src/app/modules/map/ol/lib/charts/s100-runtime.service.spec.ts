@@ -38,6 +38,12 @@ describe('runtimeBase', () => {
     );
   });
 
+  it("refuses a list on another origin, which could name any of this server's paths", () => {
+    expect(() =>
+      runtimeBase('http://elsewhere/cells', RUNTIME, ORIGIN)
+    ).toThrow(S100RuntimeError);
+  });
+
   it('refuses a runtime on another origin', () => {
     expect(() =>
       runtimeBase(
