@@ -135,10 +135,12 @@ export abstract class ForecastChartLayer<
     );
     if (
       this.stylistFor?.key !== catalogue.key ||
+      this.stylistFor.base !== catalogue.lib.base ||
       this.stylistFor.palette !== palette
     ) {
       this.stylistFor = {
         key: catalogue.key,
+        base: catalogue.lib.base,
         palette,
         stylist: new catalogue.lib.render.Stylist(catalogue.cat, palette)
       };
@@ -179,7 +181,12 @@ export abstract class ForecastChartLayer<
   private readonly nightMode = chartNightMode();
   /** The product's catalogue, once loaded and prepared: nodes are drawn only after it. */
   protected catalogue?: ForecastCatalogue;
-  private stylistFor?: { key: string; palette: string; stylist: Stylist };
+  private stylistFor?: {
+    key: string;
+    base: string;
+    palette: string;
+    stylist: Stylist;
+  };
 
   private source = new VectorSource<Feature>();
   private layer?: VectorLayer<VectorSource<Feature>>;
@@ -382,6 +389,10 @@ export abstract class ForecastChartLayer<
     const commit = await this.prepare(catalogue);
     if (!this.current(generation)) {
       return;
+    }
+    if (this.catalogue && this.catalogue.lib.base !== lib.base) {
+      // Datasets were opened and portrayed by the other runtime's readers.
+      this.closeAll();
     }
     commit();
     this.catalogue = catalogue;

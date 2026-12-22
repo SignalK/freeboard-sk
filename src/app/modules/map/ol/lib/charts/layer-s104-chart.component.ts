@@ -53,6 +53,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
    */
   private labelOf = {
     key: '',
+    base: '',
     items: new globalThis.Map<string, DrawItem | null>()
   };
   private labels = new Map<string, Style>();
@@ -93,8 +94,15 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
     values: WaterLevel,
     nodes: number[]
   ) {
-    if (this.labelOf.key !== catalogue.key) {
-      this.labelOf = { key: catalogue.key, items: new globalThis.Map() };
+    if (
+      this.labelOf.key !== catalogue.key ||
+      this.labelOf.base !== catalogue.lib.base
+    ) {
+      this.labelOf = {
+        key: catalogue.key,
+        base: catalogue.lib.base,
+        items: new globalThis.Map()
+      };
     }
     const known = this.labelOf.items;
     const shown = new globalThis.Map<number, string>();

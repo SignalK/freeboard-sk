@@ -70,7 +70,12 @@ export class S122ChartLayerComponent implements OnDestroy {
   private source = new VectorSource<Feature>();
   private layer?: VectorLayer<VectorSource<Feature>>;
   private catalogue?: S122Catalogue;
-  private stylistFor?: { key: string; palette: string; stylist: Stylist };
+  private stylistFor?: {
+    key: string;
+    base: string;
+    palette: string;
+    stylist: Stylist;
+  };
   private datasets: DatasetEntry[] = [];
   private listUrl = '';
   /** The datasets asked for, loaded or on their way. */
@@ -178,6 +183,7 @@ export class S122ChartLayerComponent implements OnDestroy {
     this.drawn.clear();
     this.source.clear();
     this.catalogue = undefined;
+    this.stylistFor = undefined;
     this.datasets = [];
   }
 
@@ -306,11 +312,17 @@ export class S122ChartLayerComponent implements OnDestroy {
     );
     if (
       this.stylistFor?.key !== catalogue.key ||
+      this.stylistFor.base !== catalogue.lib.base ||
       this.stylistFor.palette !== palette
     ) {
       const stylist = new catalogue.lib.render.Stylist(catalogue.cat, palette);
       stylist.onPatternReady = () => this.source.changed();
-      this.stylistFor = { key: catalogue.key, palette, stylist };
+      this.stylistFor = {
+        key: catalogue.key,
+        base: catalogue.lib.base,
+        palette,
+        stylist
+      };
     }
     return this.stylistFor.stylist;
   }
