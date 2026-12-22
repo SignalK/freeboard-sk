@@ -145,6 +145,18 @@ describe('S100RuntimeService', () => {
     expect(messages).toEqual([
       "S-100 charts: the chart provider's library could not be reached."
     ]);
+    await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports an invalid runtime.json without asking for a reload', async () => {
+    const list = `${location.origin}${LIST}`;
+    vi.mocked(fetch).mockResolvedValueOnce(new Response('not json'));
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(S100RuntimeError);
+    expect(messages).toEqual([
+      "S-100 charts: the chart provider's library has an invalid runtime.json."
+    ]);
+    await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
   });
 
   it('tells the user to reload the page when a module does not load', async () => {

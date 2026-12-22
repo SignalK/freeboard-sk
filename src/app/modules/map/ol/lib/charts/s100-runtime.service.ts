@@ -157,7 +157,11 @@ export class S100RuntimeService {
         `S-100 charts: the chart provider's library answered HTTP ${res.status}.`
       );
     }
-    const manifest = (await res.json()) as RuntimeManifest;
+    const manifest = (await res.json().catch(() => {
+      throw new S100RuntimeError(
+        "S-100 charts: the chart provider's library has an invalid runtime.json."
+      );
+    })) as RuntimeManifest;
     const luaWasm = new URL(manifest.luaWasm, base);
     if (luaWasm.origin !== new URL(base).origin) {
       throw new S100RuntimeError(
