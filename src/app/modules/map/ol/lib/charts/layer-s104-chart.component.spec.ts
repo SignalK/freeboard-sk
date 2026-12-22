@@ -315,6 +315,42 @@ describe('S-104 water levels handed to S-102', () => {
     expect((layer.catalogue as ForecastCatalogue).lib).toBe(other);
   });
 
+  it('closes a withdrawn dataset even when the list cannot be drawn with', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      listVersion: string;
+      generation: number;
+      datasets: { name: string }[];
+      s101: unknown;
+      runtime: unknown;
+      start(generation: number): Promise<void>;
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    internals.listVersion = 'v1';
+    internals.datasets = [{ name: 'dataset' }];
+    internals.s101 = {
+      catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
+    };
+    internals.runtime = {
+      lib: () => Promise.reject(new Error('runtime unavailable'))
+    };
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ catalogue: 'catalogue', datasets: [] }))
+      );
+    try {
+      await expect(internals.start(internals.generation)).rejects.toThrow(
+        'runtime unavailable'
+      );
+    } finally {
+      globalThis.fetch = fetched;
+    }
+    expect(entry.closed).toBe(true);
+    expect(layer.loaded.size).toBe(0);
+    expect(internals.listVersion).toBe('');
+  });
+
   it('gives a dataset fetched before a runtime switch to no reader', async () => {
     const internals = layer as unknown as {
       forecasts: { open?: (...args: unknown[]) => unknown };
