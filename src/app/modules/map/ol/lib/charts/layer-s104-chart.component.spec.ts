@@ -14,6 +14,7 @@ import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
 import type { ForecastCatalogue } from './layer-forecast-chart';
+import { within } from './layer-forecast-chart';
 import { adjustedDepths, WaterLevelService } from './water-level.service';
 
 const NOON = '2025-11-17T12:00:00Z';
@@ -349,6 +350,38 @@ describe('S-104 water levels handed to S-102', () => {
     expect(entry.closed).toBe(true);
     expect(layer.loaded.size).toBe(0);
     expect(internals.listVersion).toBe('');
+  });
+
+  it('closes a withdrawn dataset when the list names no catalogue', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      listVersion: string;
+      generation: number;
+      datasets: { name: string }[];
+      start(generation: number): Promise<void>;
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    internals.listVersion = 'v1';
+    internals.datasets = [{ name: 'dataset' }];
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(new Response(JSON.stringify({ datasets: [] })));
+    try {
+      await expect(internals.start(internals.generation)).rejects.toThrow(
+        'names no portrayal catalogue'
+      );
+    } finally {
+      globalThis.fetch = fetched;
+    }
+    expect(entry.closed).toBe(true);
+    expect(internals.listVersion).toBe('');
+  });
+
+  it('gives up waiting for an answer that never comes', async () => {
+    await expect(
+      within(new Promise(() => undefined), 10, 'runtime')
+    ).rejects.toThrow('runtime: no answer');
+    await expect(within(Promise.resolve(1), 10, 'runtime')).resolves.toBe(1);
   });
 
   it('gives a dataset fetched before a runtime switch to no reader', async () => {
