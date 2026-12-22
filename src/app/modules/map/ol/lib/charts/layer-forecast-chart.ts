@@ -381,12 +381,22 @@ export abstract class ForecastChartLayer<
       throw new Error('the chart provider names no portrayal catalogue');
     }
     const key = new URL(list.catalogue, this.listUrl).href;
-    const [cat, lib] = await Promise.all([
-      this.s101.catalogue(key),
-      this.runtime.lib(this.listUrl, list.runtime)
-    ]);
-    const catalogue = { key, cat, lib };
-    const commit = await this.prepare(catalogue);
+    let catalogue: ForecastCatalogue;
+    let commit: () => void;
+    try {
+      const [cat, lib] = await Promise.all([
+        this.s101.catalogue(key),
+        this.runtime.lib(this.listUrl, list.runtime)
+      ]);
+      catalogue = { key, cat, lib };
+      commit = await this.prepare(catalogue);
+    } catch (err) {
+      if (this.current(generation)) {
+        this.withdraw(list);
+      }
+      throw err;
+    }
+    const lib = catalogue.lib;
     if (!this.current(generation)) {
       return;
     }
@@ -399,6 +409,18 @@ export abstract class ForecastChartLayer<
     this.datasets = list.datasets;
     this.closeUnlisted();
     this.update();
+  }
+
+  /**
+   * The list could not be drawn with: what it no longer names still goes,
+   * since a withdrawn water level must not stay in the depths, and the
+   * next refresh tries the list again.
+   */
+  private withdraw(list: DatasetList) {
+    const listed = new Set(list.datasets.map((d) => d.name));
+    this.datasets = this.datasets.filter((d) => listed.has(d.name));
+    this.closeUnlisted();
+    this.listVersion = '';
   }
 
   /** Closes the datasets the list no longer names: their files are gone. */
