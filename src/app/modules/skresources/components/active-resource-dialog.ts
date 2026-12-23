@@ -92,6 +92,7 @@ interface PointOrder {
               <button
                 mat-icon-button
                 (click)="undo()"
+                [disabled]="saving()"
                 matTooltip="Undo re-order"
                 matTooltipPosition="below"
               >
@@ -120,7 +121,7 @@ interface PointOrder {
           (cdkDropListDropped)="drop($event)"
         >
           @for (pt of points; track pt; let i = $index) {
-            <mat-card cdkDrag [cdkDragDisabled]="readOnly">
+            <mat-card cdkDrag [cdkDragDisabled]="readOnly || saving()">
               <mat-card-content style="padding:3px;">
                 <div class="point-drop-placeholder" *cdkDragPlaceholder></div>
 
@@ -240,8 +241,11 @@ export class ActiveResourcePropertiesModal implements OnInit {
    * the cache, so the sheet must not change it before the save does.
    */
   private coordsMeta?: Array<PointMeta>;
-  /** Counts re-orders and undos, so only the latest one's failed save rolls back. */
-  private orderChanges = 0;
+  /**
+   * True while a stored route's new order is being saved. Re-orders and Undo
+   * wait for it, so a failed save has only its own change to put back.
+   */
+  protected saving = signal<boolean>(false);
 
   protected app = inject(AppFacade);
   protected modalRef = inject(MatBottomSheetRef<ActiveResourcePropertiesModal>);
@@ -314,7 +318,7 @@ export class ActiveResourcePropertiesModal implements OnInit {
 
   drop(e: CdkDragDrop<{ previousIndex: number; currentIndex: number }>) {
     if (this.data.type === 'route') {
-      if (e.previousIndex === e.currentIndex) {
+      if (e.previousIndex === e.currentIndex || this.saving()) {
         return;
       }
       const before = this.currentOrder();
@@ -343,6 +347,9 @@ export class ActiveResourcePropertiesModal implements OnInit {
 
   /** Put back the order from before the last re-order made in this sheet. */
   undo() {
+    if (this.saving()) {
+      return;
+    }
     const snapshot = this.reorderUndoStack.pop();
     this.canUndo.set(this.reorderUndoStack.length > 0);
     if (!snapshot) {
@@ -388,11 +395,10 @@ export class ActiveResourcePropertiesModal implements OnInit {
 
   /**
    * Save the current point order the same way for a re-order and an undo.
-   * `onFailed` runs if the save fails and nothing has changed the order since.
+   * `onFailed` runs if the save fails.
    */
   private persistOrder(onFailed: () => void) {
     const id = this.data.resource[0];
-    const change = ++this.orderChanges;
     if (editsRouteBuffer(this.routeBuffers.get(id))) {
       // Unsaved draft / dirty route: reorder the edit buffer (emits
       // route.dirty). Persistence stays deferred to an explicit Save, matching
@@ -408,13 +414,15 @@ export class ActiveResourcePropertiesModal implements OnInit {
       );
       return;
     }
+    this.saving.set(true);
     this.skres
       .updateRouteCoords(id, this.points, this.coordsMeta)
       .then((saved) => {
-        if (!saved && change === this.orderChanges) {
+        if (!saved) {
           onFailed();
         }
-      });
+      })
+      .finally(() => this.saving.set(false));
   }
 
   updateFlag(selPosition: Position) {

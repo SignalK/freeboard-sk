@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { CdkDragHandle, CdkDragPlaceholder } from '@angular/cdk/drag-drop';
+import {
+  CdkDrag,
+  CdkDragHandle,
+  CdkDragPlaceholder
+} from '@angular/cdk/drag-drop';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   MatBottomSheetRef,
@@ -359,13 +363,15 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     }
     return fn.mockResolvedValue(true);
   };
+  /** Lets a mocked save finish, and the sheet act on its result. */
+  const saveSettled = () => new Promise((resolve) => setTimeout(resolve));
   const original = {
     points: [0, 1, 2],
     pointMeta: ['P0', 'P1', 'P2'],
     coordinatesMeta: ['P0', 'P1', 'P2']
   };
 
-  it('puts back and re-saves a stored route', () => {
+  it('puts back and re-saves a stored route', async () => {
     const updateRouteCoords = saves();
     const fixture = mountRoutePoints({
       skres: { updateRouteCoords, fromCache: (): undefined => undefined },
@@ -383,6 +389,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     expect(
       updateRouteCoords.mock.calls[0][2].map((m: { name: string }) => m.name)
     ).toEqual(['P1', 'P2', 'P0']);
+    await saveSettled();
 
     sheet.undo();
     expect(names(sheet)).toEqual(original);
@@ -455,8 +462,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
 
     sheet.drop({ previousIndex: 0, currentIndex: 2 });
     expect(names(sheet).points).toEqual([1, 2, 0]);
-    await Promise.resolve();
-    await Promise.resolve();
+    await saveSettled();
 
     expect(names(sheet)).toEqual(original);
     expect(sheet.canUndo()).toBe(false);
@@ -472,50 +478,70 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     const sheet = fixture.componentInstance as unknown as Sheet;
 
     sheet.drop({ previousIndex: 0, currentIndex: 2 });
-    await Promise.resolve();
+    await saveSettled();
     sheet.undo();
     expect(names(sheet)).toEqual(original);
-    await Promise.resolve();
-    await Promise.resolve();
+    await saveSettled();
 
     expect(names(sheet).points).toEqual([1, 2, 0]);
     expect(names(sheet).coordinatesMeta).toEqual(['P1', 'P2', 'P0']);
     expect(sheet.canUndo()).toBe(true);
 
     sheet.undo();
-    await Promise.resolve();
-    await Promise.resolve();
+    await saveSettled();
     expect(names(sheet)).toEqual(original);
     expect(sheet.canUndo()).toBe(false);
     expect(updateRouteCoords).toHaveBeenCalledTimes(3);
   });
 
-  it('leaves a later re-order in place when an earlier one fails to save', async () => {
-    let failFirst: (saved: boolean) => void = () => undefined;
-    const updateRouteCoords = vi
-      .fn()
-      .mockReturnValueOnce(
-        new Promise<boolean>((resolve) => (failFirst = resolve))
-      )
-      .mockResolvedValue(true);
+  it('takes no re-order or undo while a save is in progress', async () => {
+    let finishSave: (saved: boolean) => void = () => undefined;
+    const updateRouteCoords = saves(true).mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (finishSave = resolve))
+    );
     const fixture = mountRoutePoints({
       skres: { updateRouteCoords, fromCache: (): undefined => undefined },
       routeBuffers: { get: (): undefined => undefined }
     });
     const sheet = fixture.componentInstance as unknown as Sheet;
+    const undoButton = () =>
+      fixture.debugElement
+        .queryAll(By.css('button'))
+        .find((b) => b.nativeElement.textContent.includes('undo'))
+        ?.nativeElement as HTMLButtonElement | undefined;
+    const dragsDisabled = () =>
+      fixture.debugElement
+        .queryAll(By.directive(CdkDrag))
+        .map((d) => d.injector.get(CdkDrag).disabled);
+
+    sheet.drop({ previousIndex: 0, currentIndex: 1 });
+    await saveSettled();
+    sheet.drop({ previousIndex: 1, currentIndex: 2 });
+    fixture.detectChanges();
+    expect(names(sheet).points).toEqual([1, 2, 0]);
+    expect(undoButton()?.disabled).toBe(true);
+    expect(dragsDisabled()).toEqual([true, true, true]);
 
     sheet.drop({ previousIndex: 0, currentIndex: 2 });
-    sheet.drop({ previousIndex: 0, currentIndex: 1 });
-    failFirst(false);
-    await Promise.resolve();
-    await Promise.resolve();
+    sheet.undo();
+    expect(names(sheet).points).toEqual([1, 2, 0]);
+    expect(updateRouteCoords).toHaveBeenCalledTimes(2);
 
-    // The later save writes the whole order, so the sheet keeps showing it.
-    expect(names(sheet).points).toEqual([2, 1, 0]);
-    expect(sheet.canUndo()).toBe(true);
+    // Only the re-order that failed is put back; the saved one can be undone.
+    finishSave(false);
+    await saveSettled();
+    fixture.detectChanges();
+    expect(names(sheet).points).toEqual([1, 0, 2]);
+    expect(undoButton()?.disabled).toBe(false);
+    expect(dragsDisabled()).toEqual([false, false, false]);
+
+    sheet.undo();
+    await saveSettled();
+    expect(names(sheet)).toEqual(original);
+    expect(sheet.canUndo()).toBe(false);
   });
 
-  it('undoes several re-orders one at a time', () => {
+  it('undoes several re-orders one at a time', async () => {
     const fixture = mountRoutePoints({
       skres: {
         updateRouteCoords: saves(),
@@ -526,10 +552,13 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     const sheet = fixture.componentInstance as unknown as Sheet;
 
     sheet.drop({ previousIndex: 0, currentIndex: 1 });
+    await saveSettled();
     sheet.drop({ previousIndex: 2, currentIndex: 0 });
+    await saveSettled();
     expect(names(sheet).points).toEqual([2, 1, 0]);
 
     sheet.undo();
+    await saveSettled();
     expect(names(sheet).points).toEqual([1, 0, 2]);
     expect(names(sheet).coordinatesMeta).toEqual(['P1', 'P0', 'P2']);
     expect(sheet.canUndo()).toBe(true);
@@ -539,7 +568,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     expect(sheet.canUndo()).toBe(false);
   });
 
-  it('shows Undo only after a re-order, and Ctrl-Z uses it', () => {
+  it('shows Undo only after a re-order, and Ctrl-Z uses it', async () => {
     const updateRouteCoords = saves();
     const fixture = mountRoutePoints({
       skres: { updateRouteCoords, fromCache: (): undefined => undefined },
@@ -567,6 +596,7 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     expect(sheet.canUndo()).toBe(false);
 
     sheet.drop({ previousIndex: 0, currentIndex: 2 });
+    await saveSettled();
     fixture.detectChanges();
     expect(undoButton()).toBeDefined();
 
