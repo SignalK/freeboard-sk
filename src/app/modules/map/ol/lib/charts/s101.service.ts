@@ -1,6 +1,17 @@
 import { Injectable } from '@angular/core';
-import { intersects, type Extent } from 'ol/extent';
+import {
+  containsXY,
+  intersects as extentsIntersect,
+  type Extent
+} from 'ol/extent';
 import type { Coordinate } from 'ol/coordinate';
+import type Feature from 'ol/Feature';
+import type Geometry from 'ol/geom/Geometry';
+import MultiPoint from 'ol/geom/MultiPoint';
+import MultiPolygon from 'ol/geom/MultiPolygon';
+import Point from 'ol/geom/Point';
+import Polygon from 'ol/geom/Polygon';
+import SimpleGeometry from 'ol/geom/SimpleGeometry';
 import { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
@@ -280,6 +291,107 @@ export function cellsInPanes<T extends ScaledEntry>(
   return cells.filter((c) => wanted.has(c));
 }
 
+/**
+ * A cell's data coverage, as the catalogue would fill it: the library builds
+ * map geometry only for drawn features, so the coverage is drawn with a fill.
+ */
+const COVERAGE_FILL = 'ColorFill:NODTA';
+
+export function dataCoverage(
+  ds: S101Dataset,
+  build: (instructions: Map<string, string>) => Feature[]
+): Polygon[] {
+  const coverage = new Map(
+    [...ds.features.values()]
+      .filter((f) => f.code === 'DataCoverage')
+      .map((f) => [String(f.id), COVERAGE_FILL])
+  );
+  if (coverage.size === 0) {
+    return [];
+  }
+  return build(coverage).flatMap((f) => {
+    const g = f.getGeometry();
+    if (g instanceof Polygon) {
+      return [g];
+    }
+    return g instanceof MultiPolygon ? g.getPolygons() : [];
+  });
+}
+
+/**
+ * For each drawn cell, the data coverage of the drawn cells of a larger
+ * scale (a smaller minimum display scale) that are loaded: there an ECDIS
+ * shows only the larger-scale cell. A cell still loading, failed, or without
+ * a data coverage takes nothing away, so the smaller-scale cell still shows
+ * there.
+ */
+export function largerScaleCoverage<T extends ScaledEntry>(
+  cells: T[],
+  drawn: Set<string>,
+  coverageOf: (name: string) => Polygon[] | undefined
+): Map<string, Polygon[]> {
+  const shown = cells.filter((c) => drawn.has(c.name));
+  const result = new Map<string, Polygon[]>();
+  for (const cell of shown) {
+    const scale = cell.minimumDisplayScale ?? Infinity;
+    const areas = shown
+      .filter((c) => (c.minimumDisplayScale ?? Infinity) < scale)
+      .flatMap((c) => coverageOf(c.name) ?? []);
+    if (areas.length > 0) {
+      result.set(cell.name, areas);
+    }
+  }
+  return result;
+}
+
+function covered(x: number, y: number, areas: Polygon[]): boolean {
+  return areas.some(
+    (a) => containsXY(a.getExtent(), x, y) && a.intersectsCoordinate([x, y])
+  );
+}
+
+/**
+ * What of a smaller-scale cell's feature to draw beside `areas`, the
+ * coverage of larger-scale cells: nothing where all of it lies inside, the
+ * points outside of a multipoint (a cell's soundings), else all of it. A
+ * line or area reaching out of the coverage stays whole, so a cell's edge
+ * never leaves a gap.
+ */
+export function outsideCoverage(
+  geometry: Geometry,
+  areas: Polygon[]
+): Geometry | undefined {
+  const extent = geometry.getExtent();
+  if (!areas.some((a) => extentsIntersect(a.getExtent(), extent))) {
+    return geometry;
+  }
+  if (geometry instanceof Point) {
+    const [x, y] = geometry.getCoordinates();
+    return covered(x, y, areas) ? undefined : geometry;
+  }
+  if (geometry instanceof MultiPoint) {
+    const points = geometry.getCoordinates();
+    const outside = points.filter(([x, y]) => !covered(x, y, areas));
+    if (outside.length === points.length) {
+      return geometry;
+    }
+    return outside.length > 0
+      ? new MultiPoint(outside, geometry.getLayout())
+      : undefined;
+  }
+  if (!(geometry instanceof SimpleGeometry)) {
+    return geometry;
+  }
+  const flat = geometry.getFlatCoordinates();
+  const stride = geometry.getStride();
+  for (let i = 0; i < flat.length; i += stride) {
+    if (!covered(flat[i], flat[i + 1], areas)) {
+      return geometry;
+    }
+  }
+  return undefined;
+}
+
 /** What a pane's cells depend on, besides the cell list. */
 export interface PaneState {
   resolution: number;
@@ -360,7 +472,7 @@ function sameNames(a: Set<string>, b: Set<string>): boolean {
 export function reaches(bounds: Extent, view: Extent): boolean {
   const [w, s, e, n] = bounds;
   return [0, 360, -360].some((shift) =>
-    intersects([w + shift, s, e + shift, n], view)
+    extentsIntersect([w + shift, s, e + shift, n], view)
   );
 }
 

@@ -4,6 +4,9 @@ import {
   buildInSlices,
   cellsInPanes,
   cellsInView,
+  dataCoverage,
+  largerScaleCoverage,
+  outsideCoverage,
   hiddenCellsToDrop,
   outlinesInView,
   PaneCells,
@@ -17,6 +20,13 @@ import {
   type S101CellEntry
 } from './s101.service';
 import { DefaultOptions } from './s57.service';
+import Feature from 'ol/Feature';
+import LineString from 'ol/geom/LineString';
+import MultiPoint from 'ol/geom/MultiPoint';
+import MultiPolygon from 'ol/geom/MultiPolygon';
+import Point from 'ol/geom/Point';
+import Polygon, { fromExtent } from 'ol/geom/Polygon';
+import type { S101Dataset } from '@dirkwa/s-100/s101';
 
 const cell = (
   name: string,
@@ -348,5 +358,138 @@ describe('s101Palette', () => {
   it('draws in Day where the catalogue lacks the palette', () => {
     expect(s101Palette('Dusk', false, { Day: {} })).toBe('Day');
     expect(s101Palette('auto', true, { Day: {} })).toBe('Day');
+  });
+});
+
+describe('larger-scale coverage', () => {
+  const overview = cell('overview', [0, 0, 10, 10], 1500000);
+  const detail = cell('detail', [0, 0, 1, 1], 90000);
+  const harbour = cell('harbour', [0, 0, 0.1, 0.1], 4000);
+  const square = fromExtent([0, 0, 100, 100]);
+
+  it('gives a cell the coverage of the drawn, loaded cells of a larger scale', () => {
+    const harbourArea = fromExtent([0, 0, 10, 10]);
+    const coverage = largerScaleCoverage(
+      [overview, detail, harbour],
+      new Set(['overview', 'detail', 'harbour']),
+      (name) =>
+        name === 'detail'
+          ? [square]
+          : name === 'harbour'
+            ? [harbourArea]
+            : undefined
+    );
+    expect(coverage.get('overview')).toEqual([square, harbourArea]);
+    expect(coverage.get('detail')).toEqual([harbourArea]);
+    expect(coverage.has('harbour')).toBe(false);
+  });
+
+  it('takes nothing away for a cell not drawn, still loading or without coverage', () => {
+    const drawn = new Set(['overview', 'detail']);
+    expect(
+      largerScaleCoverage([overview, detail], drawn, () => undefined).size
+    ).toBe(0);
+    expect(
+      largerScaleCoverage([overview, detail], new Set(['overview']), () => [
+        square
+      ]).size
+    ).toBe(0);
+    expect(largerScaleCoverage([overview, detail], drawn, () => []).size).toBe(
+      0
+    );
+  });
+
+  it('leaves cells of the same scale side by side', () => {
+    const east = cell('east', [1, 0, 2, 1], 90000);
+    expect(
+      largerScaleCoverage([detail, east], new Set(['detail', 'east']), () => [
+        square
+      ]).size
+    ).toBe(0);
+  });
+});
+
+describe('outsideCoverage', () => {
+  const areas = [fromExtent([0, 0, 100, 100])];
+
+  it('drops a point inside the coverage and keeps one outside', () => {
+    expect(outsideCoverage(new Point([50, 50]), areas)).toBeUndefined();
+    const away = new Point([150, 50]);
+    expect(outsideCoverage(away, areas)).toBe(away);
+  });
+
+  it('keeps only the soundings outside the coverage', () => {
+    const soundings = new MultiPoint([
+      [10, 10],
+      [150, 10],
+      [20, 20]
+    ]);
+    const kept = outsideCoverage(soundings, areas) as MultiPoint;
+    expect(kept.getCoordinates()).toEqual([[150, 10]]);
+    expect(outsideCoverage(new MultiPoint([[10, 10]]), areas)).toBeUndefined();
+  });
+
+  it('drops a line or area wholly inside and keeps one reaching out whole', () => {
+    expect(
+      outsideCoverage(
+        new LineString([
+          [10, 10],
+          [90, 90]
+        ]),
+        areas
+      )
+    ).toBeUndefined();
+    const across = fromExtent([50, 50, 150, 150]);
+    expect(outsideCoverage(across, areas)).toBe(across);
+  });
+
+  it('keeps everything where the coverage has a hole', () => {
+    const ring = new Polygon([
+      [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+        [0, 0]
+      ],
+      [
+        [40, 40],
+        [40, 60],
+        [60, 60],
+        [60, 40],
+        [40, 40]
+      ]
+    ]);
+    const inHole = new Point([50, 50]);
+    expect(outsideCoverage(inHole, [ring])).toBe(inHole);
+  });
+});
+
+describe('dataCoverage', () => {
+  const dataset = (codes: string[]) =>
+    ({
+      features: new Map(codes.map((code, i) => [i + 1, { id: i + 1, code }]))
+    }) as unknown as S101Dataset;
+
+  it('builds the polygons of the data coverage features only', () => {
+    const a = fromExtent([0, 0, 1, 1]);
+    const b = fromExtent([2, 2, 3, 3]);
+    const asked: Map<string, string>[] = [];
+    const polygons = dataCoverage(
+      dataset(['DepthArea', 'DataCoverage', 'DataCoverage']),
+      (instructions) => {
+        asked.push(instructions);
+        return [new Feature(a), new Feature(new MultiPolygon([b]))];
+      }
+    );
+    expect([...asked[0].keys()]).toEqual(['2', '3']);
+    expect(polygons.map((p) => p.getExtent())).toEqual([
+      a.getExtent(),
+      b.getExtent()
+    ]);
+  });
+
+  it('is empty for a cell without one', () => {
+    expect(dataCoverage(dataset(['DepthArea']), () => [])).toEqual([]);
   });
 });

@@ -19,6 +19,8 @@ import BaseVectorLayer from 'ol/layer/BaseVector';
 import { unByKey } from 'ol/Observable';
 import VectorImageLayer from 'ol/layer/VectorImage';
 import VectorSource from 'ol/source/Vector';
+import type Geometry from 'ol/geom/Geometry';
+import type Polygon from 'ol/geom/Polygon';
 import { fromExtent } from 'ol/geom/Polygon';
 import { Stroke, Style } from 'ol/style';
 import { toLonLat, transformExtent } from 'ol/proj';
@@ -42,6 +44,9 @@ import { S57Service } from './s57.service';
 import {
   cellsInPanes,
   contextKey,
+  dataCoverage,
+  largerScaleCoverage,
+  outsideCoverage,
   PaneCells,
   type PaneSelection,
   buildInSlices,
@@ -95,6 +100,33 @@ interface LoadedCell {
   hiddenOrder: number;
   /** The context parameters the features were portrayed with. */
   context: string;
+  /** Where the cell has data: a smaller-scale cell gives way to it there. */
+  coverage: Polygon[];
+}
+
+/** A pane's larger-scale coverage per cell, for one selection and cell state. */
+interface PaneCoverage {
+  drawn: Set<string>;
+  version: number;
+  byCell: globalThis.Map<string, Polygon[]>;
+}
+
+/** What of a feature is drawn beside the coverage it was last checked against. */
+interface KeptGeometry {
+  areas: Polygon[];
+  geometry: Geometry | undefined;
+}
+
+/** The styles of an item drawn on part of its feature's geometry. */
+function onGeometry(styles: Style[], geometry: Geometry): Style[] {
+  return styles.map((style) => {
+    if (style.getGeometry()) {
+      return style;
+    }
+    const copy = style.clone();
+    copy.setGeometry(geometry);
+    return copy;
+  });
 }
 
 // ** Freeboard S-101 Chart: cells portrayed with the IHO catalogue **
@@ -149,6 +181,10 @@ export class S101ChartLayerComponent implements OnDestroy {
   >();
   // Each pane's cells; all panes share one source holding the cells any of them draws.
   private paneCells = new WeakMap<Map, PaneCells>();
+  /** Counts the changes of which cells are shown, and so of their coverage. */
+  private coverageVersion = 0;
+  private paneCoverage = new WeakMap<Map, PaneCoverage>();
+  private kept = new WeakMap<Feature, KeptGeometry>();
 
   constructor() {
     this.changeDetectorRef.detach();
@@ -519,13 +555,14 @@ export class S101ChartLayerComponent implements OnDestroy {
         this.loaded.delete(cell.name);
         return;
       }
-      const { features, context } = portrayed;
+      const { features, context, coverage } = portrayed;
       const entry: LoadedCell = {
         files,
         features,
         shown: false,
         hiddenOrder: 0,
-        context
+        context,
+        coverage
       };
       this.loaded.set(cell.name, entry);
       this.show(entry, this.wanted.has(cell.name));
@@ -552,10 +589,12 @@ export class S101ChartLayerComponent implements OnDestroy {
     files: Uint8Array[],
     cellName: string,
     wanted: () => boolean = () => true
-  ): Promise<{ features: Feature[]; context: string } | undefined> {
+  ): Promise<
+    { features: Feature[]; context: string; coverage: Polygon[] } | undefined
+  > {
     const catalogue = this.catalogue;
     if (!catalogue) {
-      return { features: [], context: '' };
+      return { features: [], context: '', coverage: [] };
     }
     const names = (catalogue as Catalogue & { names?: S101Names }).names;
     // Building yields to the page too, so a settings change while it runs
@@ -574,7 +613,7 @@ export class S101ChartLayerComponent implements OnDestroy {
         if (!portrayed) {
           return undefined;
         }
-        return buildInSlices(portrayed.instructions, (one) => {
+        const features = await buildInSlices(portrayed.instructions, (one) => {
           const [id] = one.keys();
           const details = s101Details(portrayed.ds, Number(id), names);
           const { features } = buildFeatures(portrayed.ds, one);
@@ -584,9 +623,14 @@ export class S101ChartLayerComponent implements OnDestroy {
           }
           return features;
         });
+        const coverage = dataCoverage(
+          portrayed.ds,
+          (instructions) => buildFeatures(portrayed.ds, instructions).features
+        );
+        return { features, coverage };
       }
     );
-    return result ? { features: result, context: key } : undefined;
+    return result ? { ...result, context: key } : undefined;
   }
 
   private show(entry: LoadedCell, shown: boolean) {
@@ -594,6 +638,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       return;
     }
     entry.shown = shown;
+    this.coverageVersion++;
     if (shown) {
       this.source.addFeatures(entry.features);
     } else {
@@ -624,13 +669,15 @@ export class S101ChartLayerComponent implements OnDestroy {
         if (!portrayed || this.loaded.get(name) !== entry) {
           continue;
         }
-        const { features, context } = portrayed;
+        const { features, context, coverage } = portrayed;
         if (entry.shown) {
           this.source.removeFeatures(entry.features);
           this.source.addFeatures(features);
         }
         entry.features = features;
         entry.context = context;
+        entry.coverage = coverage;
+        this.coverageVersion++;
       } catch (err) {
         console.warn('S-101 cell portrayal:', err);
       }
@@ -646,6 +693,10 @@ export class S101ChartLayerComponent implements OnDestroy {
         : undefined;
     }
     if (!selection.drawn.has(cell)) {
+      return undefined;
+    }
+    const geometry = this.drawnGeometry(f as Feature, cell, map, selection);
+    if (!geometry) {
       return undefined;
     }
     const item = f.get('item') as DrawItem;
@@ -666,6 +717,59 @@ export class S101ChartLayerComponent implements OnDestroy {
     ) {
       return undefined;
     }
-    return this.stylist.style(item);
+    const styles = this.stylist.style(item);
+    return geometry === f.getGeometry() ? styles : onGeometry(styles, geometry);
+  }
+
+  /**
+   * What of a feature `map` draws: where a larger-scale cell it draws has
+   * data, a smaller-scale cell's feature gives way to it, as on an ECDIS.
+   */
+  private drawnGeometry(
+    f: Feature,
+    cell: string,
+    map: Map,
+    selection: PaneSelection
+  ): Geometry | undefined {
+    const geometry = f.getGeometry();
+    const areas = this.coverageIn(map, selection).get(cell);
+    if (!geometry || !areas) {
+      return geometry;
+    }
+    const kept = this.kept.get(f);
+    if (kept?.areas === areas) {
+      return kept.geometry;
+    }
+    const drawn = outsideCoverage(geometry, areas);
+    this.kept.set(f, { areas, geometry: drawn });
+    return drawn;
+  }
+
+  private coverageIn(
+    map: Map,
+    selection: PaneSelection
+  ): globalThis.Map<string, Polygon[]> {
+    const cached = this.paneCoverage.get(map);
+    // A pane's selection is worked out anew whenever its view moves; the
+    // coverage, and so what each feature keeps, only when its cells change.
+    if (
+      cached?.version === this.coverageVersion &&
+      cached.drawn.size === selection.drawn.size &&
+      [...cached.drawn].every((name) => selection.drawn.has(name))
+    ) {
+      return cached.byCell;
+    }
+    const byCell = largerScaleCoverage(this.cells, selection.drawn, (name) => {
+      const entry = this.loaded.get(name);
+      return entry && !(entry instanceof Promise) && entry.shown
+        ? entry.coverage
+        : undefined;
+    });
+    this.paneCoverage.set(map, {
+      drawn: selection.drawn,
+      version: this.coverageVersion,
+      byCell
+    });
+    return byCell;
   }
 }
