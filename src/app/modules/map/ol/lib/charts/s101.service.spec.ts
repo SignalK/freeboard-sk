@@ -473,6 +473,58 @@ describe('outsideCoverage', () => {
     const circleOverHole = new Circle([50, 50], 20);
     expect(outsideCoverage(circleOverHole, [ring])).toBe(circleOverHole);
     expect(outsideCoverage(new Circle([20, 20], 10), [ring])).toBeUndefined();
+    // The same hole in two cells is still a hole.
+    expect(outsideCoverage(overHole, [ring, ring])).toBe(overHole);
+  });
+
+  it('keeps a circle whose arc reaches a hole between polygon vertices', () => {
+    // A circle of radius 10 at the origin reaches x = 10 on the axis, where
+    // the inscribed 64-gon has a vertex, and just beyond 9.99 a little off it.
+    const angle = Math.PI / 64;
+    const x = 10 * Math.cos(angle / 2);
+    const y = 10 * Math.sin(angle / 2);
+    const covering = new Polygon([
+      [
+        [-50, -50],
+        [50, -50],
+        [50, 50],
+        [-50, 50],
+        [-50, -50]
+      ],
+      [
+        [x - 0.001, y - 0.001],
+        [x - 0.001, y + 0.001],
+        [x + 0.01, y + 0.001],
+        [x + 0.01, y - 0.001],
+        [x - 0.001, y - 0.001]
+      ]
+    ]);
+    const circle = new Circle([0, 0], 10);
+    expect(outsideCoverage(circle, [covering])).toBe(circle);
+  });
+
+  it('drops a feature over cells that meet along edges cut differently', () => {
+    const cells = [
+      fromExtent([0, 0, 50, 100]),
+      fromExtent([50, 0, 100, 50]),
+      fromExtent([50, 50, 100, 100])
+    ];
+    expect(
+      outsideCoverage(fromExtent([10, 10, 90, 90]), cells)
+    ).toBeUndefined();
+    const overlapping = [
+      fromExtent([0, 0, 60, 100]),
+      fromExtent([40, 0, 100, 100])
+    ];
+    expect(
+      outsideCoverage(
+        new LineString([
+          [10, 50],
+          [90, 50]
+        ]),
+        overlapping
+      )
+    ).toBeUndefined();
   });
 
   it('keeps a line or area reaching over the gap between two cells', () => {

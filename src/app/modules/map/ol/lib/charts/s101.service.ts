@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import {
+  boundingExtent,
   containsXY,
   intersects as extentsIntersect,
   type Extent
@@ -393,7 +394,13 @@ const CIRCLE_SIDES = 64;
  */
 function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
   if (geometry instanceof Circle) {
-    return insideCoverage(fromCircle(geometry, CIRCLE_SIDES), areas);
+    // The polygon around the circle, not the one inside it, so no gap fits
+    // between its edges and the arc.
+    const around = new Circle(
+      geometry.getCenter(),
+      geometry.getRadius() / Math.cos(Math.PI / CIRCLE_SIDES)
+    );
+    return insideCoverage(fromCircle(around, CIRCLE_SIDES), areas);
   }
   let paths: Coordinate[][];
   if (geometry instanceof LineString) {
@@ -425,28 +432,107 @@ function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
   return true;
 }
 
+type Edge = [Coordinate, Coordinate];
+
+const outlines = new WeakMap<Polygon[], Edge[]>();
+
+/** The coverage's outline, less what lies out of `extent`. */
+function coverageOutline(areas: Polygon[], extent: Extent): Edge[] {
+  let outline = outlines.get(areas);
+  if (!outline) {
+    outline = outlineOf(areas);
+    outlines.set(areas, outline);
+  }
+  return outline.filter(([p, q]) =>
+    extentsIntersect(boundingExtent([p, q]), extent)
+  );
+}
+
 /**
- * The edges of the coverage's rings reaching `extent`, less those two
- * neighbouring cells share: inside the coverage, they bound nothing.
+ * The edges of the coverage's rings that bound it: each edge cut where
+ * other edges meet it, keeping the pieces with coverage on one side only.
+ * Pieces inside it, where neighbouring or overlapping cells meet, bound
+ * nothing.
  */
-function coverageOutline(
-  areas: Polygon[],
-  extent: Extent
-): [Coordinate, Coordinate][] {
-  const edges = new globalThis.Map<string, [Coordinate, Coordinate] | null>();
+function outlineOf(areas: Polygon[]): Edge[] {
+  const edges: Edge[] = [];
   for (const area of areas) {
-    if (!extentsIntersect(area.getExtent(), extent)) {
-      continue;
-    }
     for (const ring of area.getCoordinates()) {
       for (let i = 1; i < ring.length; i++) {
-        const [p, q] = [ring[i - 1], ring[i]];
-        const key = [p.join(), q.join()].sort().join(';');
-        edges.set(key, edges.has(key) ? null : [p, q]);
+        edges.push([ring[i - 1], ring[i]]);
       }
     }
   }
-  return [...edges.values()].filter((edge) => edge !== null);
+  const outline: Edge[] = [];
+  for (const [p, q] of edges) {
+    const cuts = [0, 1];
+    for (const [r, s] of edges) {
+      cuts.push(...crossings(p, q, r, s));
+    }
+    cuts.sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      if (cuts[i] - cuts[i - 1] <= 0) {
+        continue;
+      }
+      const from = along(p, q, cuts[i - 1]);
+      const to = along(p, q, cuts[i]);
+      if (!coveredBothSides(from, to, areas)) {
+        outline.push([from, to]);
+      }
+    }
+  }
+  return outline;
+}
+
+/** Where on p-q, from 0 to 1, the edge r-s meets it. */
+function crossings(
+  p: Coordinate,
+  q: Coordinate,
+  r: Coordinate,
+  s: Coordinate
+): number[] {
+  const d = [q[0] - p[0], q[1] - p[1]];
+  const e = [s[0] - r[0], s[1] - r[1]];
+  const denominator = d[0] * e[1] - d[1] * e[0];
+  const length2 = d[0] * d[0] + d[1] * d[1];
+  if (length2 === 0) {
+    return [];
+  }
+  const inside = (t: number) => t > 0 && t < 1;
+  if (denominator === 0) {
+    if (side(p, q, r) !== 0) {
+      return [];
+    }
+    return [r, s]
+      .map((c) => ((c[0] - p[0]) * d[0] + (c[1] - p[1]) * d[1]) / length2)
+      .filter(inside);
+  }
+  const f = [r[0] - p[0], r[1] - p[1]];
+  const t = (f[0] * e[1] - f[1] * e[0]) / denominator;
+  const u = (f[0] * d[1] - f[1] * d[0]) / denominator;
+  return u >= 0 && u <= 1 && inside(t) ? [t] : [];
+}
+
+function along(p: Coordinate, q: Coordinate, t: number): Coordinate {
+  return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+}
+
+// How far beside an edge its sides are looked at, in map units (metres).
+const BESIDE = 1e-3;
+
+function coveredBothSides(
+  p: Coordinate,
+  q: Coordinate,
+  areas: Polygon[]
+): boolean {
+  const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (length <= 2 * BESIDE) {
+    return false;
+  }
+  const [mx, my] = along(p, q, 0.5);
+  const nx = (-(q[1] - p[1]) / length) * BESIDE;
+  const ny = ((q[0] - p[0]) / length) * BESIDE;
+  return covered(mx + nx, my + ny, areas) && covered(mx - nx, my - ny, areas);
 }
 
 function segmentsMeet(
