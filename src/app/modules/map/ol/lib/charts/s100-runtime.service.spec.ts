@@ -178,6 +178,35 @@ describe('S100RuntimeService', () => {
     await expect(service.lib(list, RUNTIME)).resolves.toBeDefined();
   });
 
+  it('starts no module of a load it gave up on', async () => {
+    const list = `${location.origin}${LIST}`;
+    const imported: string[] = [];
+    service.importModule = (url) => {
+      imported.push(url);
+      return new Promise(() => undefined);
+    };
+    let answer: (res: Response) => void = () => undefined;
+    vi.mocked(fetch).mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+    );
+    service.loadTimeoutMs = 10;
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(S100RuntimeError);
+    answer(
+      new Response(
+        JSON.stringify({
+          api: 1,
+          version: '1.6.0',
+          modules: [],
+          luaWasm: 'glue.wasm'
+        })
+      )
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(imported).toEqual([]);
+  });
+
   it('tells the user to reload the page when a module does not load', async () => {
     const list = `${location.origin}${LIST}`;
     service.importModule = () => Promise.reject(new TypeError('import failed'));
