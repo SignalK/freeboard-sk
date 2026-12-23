@@ -143,13 +143,16 @@ export class S100RuntimeService {
     }
     let lib = this.libs.get(base);
     if (!lib) {
+      let abandoned = false;
       lib = within(
-        this.load(base),
+        this.load(base, () => abandoned),
         this.loadTimeoutMs,
-        () =>
-          new S100RuntimeError(
+        () => {
+          abandoned = true;
+          return new S100RuntimeError(
             "S-100 charts: the chart provider's library did not answer."
-          )
+          );
+        }
       );
       this.libs.set(base, lib);
       lib.catch((err: unknown) => {
@@ -164,7 +167,8 @@ export class S100RuntimeService {
     return lib;
   }
 
-  private async load(base: string): Promise<S100Lib> {
+  /** Starts no further module once `abandoned()`: its result would be thrown away. */
+  private async load(base: string, abandoned: () => boolean): Promise<S100Lib> {
     const res = await fetch(new URL('runtime.json', base)).catch(() => {
       throw new S100RuntimeError(
         "S-100 charts: the chart provider's library could not be reached."
@@ -186,8 +190,10 @@ export class S100RuntimeService {
         `S-100 runtime refused: its Lua engine is on ${luaWasm.origin}, not this server.`
       );
     }
-    const module = <T>(name: string) =>
-      this.importModule(new URL(`${name}.js`, base).href) as Promise<T>;
+    const module = <T>(name: string): Promise<T> =>
+      abandoned()
+        ? Promise.reject(new S100RuntimeError('S-100 runtime load abandoned.'))
+        : (this.importModule(new URL(`${name}.js`, base).href) as Promise<T>);
     const ol = await module<{
       useOpenLayers: (parts: OpenLayersParts) => void;
     }>('ol');
