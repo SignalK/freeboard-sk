@@ -7,6 +7,9 @@ import type { WaterLevel } from '@dirkwa/s-100/s104';
 
 import { AppFacade } from 'src/app/app.facade';
 import { SKStreamFacade } from 'src/app/modules';
+import Feature from 'ol/Feature';
+import Point from 'ol/geom/Point';
+import VectorSource from 'ol/source/Vector';
 import { MapComponent } from '../map.component';
 import { ForecastService, type ForecastSeries } from './forecast.service';
 import { testS100Lib } from './s100-lib.testing';
@@ -404,6 +407,13 @@ describe('S-104 water levels handed to S-102', () => {
     if (stalls === 'prepare') {
       internals.prepare = never;
     }
+    const drawn = new Feature(new Point([0, 0]));
+    const source = (layer as unknown as { source: VectorSource<Feature> })
+      .source;
+    const shown = entry.series[0] as { features: Feature[]; drawn: Feature[] };
+    shown.features = [drawn];
+    shown.drawn = [drawn];
+    source.addFeature(drawn);
     const fetched = globalThis.fetch;
     globalThis.fetch = () =>
       Promise.resolve(
@@ -422,6 +432,7 @@ describe('S-104 water levels handed to S-102', () => {
     expect(entry.closed).toBe(true);
     expect(layer.loaded.size).toBe(0);
     expect(internals.listVersion).toBe('');
+    expect(source.getFeatures()).not.toContain(drawn);
   });
 
   it('gives a dataset fetched before a runtime switch to no reader', async () => {
