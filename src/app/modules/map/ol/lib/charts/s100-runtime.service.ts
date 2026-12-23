@@ -197,6 +197,9 @@ export class S100RuntimeService {
     const ol = await module<{
       useOpenLayers: (parts: OpenLayersParts) => void;
     }>('ol');
+    if (abandoned()) {
+      throw new S100RuntimeError('S-100 runtime load abandoned.');
+    }
     ol.useOpenLayers(OPEN_LAYERS);
     const [render, instructions, coverage, coverageFill, xslt, portrayClient] =
       await Promise.all([
