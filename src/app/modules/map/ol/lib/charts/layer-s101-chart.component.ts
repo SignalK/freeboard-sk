@@ -111,12 +111,6 @@ interface PaneCoverage {
   byCell: globalThis.Map<string, Polygon[]>;
 }
 
-/** What of a feature is drawn beside the coverage it was last checked against. */
-interface KeptGeometry {
-  areas: Polygon[];
-  geometry: Geometry | undefined;
-}
-
 /** The styles of an item drawn on part of its feature's geometry. */
 function onGeometry(styles: Style[], geometry: Geometry): Style[] {
   return styles.map((style) => {
@@ -184,7 +178,11 @@ export class S101ChartLayerComponent implements OnDestroy {
   /** Counts the changes of which cells are shown, and so of their coverage. */
   private coverageVersion = 0;
   private paneCoverage = new WeakMap<Map, PaneCoverage>();
-  private kept = new WeakMap<Feature, KeptGeometry>();
+  // What of each feature is drawn beside a pane's coverage of its cell.
+  private kept = new WeakMap<
+    Polygon[],
+    WeakMap<Feature, Geometry | undefined>
+  >();
 
   constructor() {
     this.changeDetectorRef.detach();
@@ -736,12 +734,16 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (!geometry || !areas) {
       return geometry;
     }
-    const kept = this.kept.get(f);
-    if (kept?.areas === areas) {
-      return kept.geometry;
+    let kept = this.kept.get(areas);
+    if (!kept) {
+      kept = new WeakMap();
+      this.kept.set(areas, kept);
+    }
+    if (kept.has(f)) {
+      return kept.get(f);
     }
     const drawn = outsideCoverage(geometry, areas);
-    this.kept.set(f, { areas, geometry: drawn });
+    kept.set(f, drawn);
     return drawn;
   }
 
