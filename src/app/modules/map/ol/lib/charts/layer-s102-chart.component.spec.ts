@@ -163,6 +163,57 @@ describe('S-102 chart palette', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('reads with a new list while a read of the old one still waits', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      wanted: Set<string>;
+      loaded: Map<string, { handle: unknown }>;
+      loadDataset(dataset: { name: string; file: string }): Promise<void>;
+      restart(map: unknown, chart: unknown): void;
+    };
+    let finishOld: (read: unknown) => void = () => undefined;
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOld = resolve;
+        })
+      )
+      .mockResolvedValueOnce({ handle: 'new', grids: [], verticalDatum: 12 });
+    const drop = vi.fn();
+    Object.assign(worker, { read, drop });
+    const fetched = globalThis.fetch;
+    globalThis.fetch = (url: RequestInfo | URL) =>
+      String(url).endsWith('/list')
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(new Response(new ArrayBuffer(1)));
+    try {
+      internals.listUrl = 'http://localhost/old/list';
+      internals.wanted = new Set(['old']);
+      const old = internals.loadDataset({ name: 'old', file: 'old.h5' });
+      await settled();
+      expect(read).toHaveBeenCalledTimes(1);
+
+      internals.restart({ render: () => undefined }, [
+        'quebec-s102',
+        { url: 'http://localhost/new/list' }
+      ]);
+      layer.catalogue = { url: 'catalogue', cat: catalogue, lib: testS100Lib };
+      layer.lookups = { key: '[]', lookups: [] };
+      internals.wanted = new Set(['new']);
+      await internals.loadDataset({ name: 'new', file: 'new.h5' });
+      expect(read).toHaveBeenCalledTimes(2);
+
+      finishOld({ handle: 'old', grids: [], verticalDatum: 12 });
+      await old;
+      expect(drop).toHaveBeenCalledWith('old');
+      expect(internals.loaded.get('new')?.handle).toBe('new');
+      expect(internals.loaded.has('old')).toBe(false);
+    } finally {
+      globalThis.fetch = fetched;
+    }
+  });
+
   it('keeps the charted contour when only one of two panes shows high water', async () => {
     const levels = TestBed.inject(WaterLevelService);
     const depth = 'quebec-s102';
