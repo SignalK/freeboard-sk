@@ -377,7 +377,10 @@ describe('S-104 water levels handed to S-102', () => {
     expect(internals.listVersion).toBe('');
   });
 
-  it('closes a withdrawn dataset when the runtime never answers', async () => {
+  it.each([
+    ['the runtime never loads', 'runtime'],
+    ['its preparation never ends', 'prepare']
+  ])('closes a withdrawn dataset when %s', async (_, stalls) => {
     const internals = layer as unknown as {
       listUrl: string;
       listVersion: string;
@@ -385,6 +388,7 @@ describe('S-104 water levels handed to S-102', () => {
       datasets: { name: string }[];
       s101: unknown;
       runtime: unknown;
+      prepare: unknown;
       start(generation: number): Promise<void>;
     };
     internals.listUrl = 'http://localhost/datasets';
@@ -393,7 +397,13 @@ describe('S-104 water levels handed to S-102', () => {
     internals.s101 = {
       catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
     };
-    internals.runtime = { lib: () => new Promise(() => undefined) };
+    const never = () => new Promise(() => undefined);
+    internals.runtime = {
+      lib: stalls === 'runtime' ? never : () => Promise.resolve(testS100Lib)
+    };
+    if (stalls === 'prepare') {
+      internals.prepare = never;
+    }
     const fetched = globalThis.fetch;
     globalThis.fetch = () =>
       Promise.resolve(

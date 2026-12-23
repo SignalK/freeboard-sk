@@ -2,11 +2,18 @@
 // provider's S-100 runtime (see `S100RuntimeService`), whose folder each
 // request names.
 import type { DrawingLib } from './s102-drawing';
+import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
 
 type Module<T> = Promise<T>;
 
-const load = <T>(runtime: string, name: string): Module<T> =>
-  import(/* @vite-ignore */ new URL(`${name}.js`, runtime).href) as Module<T>;
+const load = <T>(runtime: string, name: string): Module<T> => {
+  const url = new URL(`${name}.js`, runtime).href;
+  return within(
+    import(/* @vite-ignore */ url) as Module<T>,
+    RUNTIME_LOAD_TIMEOUT_MS,
+    () => new Error(`${url}: no answer in ${RUNTIME_LOAD_TIMEOUT_MS / 1000} s`)
+  );
+};
 
 export interface S102WorkerLib extends DrawingLib {
   readS102: typeof import('@dirkwa/s-100/s102').readS102;

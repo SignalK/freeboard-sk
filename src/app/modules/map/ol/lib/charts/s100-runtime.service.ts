@@ -11,6 +11,7 @@ import { Fill, Icon, Stroke, Style, Text } from 'ol/style';
 import type { OpenLayersParts, RuntimeManifest } from '@dirkwa/s-100/runtime';
 
 import { AppFacade } from 'src/app/app.facade';
+import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
 
 /**
  * The `@dirkwa/s-100` runtime an S-100 chart's cell or dataset list names:
@@ -46,25 +47,6 @@ export interface S100Lib {
 
 /** Why an S-100 chart cannot be drawn with the runtime its provider names. */
 export class S100RuntimeError extends Error {}
-
-/**
- * How long a runtime may take to load. A load that never settles would
- * otherwise be shared by every later request for the same runtime.
- */
-const RUNTIME_LOAD_TIMEOUT_MS = 30000;
-
-/** `promise`, or `timedOut()` as its failure once `ms` have passed without it settling. */
-export function within<T>(
-  promise: Promise<T>,
-  ms: number,
-  timedOut: () => Error
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(timedOut()), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
 
 /**
  * A browser keeps a module import that failed failed until the page is

@@ -34,11 +34,8 @@ import {
   type S102DatasetEntry as DatasetEntry,
   type S102DatasetList as DatasetList
 } from './s102.service';
-import {
-  S100RuntimeService,
-  within,
-  type S100Lib
-} from './s100-runtime.service';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
+import { within } from './deadline';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
 import {
@@ -57,8 +54,8 @@ const LIVE_CHECK_MS = 60000;
 /** `wanted` of a series whose last read failed: any frame is read again. */
 const READ_AGAIN = -2;
 /**
- * How long a refreshed list waits for its catalogue and runtime: one that
- * never answers must not keep withdrawn datasets drawn.
+ * How long a refreshed list waits for its catalogue and runtime to load and
+ * be prepared: one that never answers must not keep withdrawn datasets drawn.
  */
 export const LIST_LOAD_TIMEOUT_MS = 60000;
 interface SeriesState<V> {
@@ -398,19 +395,21 @@ export abstract class ForecastChartLayer<
         throw new Error('the chart provider names no portrayal catalogue');
       }
       const key = new URL(list.catalogue, listUrl).href;
-      const [cat, lib] = await within(
-        Promise.all([
-          this.s101.catalogue(key),
-          this.runtime.lib(listUrl, list.runtime)
-        ]),
+      [catalogue, commit] = await within(
+        (async () => {
+          const [cat, lib] = await Promise.all([
+            this.s101.catalogue(key),
+            this.runtime.lib(listUrl, list.runtime)
+          ]);
+          const loaded: ForecastCatalogue = { key, cat, lib };
+          return [loaded, await this.prepare(loaded)] as const;
+        })(),
         LIST_LOAD_TIMEOUT_MS,
         () =>
           new Error(
             `catalogue and runtime: no answer in ${LIST_LOAD_TIMEOUT_MS / 1000} s`
           )
       );
-      catalogue = { key, cat, lib };
-      commit = await this.prepare(catalogue);
     } catch (err) {
       if (this.current(generation)) {
         this.withdraw(list);
