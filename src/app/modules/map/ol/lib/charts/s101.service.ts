@@ -6,12 +6,14 @@ import {
 } from 'ol/extent';
 import type { Coordinate } from 'ol/coordinate';
 import type Feature from 'ol/Feature';
+import Circle from 'ol/geom/Circle';
 import type Geometry from 'ol/geom/Geometry';
+import LineString from 'ol/geom/LineString';
+import MultiLineString from 'ol/geom/MultiLineString';
 import MultiPoint from 'ol/geom/MultiPoint';
 import MultiPolygon from 'ol/geom/MultiPolygon';
 import Point from 'ol/geom/Point';
-import Polygon from 'ol/geom/Polygon';
-import SimpleGeometry from 'ol/geom/SimpleGeometry';
+import Polygon, { fromCircle } from 'ol/geom/Polygon';
 import { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
@@ -354,8 +356,8 @@ function covered(x: number, y: number, areas: Polygon[]): boolean {
  * What of a smaller-scale cell's feature to draw beside `areas`, the
  * coverage of larger-scale cells: nothing where all of it lies inside, the
  * points outside of a multipoint (a cell's soundings), else all of it. A
- * line or area reaching out of the coverage stays whole, so a cell's edge
- * never leaves a gap.
+ * line or area reaching out of the coverage, or over a hole in it, stays
+ * whole, so a cell's edge never leaves a gap.
  */
 export function outsideCoverage(
   geometry: Geometry,
@@ -379,17 +381,104 @@ export function outsideCoverage(
       ? new MultiPoint(outside, geometry.getLayout())
       : undefined;
   }
-  if (!(geometry instanceof SimpleGeometry)) {
-    return geometry;
+  return insideCoverage(geometry, areas) ? undefined : geometry;
+}
+
+const CIRCLE_SIDES = 64;
+
+/**
+ * Whether all of a line or area lies inside `areas`: every vertex inside,
+ * no edge crossing or touching the coverage's outline, and, for an area,
+ * none of that outline inside it. What it cannot tell counts as outside.
+ */
+function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
+  if (geometry instanceof Circle) {
+    return insideCoverage(fromCircle(geometry, CIRCLE_SIDES), areas);
   }
-  const flat = geometry.getFlatCoordinates();
-  const stride = geometry.getStride();
-  for (let i = 0; i < flat.length; i += stride) {
-    if (!covered(flat[i], flat[i + 1], areas)) {
-      return geometry;
+  let paths: Coordinate[][];
+  if (geometry instanceof LineString) {
+    paths = [geometry.getCoordinates()];
+  } else if (
+    geometry instanceof MultiLineString ||
+    geometry instanceof Polygon
+  ) {
+    paths = geometry.getCoordinates();
+  } else if (geometry instanceof MultiPolygon) {
+    paths = geometry.getCoordinates().flat();
+  } else {
+    return false;
+  }
+  if (!paths.every((path) => path.every(([x, y]) => covered(x, y, areas)))) {
+    return false;
+  }
+  const outline = coverageOutline(areas, geometry.getExtent());
+  for (const path of paths) {
+    for (let i = 1; i < path.length; i++) {
+      if (outline.some(([r, s]) => segmentsMeet(path[i - 1], path[i], r, s))) {
+        return false;
+      }
     }
   }
-  return undefined;
+  if (geometry instanceof Polygon || geometry instanceof MultiPolygon) {
+    return !outline.some(([r]) => geometry.intersectsCoordinate(r));
+  }
+  return true;
+}
+
+/**
+ * The edges of the coverage's rings reaching `extent`, less those two
+ * neighbouring cells share: inside the coverage, they bound nothing.
+ */
+function coverageOutline(
+  areas: Polygon[],
+  extent: Extent
+): [Coordinate, Coordinate][] {
+  const edges = new globalThis.Map<string, [Coordinate, Coordinate] | null>();
+  for (const area of areas) {
+    if (!extentsIntersect(area.getExtent(), extent)) {
+      continue;
+    }
+    for (const ring of area.getCoordinates()) {
+      for (let i = 1; i < ring.length; i++) {
+        const [p, q] = [ring[i - 1], ring[i]];
+        const key = [p.join(), q.join()].sort().join(';');
+        edges.set(key, edges.has(key) ? null : [p, q]);
+      }
+    }
+  }
+  return [...edges.values()].filter((edge) => edge !== null);
+}
+
+function segmentsMeet(
+  p: Coordinate,
+  q: Coordinate,
+  r: Coordinate,
+  s: Coordinate
+): boolean {
+  if (
+    Math.max(p[0], q[0]) < Math.min(r[0], s[0]) ||
+    Math.max(r[0], s[0]) < Math.min(p[0], q[0]) ||
+    Math.max(p[1], q[1]) < Math.min(r[1], s[1]) ||
+    Math.max(r[1], s[1]) < Math.min(p[1], q[1])
+  ) {
+    return false;
+  }
+  const d1 = side(r, s, p);
+  const d2 = side(r, s, q);
+  const d3 = side(p, q, r);
+  const d4 = side(p, q, s);
+  if (d1 * d2 < 0 && d3 * d4 < 0) {
+    return true;
+  }
+  // Touching or collinear. A collinear pair that only shares a box counts
+  // too, which keeps the feature whole: drawn twice, never left out.
+  return d1 === 0 || d2 === 0 || d3 === 0 || d4 === 0;
+}
+
+function side(a: Coordinate, b: Coordinate, c: Coordinate): number {
+  return Math.sign(
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  );
 }
 
 /** What a pane's cells depend on, besides the cell list. */

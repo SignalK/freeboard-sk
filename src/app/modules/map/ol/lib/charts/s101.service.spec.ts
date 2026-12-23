@@ -21,6 +21,7 @@ import {
 } from './s101.service';
 import { DefaultOptions } from './s57.service';
 import Feature from 'ol/Feature';
+import Circle from 'ol/geom/Circle';
 import LineString from 'ol/geom/LineString';
 import MultiPoint from 'ol/geom/MultiPoint';
 import MultiPolygon from 'ol/geom/MultiPolygon';
@@ -462,6 +463,43 @@ describe('outsideCoverage', () => {
     ]);
     const inHole = new Point([50, 50]);
     expect(outsideCoverage(inHole, [ring])).toBe(inHole);
+    const overHole = new LineString([
+      [10, 50],
+      [90, 50]
+    ]);
+    expect(outsideCoverage(overHole, [ring])).toBe(overHole);
+    const aroundHole = fromExtent([20, 20, 80, 80]);
+    expect(outsideCoverage(aroundHole, [ring])).toBe(aroundHole);
+    const circleOverHole = new Circle([50, 50], 20);
+    expect(outsideCoverage(circleOverHole, [ring])).toBe(circleOverHole);
+    expect(outsideCoverage(new Circle([20, 20], 10), [ring])).toBeUndefined();
+  });
+
+  it('keeps a line or area reaching over the gap between two cells', () => {
+    const apart = [fromExtent([0, 0, 40, 100]), fromExtent([60, 0, 100, 100])];
+    const line = new LineString([
+      [10, 50],
+      [90, 50]
+    ]);
+    expect(outsideCoverage(line, apart)).toBe(line);
+    const area = fromExtent([10, 10, 90, 90]);
+    expect(outsideCoverage(area, apart)).toBe(area);
+  });
+
+  it('drops a line or area over neighbouring cells that leave no gap', () => {
+    const tiles = [fromExtent([0, 0, 50, 100]), fromExtent([50, 0, 100, 100])];
+    expect(
+      outsideCoverage(
+        new LineString([
+          [10, 50],
+          [90, 50]
+        ]),
+        tiles
+      )
+    ).toBeUndefined();
+    expect(
+      outsideCoverage(fromExtent([10, 10, 90, 90]), tiles)
+    ).toBeUndefined();
   });
 });
 
