@@ -407,6 +407,10 @@ describe('S-104 water levels handed to S-102', () => {
     if (stalls === 'prepare') {
       internals.prepare = never;
     }
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    expect(shownTimes()).toEqual([NOON]);
     const drawn = new Feature(new Point([0, 0]));
     const source = (layer as unknown as { source: VectorSource<Feature> })
       .source;
@@ -433,6 +437,7 @@ describe('S-104 water levels handed to S-102', () => {
     expect(layer.loaded.size).toBe(0);
     expect(internals.listVersion).toBe('');
     expect(source.getFeatures()).not.toContain(drawn);
+    expect([...waterLevels.list()]).toEqual([]);
   });
 
   it('gives a dataset fetched before a runtime switch to no reader', async () => {
