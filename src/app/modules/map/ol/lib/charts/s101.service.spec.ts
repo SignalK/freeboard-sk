@@ -17,8 +17,13 @@ import {
   shownGroups,
   viewingGroupShown,
   isDepthFill,
-  type S101CellEntry
+  type S101CellEntry,
+  S101Service
 } from './s101.service';
+import type { Catalogue } from '@dirkwa/s-100/render';
+import { RUNTIME_LOAD_TIMEOUT_MS } from './deadline';
+import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 import { DefaultOptions } from './s57.service';
 import Feature from 'ol/Feature';
 import Circle from 'ol/geom/Circle';
@@ -581,5 +586,53 @@ describe('dataCoverage', () => {
 
   it('is empty for a cell without one', () => {
     expect(dataCoverage(dataset(['DepthArea']), () => [])).toEqual([]);
+  });
+});
+
+describe('S101Service portrayal worker', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('gives up on a worker that never starts, and starts another', async () => {
+    const workers: { terminated: boolean }[] = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminated = false;
+        constructor() {
+          workers.push(this);
+        }
+        addEventListener() {
+          return undefined;
+        }
+        terminate() {
+          this.terminated = true;
+        }
+      }
+    );
+    const lib = {
+      ...testS100Lib,
+      portrayClient: {
+        PortrayalClient: class {
+          init() {
+            return new Promise(() => undefined);
+          }
+        }
+      }
+    } as unknown as S100Lib;
+    const service = new S101Service() as unknown as {
+      portrayer(lib: S100Lib, cat: Catalogue): Promise<unknown>;
+    };
+    const cat = { rules: {}, hostLua: '' } as unknown as Catalogue;
+    vi.useFakeTimers();
+    const first = service.portrayer(lib, cat);
+    const failed = expect(first).rejects.toThrow('no answer');
+    await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_TIMEOUT_MS);
+    await failed;
+    expect(workers[0].terminated).toBe(true);
+    void service.portrayer(lib, cat);
+    expect(workers).toHaveLength(2);
   });
 });

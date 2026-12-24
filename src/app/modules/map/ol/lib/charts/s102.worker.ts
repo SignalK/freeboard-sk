@@ -15,6 +15,7 @@ import {
   type SurfaceStyle
 } from './s102-drawing';
 import { workerLib, type S102WorkerLib } from './s100-worker-lib';
+import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
 
 /** What the catalogue's rules need to run. */
 export interface S102Rules {
@@ -170,7 +171,15 @@ async function portrayLookups(
       { rules: rules.rules, host: rules.hostLua },
       rules.wasmUri
     );
-    await made.init();
+    // Inside the queue: an engine that never starts must not hold up the others.
+    await within(
+      made.init(),
+      RUNTIME_LOAD_TIMEOUT_MS,
+      () =>
+        new Error(
+          `S-102 Lua engine: no answer in ${RUNTIME_LOAD_TIMEOUT_MS / 1000} s`
+        )
+    );
     return made;
   });
   const r = await p.portray(
