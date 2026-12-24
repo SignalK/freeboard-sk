@@ -169,6 +169,8 @@ import {
 
 /** Per-device dismissal of the v1 track-interface notice. */
 const TRACK_API_NOTICE_KEY = 'fb-track-api-notice-dismissed';
+/** How often the timer refreshes the recent part of the server trail. */
+const TRAIL_REFRESH_MS = 5 * 60 * 1000;
 
 /** Distance units long enough that a cross-track error is a fraction of one. */
 const LONG_DISTANCE_UNITS: readonly string[] = [
@@ -301,6 +303,12 @@ export class AppComponent {
   public mode: SKSTREAM_MODE = SKSTREAM_MODE.REALTIME; // current mode
 
   private timers: ReturnType<typeof setInterval>[] = [];
+  // when, and with the vessel where, the server trail was last asked for by the
+  // timer or received
+  private trailRefreshed: { at: number; position: Position | null } = {
+    at: 0,
+    position: null
+  };
   private userConfigLoaded: Promise<boolean> = Promise.resolve(false);
   private trackApiNoticeShown = false; // this session
 
@@ -1435,7 +1443,8 @@ export class AppComponent {
   }
 
   /** process local vessel trail
-   * @param trailData Vessel trail data from server (stream.trail$)
+   * @param trailData Vessel trail data from server (stream.trail$), empty when
+   * the server has none recorded; omitted when called from the timer
    */
   private processTrail(trailData?: MultiLineString) {
     if (!this.app.config.vessels.trail) {
@@ -1465,17 +1474,20 @@ export class AppComponent {
     }
 
     if (!trailData || trailData.length === 0) {
-      // no server trail data supplied
-      if (this.app.selfTrail().length % 60 === 0 && this.app.data.serverTrail) {
-        if (this.app.serverTrailWanted()) {
-          // Only the recent part has moved on; the older bands can reach
-          // back over the whole recorded history.
-          this.stream.requestTrailFromServer(true);
-        }
+      if (trailData) {
+        // The server has nothing recorded. Leave the next request to the timer:
+        // asking again from here would repeat as fast as the server replies.
+        this.markTrailRefreshed();
+      } else if (this.trailRefreshDue()) {
+        this.markTrailRefreshed();
+        // Only the recent part has moved on; the older bands can reach
+        // back over the whole recorded history.
+        this.stream.requestTrailFromServer(true);
       }
       this.app.selfTrail.update((current) => current.slice(-5000));
     } else {
       // use server trail data, keep minimal local trail data
+      this.markTrailRefreshed();
       const lastseg = trailData.slice(-1);
       const lastpt: LineString =
         lastseg.length !== 0
@@ -1494,6 +1506,29 @@ export class AppComponent {
     }
     const trailId = this.mode === SKSTREAM_MODE.PLAYBACK ? 'history' : 'self';
     this.app.db.saveTrail(trailId, this.app.selfTrail());
+  }
+
+  private markTrailRefreshed() {
+    this.trailRefreshed = {
+      at: Date.now(),
+      position: this.app.data.vessels.self.position
+    };
+  }
+
+  /** Whether the timer should refresh the server trail: TRAIL_REFRESH_MS after
+   * the last time, once the vessel has moved. The length of the local trail
+   * can't tell, as points are also added to it with each vessel update. Not in
+   * history playback, whose trail is drawn from the positions played back. */
+  private trailRefreshDue(): boolean {
+    const { at, position: last } = this.trailRefreshed;
+    const position = this.app.data.vessels.self.position;
+    return (
+      this.mode === SKSTREAM_MODE.REALTIME &&
+      this.app.data.serverTrail &&
+      this.app.serverTrailWanted() &&
+      Date.now() - at >= TRAIL_REFRESH_MS &&
+      (position?.[0] !== last?.[0] || position?.[1] !== last?.[1])
+    );
   }
 
   /** stream.trackSource$ handler: the server's recorded-track source is known
