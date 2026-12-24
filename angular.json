@@ -35,6 +35,11 @@
                 "glob": "**/*",
                 "input": "node_modules/@kolkov/angular-editor/assets/icons",
                 "output": "assets/ae-icons/"
+              },
+              {
+                "glob": "**/*",
+                "input": "node_modules/@dirkwa/s-100/dist/runtime",
+                "output": "assets/s100-runtime/"
               }
             ],
             "styles": [
