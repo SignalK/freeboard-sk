@@ -43,4 +43,11 @@ export class LatestByKey<T> {
     }
     return this.entry.ready;
   }
+
+  /** Makes the next `get` for `key` make it again. */
+  forget(key: string) {
+    if (this.entry?.key === key) {
+      this.entry = undefined;
+    }
+  }
 }
