@@ -24,6 +24,7 @@ import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import type { Options as S57Options, S101PaletteSetting } from './s57.service';
 import type { S100Lib, S100RuntimeRef } from './s100-runtime.service';
+import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
 
 /** An S-101 chart's cell list, as the chart provider serves it. */
 export interface S101CellList {
@@ -814,7 +815,15 @@ export class S101Service {
     const worker = new Worker(lib.workerUrl, { type: 'module' });
     const client = (async () => {
       const c = new lib.portrayClient.PortrayalClient(worker);
-      await c.init(cat.rules, cat.hostLua, lib.luaWasm);
+      // A worker that never starts would otherwise stay cached for good.
+      await within(
+        c.init(cat.rules, cat.hostLua, lib.luaWasm),
+        RUNTIME_LOAD_TIMEOUT_MS,
+        () =>
+          new Error(
+            `S-100 portrayal worker: no answer in ${RUNTIME_LOAD_TIMEOUT_MS / 1000} s`
+          )
+      );
       return c;
     })();
     // A worker that failed answers nothing again: the next portrayal starts a new one.
