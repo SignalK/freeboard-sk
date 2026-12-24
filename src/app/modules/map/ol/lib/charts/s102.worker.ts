@@ -5,9 +5,8 @@
 // page gets their shapes, and their drawings.
 import type { S102Dataset } from '@dirkwa/s-100/s102';
 import type { CoverageImage } from '@dirkwa/s-100/coverage-fill';
-import type { ContextParameter, Portrayer } from '@dirkwa/s-100/portray';
+import type { ContextParameter } from '@dirkwa/s-100/portray';
 
-import { LatestByKey, TaskQueue } from './portrayal-queue';
 import {
   drawGrids,
   gridShape,
@@ -15,7 +14,7 @@ import {
   type SurfaceStyle
 } from './s102-drawing';
 import { workerLib, type S102WorkerLib } from './s100-worker-lib';
-import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
+import { S102Lookups } from './s102-lookups';
 
 /** What the catalogue's rules need to run. */
 export interface S102Rules {
@@ -143,10 +142,7 @@ async function encoded(
   }
 }
 
-const COVERAGES = [{ id: '1', code: 'BathymetryCoverage' }];
-
-const portrayers = new LatestByKey<Portrayer>();
-const portrayals = new TaskQueue();
+const lookups = new S102Lookups();
 
 function portray(
   runtime: string,
@@ -155,45 +151,7 @@ function portray(
 ) {
   // The runtime loads before the queue is taken: one that does not answer
   // must not hold up the other runtimes' portrayals.
-  return lib(runtime).then((l) =>
-    portrayals.run(() => portrayLookups(l, runtime, rules, params))
-  );
-}
-
-async function portrayLookups(
-  l: S102WorkerLib,
-  runtime: string,
-  rules: S102Rules,
-  params: ContextParameter[]
-) {
-  const p = await portrayers.get(`${runtime}|${rules.key}`, async () => {
-    const made = new l.Portrayer(
-      { rules: rules.rules, host: rules.hostLua },
-      rules.wasmUri
-    );
-    // Inside the queue: an engine that never starts must not hold up the others.
-    await within(
-      made.init(),
-      RUNTIME_LOAD_TIMEOUT_MS,
-      () =>
-        new Error(
-          `S-102 Lua engine: no answer in ${RUNTIME_LOAD_TIMEOUT_MS / 1000} s`
-        )
-    );
-    return made;
-  });
-  const r = await p.portray(
-    l.coverageDatasetToLua(COVERAGES),
-    rules.fcLua,
-    params
-  );
-  if (r.errors.length) {
-    console.warn('S-102 portrayal errors', r.errors);
-  }
-  const coverage = l
-    .parseInstructions(r.instructions.get('1') ?? '')
-    .find((item) => item.kind === 'coverage');
-  return coverage?.lookups ?? [];
+  return lib(runtime).then((l) => lookups.portray(l, runtime, rules, params));
 }
 
 const failed = (id: number) => (err: unknown) =>
