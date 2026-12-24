@@ -367,6 +367,9 @@ export class S101ChartLayerComponent implements OnDestroy {
       throw new Error(`cell list: HTTP ${res.status}`);
     }
     const list = (await res.json()) as S101CellList;
+    if (!this.current(generation)) {
+      return;
+    }
     const [catalogue, lib] = await Promise.all([
       this.s101.catalogue(new URL(list.catalogue ?? 'catalogue', listUrl).href),
       this.runtime.lib(listUrl, list.runtime)
