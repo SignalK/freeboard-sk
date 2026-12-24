@@ -45,23 +45,33 @@ describe('S102Lookups', () => {
   it.each([
     ['its Lua engine never starts', { init: never }],
     ['its portrayal never ends', { portray: never }]
-  ])(
-    'lets other charts portray when %s, and starts that engine again',
-    async (_, behaviour) => {
-      const lookups = new S102Lookups();
-      const stalled = runtime(behaviour);
-      const healthy = runtime({});
-      vi.useFakeTimers();
-      const first = lookups.portray(stalled.lib, 'stalled/', rules, []);
-      const failed = expect(first).rejects.toThrow('no answer');
-      const other = lookups.portray(healthy.lib, 'healthy/', rules, []);
-      await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_TIMEOUT_MS);
-      await failed;
-      await expect(other).resolves.toEqual(LOOKUPS);
+  ])('lets other charts portray when %s', async (_, behaviour) => {
+    const lookups = new S102Lookups();
+    const stalled = runtime(behaviour);
+    const healthy = runtime({});
+    vi.useFakeTimers();
+    const first = lookups.portray(stalled.lib, 'stalled/', rules, []);
+    const failed = expect(first).rejects.toThrow('no answer');
+    const other = lookups.portray(healthy.lib, 'healthy/', rules, []);
+    await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_TIMEOUT_MS);
+    await failed;
+    await expect(other).resolves.toEqual(LOOKUPS);
+  });
 
-      void lookups.portray(stalled.lib, 'stalled/', rules, []);
-      await vi.advanceTimersByTimeAsync(0);
-      expect(stalled.made).toHaveLength(2);
-    }
-  );
+  it.each([
+    ['its Lua engine never started', { init: never }],
+    ['its portrayal never ended', { portray: never }]
+  ])('makes the engine again when %s', async (_, behaviour) => {
+    const lookups = new S102Lookups();
+    const stalled = runtime(behaviour);
+    vi.useFakeTimers();
+    const first = lookups.portray(stalled.lib, 'stalled/', rules, []);
+    const failed = expect(first).rejects.toThrow('no answer');
+    await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_TIMEOUT_MS);
+    await failed;
+
+    void lookups.portray(stalled.lib, 'stalled/', rules, []);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stalled.made).toHaveLength(2);
+  });
 });

@@ -6,14 +6,23 @@ import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
 
 type Module<T> = Promise<T>;
 
-const load = <T>(runtime: string, name: string): Module<T> => {
+/** One module of the runtime, given up on once the deadline passes. */
+export function loadModule<T>(
+  runtime: string,
+  name: string,
+  importUrl: (url: string) => Promise<unknown> = (url) =>
+    import(/* @vite-ignore */ url)
+): Module<T> {
   const url = new URL(`${name}.js`, runtime).href;
   return within(
-    import(/* @vite-ignore */ url) as Module<T>,
+    importUrl(url) as Module<T>,
     RUNTIME_LOAD_TIMEOUT_MS,
     () => new Error(`${url}: no answer in ${RUNTIME_LOAD_TIMEOUT_MS / 1000} s`)
   );
-};
+}
+
+const load = <T>(runtime: string, name: string): Module<T> =>
+  loadModule<T>(runtime, name);
 
 export interface S102WorkerLib extends DrawingLib {
   readS102: typeof import('@dirkwa/s-100/s102').readS102;
