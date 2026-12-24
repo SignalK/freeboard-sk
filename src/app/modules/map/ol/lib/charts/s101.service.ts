@@ -1,6 +1,20 @@
 import { Injectable } from '@angular/core';
-import { intersects, type Extent } from 'ol/extent';
+import {
+  boundingExtent,
+  containsXY,
+  intersects as extentsIntersect,
+  type Extent
+} from 'ol/extent';
 import type { Coordinate } from 'ol/coordinate';
+import type Feature from 'ol/Feature';
+import Circle from 'ol/geom/Circle';
+import type Geometry from 'ol/geom/Geometry';
+import LineString from 'ol/geom/LineString';
+import MultiLineString from 'ol/geom/MultiLineString';
+import MultiPoint from 'ol/geom/MultiPoint';
+import MultiPolygon from 'ol/geom/MultiPolygon';
+import Point from 'ol/geom/Point';
+import Polygon, { fromCircle } from 'ol/geom/Polygon';
 import { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
@@ -280,6 +294,279 @@ export function cellsInPanes<T extends ScaledEntry>(
   return cells.filter((c) => wanted.has(c));
 }
 
+/**
+ * A cell's data coverage, as the catalogue would fill it: the library builds
+ * map geometry only for drawn features, so the coverage is drawn with a fill.
+ */
+const COVERAGE_FILL = 'ColorFill:NODTA';
+
+export function dataCoverage(
+  ds: S101Dataset,
+  build: (instructions: Map<string, string>) => Feature[]
+): Polygon[] {
+  const coverage = new Map(
+    [...ds.features.values()]
+      .filter((f) => f.code === 'DataCoverage')
+      .map((f) => [String(f.id), COVERAGE_FILL])
+  );
+  if (coverage.size === 0) {
+    return [];
+  }
+  return build(coverage).flatMap((f) => {
+    const g = f.getGeometry();
+    if (g instanceof Polygon) {
+      return [g];
+    }
+    return g instanceof MultiPolygon ? g.getPolygons() : [];
+  });
+}
+
+/**
+ * For each drawn cell, the data coverage of the drawn cells of a larger
+ * scale (a smaller minimum display scale) that are loaded: there an ECDIS
+ * shows only the larger-scale cell. A cell still loading, failed, or without
+ * a data coverage takes nothing away, so the smaller-scale cell still shows
+ * there.
+ */
+export function largerScaleCoverage<T extends ScaledEntry>(
+  cells: T[],
+  drawn: Set<string>,
+  coverageOf: (name: string) => Polygon[] | undefined
+): Map<string, Polygon[]> {
+  const shown = cells.filter((c) => drawn.has(c.name));
+  const result = new Map<string, Polygon[]>();
+  for (const cell of shown) {
+    const scale = cell.minimumDisplayScale ?? Infinity;
+    const areas = shown
+      .filter((c) => (c.minimumDisplayScale ?? Infinity) < scale)
+      .flatMap((c) => coverageOf(c.name) ?? []);
+    if (areas.length > 0) {
+      result.set(cell.name, areas);
+    }
+  }
+  return result;
+}
+
+function covered(x: number, y: number, areas: Polygon[]): boolean {
+  return areas.some(
+    (a) => containsXY(a.getExtent(), x, y) && a.intersectsCoordinate([x, y])
+  );
+}
+
+/**
+ * What of a smaller-scale cell's feature to draw beside `areas`, the
+ * coverage of larger-scale cells: nothing where all of it lies inside, the
+ * points outside of a multipoint (a cell's soundings), else all of it. A
+ * line or area reaching out of the coverage, or over a hole in it, stays
+ * whole, so a cell's edge never leaves a gap.
+ */
+export function outsideCoverage(
+  geometry: Geometry,
+  areas: Polygon[]
+): Geometry | undefined {
+  const extent = geometry.getExtent();
+  if (!areas.some((a) => extentsIntersect(a.getExtent(), extent))) {
+    return geometry;
+  }
+  if (geometry instanceof Point) {
+    const [x, y] = geometry.getCoordinates();
+    return covered(x, y, areas) ? undefined : geometry;
+  }
+  if (geometry instanceof MultiPoint) {
+    const points = geometry.getCoordinates();
+    const outside = points.filter(([x, y]) => !covered(x, y, areas));
+    if (outside.length === points.length) {
+      return geometry;
+    }
+    return outside.length > 0
+      ? new MultiPoint(outside, geometry.getLayout())
+      : undefined;
+  }
+  return insideCoverage(geometry, areas) ? undefined : geometry;
+}
+
+const CIRCLE_SIDES = 64;
+
+/**
+ * Whether all of a line or area lies inside `areas`: every vertex inside,
+ * no edge crossing or touching the coverage's outline, and, for an area,
+ * none of that outline inside it. What it cannot tell counts as outside.
+ */
+function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
+  if (geometry instanceof Circle) {
+    // The polygon around the circle, not the one inside it, so no gap fits
+    // between its edges and the arc.
+    const around = new Circle(
+      geometry.getCenter(),
+      geometry.getRadius() / Math.cos(Math.PI / CIRCLE_SIDES)
+    );
+    return insideCoverage(fromCircle(around, CIRCLE_SIDES), areas);
+  }
+  let paths: Coordinate[][];
+  if (geometry instanceof LineString) {
+    paths = [geometry.getCoordinates()];
+  } else if (
+    geometry instanceof MultiLineString ||
+    geometry instanceof Polygon
+  ) {
+    paths = geometry.getCoordinates();
+  } else if (geometry instanceof MultiPolygon) {
+    paths = geometry.getCoordinates().flat();
+  } else {
+    return false;
+  }
+  if (!paths.every((path) => path.every(([x, y]) => covered(x, y, areas)))) {
+    return false;
+  }
+  const outline = coverageOutline(areas, geometry.getExtent());
+  for (const path of paths) {
+    for (let i = 1; i < path.length; i++) {
+      if (outline.some(([r, s]) => segmentsMeet(path[i - 1], path[i], r, s))) {
+        return false;
+      }
+    }
+  }
+  if (geometry instanceof Polygon || geometry instanceof MultiPolygon) {
+    return !outline.some(([r]) => geometry.intersectsCoordinate(r));
+  }
+  return true;
+}
+
+type Edge = [Coordinate, Coordinate];
+
+const outlines = new WeakMap<Polygon[], Edge[]>();
+
+/** The coverage's outline, less what lies out of `extent`. */
+function coverageOutline(areas: Polygon[], extent: Extent): Edge[] {
+  let outline = outlines.get(areas);
+  if (!outline) {
+    outline = outlineOf(areas);
+    outlines.set(areas, outline);
+  }
+  return outline.filter(([p, q]) =>
+    extentsIntersect(boundingExtent([p, q]), extent)
+  );
+}
+
+/**
+ * The edges of the coverage's rings that bound it: each edge cut where
+ * other edges meet it, keeping the pieces with coverage on one side only.
+ * Pieces inside it, where neighbouring or overlapping cells meet, bound
+ * nothing.
+ */
+function outlineOf(areas: Polygon[]): Edge[] {
+  const edges: Edge[] = [];
+  for (const area of areas) {
+    for (const ring of area.getCoordinates()) {
+      for (let i = 1; i < ring.length; i++) {
+        edges.push([ring[i - 1], ring[i]]);
+      }
+    }
+  }
+  const outline: Edge[] = [];
+  for (const [p, q] of edges) {
+    const cuts = [0, 1];
+    for (const [r, s] of edges) {
+      cuts.push(...crossings(p, q, r, s));
+    }
+    cuts.sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      if (cuts[i] - cuts[i - 1] <= 0) {
+        continue;
+      }
+      const from = along(p, q, cuts[i - 1]);
+      const to = along(p, q, cuts[i]);
+      if (!coveredBothSides(from, to, areas)) {
+        outline.push([from, to]);
+      }
+    }
+  }
+  return outline;
+}
+
+/** Where on p-q, from 0 to 1, the edge r-s meets it. */
+function crossings(
+  p: Coordinate,
+  q: Coordinate,
+  r: Coordinate,
+  s: Coordinate
+): number[] {
+  const d = [q[0] - p[0], q[1] - p[1]];
+  const e = [s[0] - r[0], s[1] - r[1]];
+  const denominator = d[0] * e[1] - d[1] * e[0];
+  const length2 = d[0] * d[0] + d[1] * d[1];
+  if (length2 === 0) {
+    return [];
+  }
+  const inside = (t: number) => t > 0 && t < 1;
+  if (denominator === 0) {
+    if (side(p, q, r) !== 0) {
+      return [];
+    }
+    return [r, s]
+      .map((c) => ((c[0] - p[0]) * d[0] + (c[1] - p[1]) * d[1]) / length2)
+      .filter(inside);
+  }
+  const f = [r[0] - p[0], r[1] - p[1]];
+  const t = (f[0] * e[1] - f[1] * e[0]) / denominator;
+  const u = (f[0] * d[1] - f[1] * d[0]) / denominator;
+  return u >= 0 && u <= 1 && inside(t) ? [t] : [];
+}
+
+function along(p: Coordinate, q: Coordinate, t: number): Coordinate {
+  return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+}
+
+// How far beside an edge its sides are looked at, in map units (metres).
+const BESIDE = 1e-3;
+
+function coveredBothSides(
+  p: Coordinate,
+  q: Coordinate,
+  areas: Polygon[]
+): boolean {
+  const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  if (length <= 2 * BESIDE) {
+    return false;
+  }
+  const [mx, my] = along(p, q, 0.5);
+  const nx = (-(q[1] - p[1]) / length) * BESIDE;
+  const ny = ((q[0] - p[0]) / length) * BESIDE;
+  return covered(mx + nx, my + ny, areas) && covered(mx - nx, my - ny, areas);
+}
+
+function segmentsMeet(
+  p: Coordinate,
+  q: Coordinate,
+  r: Coordinate,
+  s: Coordinate
+): boolean {
+  if (
+    Math.max(p[0], q[0]) < Math.min(r[0], s[0]) ||
+    Math.max(r[0], s[0]) < Math.min(p[0], q[0]) ||
+    Math.max(p[1], q[1]) < Math.min(r[1], s[1]) ||
+    Math.max(r[1], s[1]) < Math.min(p[1], q[1])
+  ) {
+    return false;
+  }
+  const d1 = side(r, s, p);
+  const d2 = side(r, s, q);
+  const d3 = side(p, q, r);
+  const d4 = side(p, q, s);
+  if (d1 * d2 < 0 && d3 * d4 < 0) {
+    return true;
+  }
+  // Touching or collinear. A collinear pair that only shares a box counts
+  // too, which keeps the feature whole: drawn twice, never left out.
+  return d1 === 0 || d2 === 0 || d3 === 0 || d4 === 0;
+}
+
+function side(a: Coordinate, b: Coordinate, c: Coordinate): number {
+  return Math.sign(
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  );
+}
+
 /** What a pane's cells depend on, besides the cell list. */
 export interface PaneState {
   resolution: number;
@@ -360,7 +647,7 @@ function sameNames(a: Set<string>, b: Set<string>): boolean {
 export function reaches(bounds: Extent, view: Extent): boolean {
   const [w, s, e, n] = bounds;
   return [0, 360, -360].some((shift) =>
-    intersects([w + shift, s, e + shift, n], view)
+    extentsIntersect([w + shift, s, e + shift, n], view)
   );
 }
 
