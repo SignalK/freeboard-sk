@@ -2625,6 +2625,11 @@ export class AppComponent {
     if (!isUndoKeyEvent(e) || !this.mapInteract.canUndo()) {
       return;
     }
+    // A bottom sheet covers the map, and the route Points sheet has its own
+    // Undo, so the key must not also undo the drawing behind it.
+    if (this.bottomSheet._openedBottomSheetRef) {
+      return;
+    }
     e.preventDefault();
     this.handleInteractionUndo();
   }
