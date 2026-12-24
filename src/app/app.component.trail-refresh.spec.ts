@@ -23,11 +23,12 @@ describe('AppComponent — refreshing the server trail', () => {
   const component = (
     trail: Position[],
     position: Position | null,
-    mode = SKSTREAM_MODE.REALTIME
+    mode = SKSTREAM_MODE.REALTIME,
+    trailRefreshed = { at: Date.now(), position }
   ) => {
     const cmp = Object.create(AppComponent.prototype);
     cmp.mode = mode;
-    cmp.trailRefreshed = { at: Date.now(), position };
+    cmp.trailRefreshed = trailRefreshed;
     cmp.app = {
       config: { vessels: { trail: true } },
       data: {
@@ -67,6 +68,19 @@ describe('AppComponent — refreshing the server trail', () => {
     const cmp = component(points(60), at(60));
     cmp.reply([]);
     expect(cmp.request).not.toHaveBeenCalled();
+  });
+
+  it('counts the first reply as a refresh, with no local trail yet', () => {
+    // as at startup: never refreshed, and the reply comes before a timer tick
+    [[], [[at(1), at(2)]]].forEach((reply) => {
+      const cmp = component([], at(3), SKSTREAM_MODE.REALTIME, {
+        at: 0,
+        position: null
+      });
+      cmp.reply(reply);
+      cmp.timerTicks(1);
+      expect(cmp.request).not.toHaveBeenCalled();
+    });
   });
 
   it('does not request from the timer while the vessel stays put', () => {

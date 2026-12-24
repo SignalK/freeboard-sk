@@ -1450,6 +1450,11 @@ export class AppComponent {
     if (!this.app.config.vessels.trail) {
       return;
     }
+    if (trailData) {
+      // Also when the server has nothing recorded: the next request is left to
+      // the timer, as asking from here would repeat as fast as it replies.
+      this.markTrailRefreshed();
+    }
     // ** update vessel trail **
     const t = this.app.selfTrail().slice(-1);
     const position = this.app.data.vessels.self.position;
@@ -1474,11 +1479,7 @@ export class AppComponent {
     }
 
     if (!trailData || trailData.length === 0) {
-      if (trailData) {
-        // The server has nothing recorded. Leave the next request to the timer:
-        // asking again from here would repeat as fast as the server replies.
-        this.markTrailRefreshed();
-      } else if (this.trailRefreshDue()) {
+      if (!trailData && this.trailRefreshDue()) {
         this.markTrailRefreshed();
         // Only the recent part has moved on; the older bands can reach
         // back over the whole recorded history.
@@ -1487,7 +1488,6 @@ export class AppComponent {
       this.app.selfTrail.update((current) => current.slice(-5000));
     } else {
       // use server trail data, keep minimal local trail data
-      this.markTrailRefreshed();
       const lastseg = trailData.slice(-1);
       const lastpt: LineString =
         lastseg.length !== 0
