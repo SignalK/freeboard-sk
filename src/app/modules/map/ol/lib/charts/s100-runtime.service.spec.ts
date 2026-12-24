@@ -17,30 +17,40 @@ const RUNTIME = {
   url: '/signalk-charts-provider-simple/s100-runtime/1.6.0/'
 };
 const BASE = `${ORIGIN}${RUNTIME.url}`;
+const BUILT_IN = `${ORIGIN}/assets/s100-runtime/`;
 
 describe('runtimeBase', () => {
   it("resolves the runtime's folder against the list", () => {
-    expect(runtimeBase(LIST, RUNTIME, ORIGIN)).toBe(BASE);
+    expect(runtimeBase(LIST, RUNTIME, ORIGIN, BUILT_IN)).toBe(BASE);
     expect(
-      runtimeBase(`${ORIGIN}${LIST}`, { ...RUNTIME, url: '../../rt/' }, ORIGIN)
+      runtimeBase(
+        `${ORIGIN}${LIST}`,
+        { ...RUNTIME, url: '../../rt/' },
+        ORIGIN,
+        BUILT_IN
+      )
     ).toBe(`${ORIGIN}/signalk/v1/api/resources/rt/`);
   });
 
-  it('asks for a newer chart provider when the list names no runtime', () => {
-    expect(() => runtimeBase(LIST, undefined, ORIGIN)).toThrow(
-      /newer chart provider/
-    );
+  it("draws with Freeboard's own copy when the list names no runtime", () => {
+    expect(runtimeBase(LIST, undefined, ORIGIN, BUILT_IN)).toBe(BUILT_IN);
+  });
+
+  it('asks for a newer chart provider when the runtime is of an older API', () => {
+    expect(() =>
+      runtimeBase(LIST, { ...RUNTIME, api: 0 }, ORIGIN, BUILT_IN)
+    ).toThrow(/newer chart provider/);
   });
 
   it('asks for a newer Freeboard when the runtime is of a newer API', () => {
-    expect(() => runtimeBase(LIST, { ...RUNTIME, api: 2 }, ORIGIN)).toThrow(
-      /newer Freeboard/
-    );
+    expect(() =>
+      runtimeBase(LIST, { ...RUNTIME, api: 2 }, ORIGIN, BUILT_IN)
+    ).toThrow(/newer Freeboard/);
   });
 
   it("refuses a list on another origin, which could name any of this server's paths", () => {
     expect(() =>
-      runtimeBase('http://elsewhere/cells', RUNTIME, ORIGIN)
+      runtimeBase('http://elsewhere/cells', RUNTIME, ORIGIN, BUILT_IN)
     ).toThrow(S100RuntimeError);
   });
 
@@ -49,7 +59,8 @@ describe('runtimeBase', () => {
       runtimeBase(
         LIST,
         { ...RUNTIME, url: 'http://elsewhere/s100-runtime/1.6.0/' },
-        ORIGIN
+        ORIGIN,
+        BUILT_IN
       )
     ).toThrow(S100RuntimeError);
   });
@@ -128,10 +139,21 @@ describe('S100RuntimeService', () => {
 
   it('tells the user once why charts are not drawn', async () => {
     const list = `${location.origin}${LIST}`;
-    await expect(service.lib(list, undefined)).rejects.toThrow();
-    await expect(service.lib(list, undefined)).rejects.toThrow();
+    const older = { ...RUNTIME, api: 0 };
+    await expect(service.lib(list, older)).rejects.toThrow();
+    await expect(service.lib(list, older)).rejects.toThrow();
     expect(messages).toHaveLength(1);
-    expect(messages[0]).toMatch(/signalk-charts-provider-simple/);
+    expect(messages[0]).toMatch(/your chart provider plugin/);
+  });
+
+  it("loads Freeboard's own copy for a list that names no runtime", async () => {
+    const list = `${location.origin}${LIST}`;
+    const lib = await service.lib(list, undefined);
+    expect(lib.base).toBe(
+      new URL('assets/s100-runtime/', document.baseURI).href
+    );
+    expect(imported[0]).toBe(`${lib.base}ol.js`);
+    expect(messages).toEqual([]);
   });
 
   it('loads a runtime again after a failed load', async () => {

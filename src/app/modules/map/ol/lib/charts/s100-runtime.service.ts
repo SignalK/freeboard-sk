@@ -58,23 +58,23 @@ const LOAD_FAILED =
 /**
  * The runtime's folder for a list at `listUrl`: only on the page's own
  * origin, since Freeboard runs its code and starts its workers, and only
- * of an API this Freeboard knows.
+ * of an API this Freeboard knows; `builtIn` where the list names none.
  */
 export function runtimeBase(
   listUrl: string,
   runtime: S100RuntimeRef | undefined,
-  origin: string
+  origin: string,
+  builtIn: string
 ): string {
   if (!runtime) {
-    throw new S100RuntimeError(
-      'S-100 charts need a newer chart provider: update signalk-charts-provider-simple.'
-    );
+    // A provider that names no runtime is drawn with Freeboard's own copy.
+    return builtIn;
   }
   if (!SUPPORTED_RUNTIME_APIS.includes(runtime.api)) {
     throw new S100RuntimeError(
       runtime.api > Math.max(...SUPPORTED_RUNTIME_APIS)
         ? 'S-100 charts need a newer Freeboard: the chart provider draws them with a newer library.'
-        : 'S-100 charts need a newer chart provider: update signalk-charts-provider-simple.'
+        : 'S-100 charts need a newer chart provider: update your chart provider plugin (such as signalk-charts-provider-simple).'
     );
   }
   const list = new URL(listUrl, origin);
@@ -111,6 +111,10 @@ const OPEN_LAYERS: OpenLayersParts = {
   Text
 };
 
+/** The copy of the runtime Freeboard ships, from `angular.json`'s assets. */
+const builtInRuntime = () =>
+  new URL('assets/s100-runtime/', document.baseURI).href;
+
 /** Loads a runtime module by its URL, out of the bundler's reach. */
 const importUrl = (url: string): Promise<unknown> =>
   import(/* @vite-ignore */ url);
@@ -136,7 +140,7 @@ export class S100RuntimeService {
   ): Promise<S100Lib> {
     let base: string;
     try {
-      base = runtimeBase(listUrl, runtime, location.origin);
+      base = runtimeBase(listUrl, runtime, location.origin, builtInRuntime());
     } catch (err: unknown) {
       this.tell(err);
       throw err;
