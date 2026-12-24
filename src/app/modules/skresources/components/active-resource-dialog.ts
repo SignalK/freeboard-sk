@@ -74,6 +74,7 @@ interface PointOrder {
                 <button
                   mat-raised-button
                   (click)="startAt()"
+                  [disabled]="saving()"
                   matTooltip="Start at nearest point."
                 >
                   <mat-icon>near_me</mat-icon>
@@ -142,6 +143,7 @@ interface PointOrder {
                           mat-icon-button
                           matTooltip="Go to"
                           (click)="startAt(i)"
+                          [disabled]="saving()"
                         >
                           <mat-icon> near_me </mat-icon>
                         </button>
@@ -243,7 +245,9 @@ export class ActiveResourcePropertiesModal implements OnInit {
   private coordsMeta?: Array<PointMeta>;
   /**
    * True while a stored route's new order is being saved. Re-orders and Undo
-   * wait for it, so a failed save has only its own change to put back.
+   * wait for it, so a failed save has only its own change to put back. Start
+   * and Go to wait too: they send the server a point number, which means a
+   * different point until the server has the order shown.
    */
   protected saving = signal<boolean>(false);
 

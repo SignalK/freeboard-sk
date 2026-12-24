@@ -222,7 +222,8 @@ const routeCoordinates = [
 ];
 
 function mountRoutePoints(
-  services: { skres?: object; routeBuffers?: object } = {}
+  services: { skres?: object; routeBuffers?: object } = {},
+  noButtons = true
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -264,7 +265,7 @@ function mountRoutePoints(
             },
             false
           ],
-          noButtons: true
+          noButtons
         }
       }
     ]
@@ -539,6 +540,39 @@ describe('ActiveResourcePropertiesModal re-order undo', () => {
     await saveSettled();
     expect(names(sheet)).toEqual(original);
     expect(sheet.canUndo()).toBe(false);
+  });
+
+  it('holds Start and Go to until the new order is saved', async () => {
+    let finishSave: (saved: boolean) => void = () => undefined;
+    const updateRouteCoords = saves(true).mockReturnValueOnce(
+      new Promise<boolean>((resolve) => (finishSave = resolve))
+    );
+    const fixture = mountRoutePoints(
+      {
+        skres: { updateRouteCoords, fromCache: (): undefined => undefined },
+        routeBuffers: { get: (): undefined => undefined }
+      },
+      false
+    );
+    const sheet = fixture.componentInstance as unknown as Sheet;
+    const navigationDisabled = () =>
+      fixture.debugElement
+        .queryAll(By.css('button'))
+        .map((b) => b.nativeElement as HTMLButtonElement)
+        .filter((b) => b.textContent?.includes('near_me'))
+        .map((b) => b.disabled);
+    expect(navigationDisabled()).toEqual([false, false, false, false]);
+
+    sheet.drop({ previousIndex: 0, currentIndex: 1 });
+    await saveSettled();
+    sheet.undo();
+    fixture.detectChanges();
+    expect(navigationDisabled()).toEqual([true, true, true, true]);
+
+    finishSave(true);
+    await saveSettled();
+    fixture.detectChanges();
+    expect(navigationDisabled()).toEqual([false, false, false, false]);
   });
 
   it('undoes several re-orders one at a time', async () => {
