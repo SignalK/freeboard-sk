@@ -24,7 +24,12 @@ import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import type { Options as S57Options, S101PaletteSetting } from './s57.service';
 import type { S100Lib, S100RuntimeRef } from './s100-runtime.service';
-import { RUNTIME_LOAD_TIMEOUT_MS, within } from './deadline';
+import {
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  RUNTIME_LOAD_TIMEOUT_MS,
+  within
+} from './deadline';
 
 /** An S-101 chart's cell list, as the chart provider serves it. */
 export interface S101CellList {
@@ -844,14 +849,25 @@ export class S101Service {
 
 async function fetchCatalogue(url: string): Promise<Catalogue> {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url);
-    if (res.ok) {
-      return (await res.json()) as Catalogue;
+    // Each answer has its deadline, so a request that hangs fails and is
+    // not kept for every chart that asks again.
+    const answer = await fetchWithin(
+      url,
+      FILE_READ_TIMEOUT_MS,
+      'portrayal catalogue',
+      async (res) => ({
+        catalogue: res.ok ? ((await res.json()) as Catalogue) : undefined,
+        status: res.status,
+        after: Number(res.headers.get('Retry-After'))
+      })
+    );
+    if (answer.catalogue) {
+      return answer.catalogue;
     }
-    if (res.status !== 503 || attempt >= CATALOGUE_ATTEMPTS) {
-      throw new Error(`portrayal catalogue: HTTP ${res.status}`);
+    if (answer.status !== 503 || attempt >= CATALOGUE_ATTEMPTS) {
+      throw new Error(`portrayal catalogue: HTTP ${answer.status}`);
     }
-    const after = Number(res.headers.get('Retry-After'));
+    const after = answer.after;
     await new Promise((r) =>
       setTimeout(r, after > 0 ? after * 1000 : CATALOGUE_RETRY_MS)
     );
