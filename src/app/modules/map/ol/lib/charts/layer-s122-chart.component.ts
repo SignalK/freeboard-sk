@@ -89,6 +89,8 @@ export class S122ChartLayerComponent implements OnDestroy {
   private startRetry = new StartRetry();
   // A file that failed is asked for again on a still map too.
   private fileRetry = new StartRetry();
+  // Once none of them is failing, the wait starts over and none is due.
+  private failedFiles = new Set<string>();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -200,6 +202,7 @@ export class S122ChartLayerComponent implements OnDestroy {
     this.listUrl = chart[1].url ?? '';
     this.startRetry.cancel();
     this.fileRetry.reset();
+    this.failedFiles.clear();
     this.start(generation).catch((err: unknown) => {
       console.warn(`S-122 chart ${chart[0]}:`, err);
       if (this.current(generation)) {
@@ -271,14 +274,26 @@ export class S122ChartLayerComponent implements OnDestroy {
       if (!this.requested.has(d.name)) {
         this.requested.add(d.name);
         const generation = this.generation;
-        this.draw(d, catalogue, generation).catch((err: unknown) => {
-          // Asked for again when the map next moves, or after a wait.
-          if (this.current(generation)) {
-            this.requested.delete(d.name);
-            this.fileRetry.failedInRound(() => this.update());
+        this.draw(d, catalogue, generation).then(
+          () => {
+            if (
+              this.current(generation) &&
+              this.failedFiles.delete(d.name) &&
+              this.failedFiles.size === 0
+            ) {
+              this.fileRetry.reset();
+            }
+          },
+          (err: unknown) => {
+            // Asked for again when the map next moves, or after a wait.
+            if (this.current(generation)) {
+              this.requested.delete(d.name);
+              this.failedFiles.add(d.name);
+              this.fileRetry.failedInRound(() => this.update());
+            }
+            console.warn(`S-122 dataset ${d.name}:`, err);
           }
-          console.warn(`S-122 dataset ${d.name}:`, err);
-        });
+        );
       }
     }
   }

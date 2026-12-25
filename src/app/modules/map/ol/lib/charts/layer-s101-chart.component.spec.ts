@@ -170,6 +170,49 @@ describe('S-101 chart palette', () => {
     }
   });
 
+  it('waits the shortest time again once no cell download is failing', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      listUrl: string;
+      update(): void;
+      show(): void;
+      loadCell(cell: unknown): Promise<void>;
+      portrayCell(): Promise<unknown>;
+      wanted: Set<string>;
+    };
+    internals.listUrl = 'http://localhost/cells';
+    internals.wanted = new Set(['a', 'b']);
+    const updates = vi.fn();
+    internals.update = updates;
+    internals.show = () => undefined;
+    internals.portrayCell = () =>
+      Promise.resolve({ features: [], context: '', coverage: [] });
+    let failing = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      failing
+        ? Promise.reject(new Error('timed out'))
+        : Promise.resolve(new Response(new Uint8Array(1)));
+    try {
+      const cell = { name: 'a', files: ['a.000'] };
+      await internals.loadCell(cell);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await internals.loadCell(cell);
+      failing = false;
+      await internals.loadCell(cell);
+      failing = true;
+      await internals.loadCell({ name: 'b', files: ['b.000'] });
+      updates.mockClear();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(updates).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("sends none of a replaced list's cells on after a portrayal failed", async () => {
     const internals = layer as unknown as {
       generation: number;

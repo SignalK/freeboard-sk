@@ -79,4 +79,46 @@ describe('S-122 chart', () => {
       vi.useRealTimers();
     }
   });
+
+  it('waits the shortest time again once no dataset is failing', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      draw: (d: { name: string }) => Promise<void>;
+    };
+    layer.catalogue = { key: 'k', cat: {}, lib: testS100Lib };
+    let extents = [[0, 0, 1, 1]];
+    layer.paneExtents = () => extents;
+    layer.datasets = [
+      { name: 'a', file: 'a.gml', bounds: [0, 0, 1, 1] },
+      { name: 'b', file: 'b.gml', bounds: [10, 10, 11, 11] }
+    ];
+    const failing = new Set(['a']);
+    const drawn: string[] = [];
+    internals.draw = (d) => {
+      drawn.push(d.name);
+      return failing.has(d.name)
+        ? Promise.reject(new Error('timed out'))
+        : Promise.resolve();
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      layer.update();
+      await vi.advanceTimersByTimeAsync(30_000);
+      // Failed twice: the next wait is 60 s, then it loads.
+      failing.clear();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(drawn).toEqual(['a', 'a', 'a']);
+      // A later failure waits 30 s again.
+      failing.add('b');
+      extents = [[0, 0, 11, 11]];
+      layer.update();
+      expect(drawn).toEqual(['a', 'a', 'a', 'b']);
+      failing.clear();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(drawn).toEqual(['a', 'a', 'a', 'b', 'b']);
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

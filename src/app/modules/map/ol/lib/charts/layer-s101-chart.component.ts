@@ -177,6 +177,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   private startRetry = new StartRetry();
   // A file that failed is asked for again on a still map too.
   private fileRetry = new StartRetry();
+  // Once none of them is failing, the wait starts over and none is due.
+  private failedFiles = new Set<string>();
   private destroyed = false;
   /** Counts the loads of a cell list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -366,6 +368,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.listUrl = chart[1].url ?? '';
     this.startRetry.cancel();
     this.fileRetry.reset();
+    this.failedFiles.clear();
     this.start(map, generation).catch((err: unknown) => {
       console.warn(`S-101 chart ${chart[0]}:`, err);
       if (this.current(generation)) {
@@ -596,14 +599,22 @@ export class S101ChartLayerComponent implements OnDestroy {
         coverage
       };
       this.loaded.set(cell.name, entry);
+      this.fileLoaded(cell.name);
       this.show(entry, this.wanted.has(cell.name));
       this.update();
     } catch (err) {
       if (this.current(generation)) {
         this.loaded.delete(cell.name);
+        this.failedFiles.add(cell.name);
         this.fileRetry.failedInRound(() => this.update());
       }
       console.warn(`S-101 cell ${cell.name}:`, err);
+    }
+  }
+
+  private fileLoaded(name: string) {
+    if (this.failedFiles.delete(name) && this.failedFiles.size === 0) {
+      this.fileRetry.reset();
     }
   }
 
