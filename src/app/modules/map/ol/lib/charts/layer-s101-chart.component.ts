@@ -676,6 +676,10 @@ export class S101ChartLayerComponent implements OnDestroy {
   private async portrayAgain() {
     const generation = this.generation;
     for (const [name, entry] of [...this.loaded]) {
+      // A replaced list's cells never go to its successor's runtime.
+      if (!this.current(generation)) {
+        return;
+      }
       if (
         entry instanceof Promise ||
         entry.context === contextKey(this.contextParams())
