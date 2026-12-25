@@ -15,6 +15,8 @@ export class WaterLevelService {
   private surfaces = new Map<object, WaterLevelSurface>();
   /** Counts the changes, so a drawing can tell it is out of date. */
   public version = 0;
+  /** Counts the surfaces dropped, whose levels no drawing may show any more. */
+  public withdrawals = 0;
   public readonly changed = new Subject<void>();
 
   /** Sets (or, with none, drops) the surface a chart shows for one of its series. */
@@ -26,6 +28,7 @@ export class WaterLevelService {
       this.surfaces.set(key, surface);
     } else {
       this.surfaces.delete(key);
+      this.withdrawals++;
     }
     this.notify();
   }

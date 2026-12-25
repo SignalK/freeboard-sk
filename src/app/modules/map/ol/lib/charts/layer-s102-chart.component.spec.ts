@@ -439,6 +439,51 @@ describe('S-102 chart palette', () => {
     expect(entry.contour).toHaveLength(1);
   });
 
+  it('takes depths at a withdrawn water level off the map at once, and drops one being drawn', async () => {
+    const levels = TestBed.inject(WaterLevelService);
+    const map = { addLayer: () => undefined, on: () => ({}) };
+    layer.createLayers(map, ['quebec-s102', {}]);
+    grids = [grid];
+    entry.grids = [grid];
+    changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
+    await settled();
+    const series = {};
+    const tide = (height: number, time: string) => ({
+      chartId: 'level',
+      bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
+      geometry: {
+        kind: 'grid' as const,
+        origin: [0, 0] as [number, number],
+        spacing: [0.01, 0.01] as [number, number],
+        columns: 2,
+        rows: 2
+      },
+      verticalDatum: 12,
+      time,
+      height: new Float32Array(4).fill(height)
+    });
+    levels.set(series, tide(2, '2026-01-01T12:00:00Z'));
+    await settled();
+    expect(entry.images).toHaveLength(1);
+    expect(entry.contour).toHaveLength(0);
+    const answers: (() => void)[] = [];
+    worker.draw = (_lib, _handle, style) =>
+      new Promise((resolve) => answers.push(() => resolve(drawn(style))));
+    // Drawn at the next level while the forecast is withdrawn.
+    levels.set(series, tide(2.5, '2026-01-01T13:00:00Z'));
+    levels.set(series, undefined);
+    expect(entry.images).toHaveLength(0);
+    expect(layer.contourSource.getFeatures()).toHaveLength(0);
+    answers[0]();
+    await settled();
+    expect(entry.images).toHaveLength(0);
+    // The charted depths, 1 m and 3 m, cross 2 m.
+    answers[1]();
+    await settled();
+    expect(entry.images).toHaveLength(1);
+    expect(entry.contour).toHaveLength(1);
+  });
+
   it('lets go of every dataset a failed worker kept, to read them again', async () => {
     worker.holds = () => false;
     worker.draw = () =>

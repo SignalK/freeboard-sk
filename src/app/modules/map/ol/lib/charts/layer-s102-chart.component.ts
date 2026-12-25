@@ -99,6 +99,11 @@ interface LoadedDataset {
   /** The drawing on the map; an older one arriving later is dropped. */
   placed: number;
   /**
+   * The water level withdrawals counted when the drawing on the map was
+   * asked for, if it shows depths at a water level.
+   */
+  placedWithdrawals?: number;
+  /**
    * Whether the worker draws the dataset now. It draws one drawing of a
    * dataset at a time; one asked for meanwhile waits in `next`, replacing
    * any that waited before it.
@@ -217,9 +222,10 @@ export class S102ChartLayerComponent implements OnDestroy {
     map.addLayer(this.group);
     // The S-57 settings carry the mariner's contours and the S-101 palette.
     this.refreshSub = this.s57.refresh.subscribe(() => this.drawAgain());
-    this.waterLevelSub = this.waterLevels.changed.subscribe(() =>
-      this.drawAgain()
-    );
+    this.waterLevelSub = this.waterLevels.changed.subscribe(() => {
+      this.dropWithdrawnLevels();
+      this.drawAgain();
+    });
     this.moveKey = map.on('moveend', () => this.update());
     this.load(chart);
   }
@@ -537,6 +543,24 @@ export class S102ChartLayerComponent implements OnDestroy {
    * Draws the shown datasets again where the depth settings changed; a
    * hidden one is drawn again when it shows.
    */
+  /**
+   * Takes depths drawn at a water level that has since been withdrawn off
+   * the map at once, rather than until their new drawing arrives.
+   */
+  private dropWithdrawnLevels() {
+    const withdrawals = this.waterLevels.withdrawals;
+    for (const entry of this.loaded.values()) {
+      if (
+        !(entry instanceof Promise) &&
+        entry.placedWithdrawals !== undefined &&
+        entry.placedWithdrawals !== withdrawals
+      ) {
+        this.remove(entry);
+        entry.placedWithdrawals = undefined;
+      }
+    }
+  }
+
   private drawAgain() {
     for (const entry of this.loaded.values()) {
       if (!(entry instanceof Promise) && entry.shown) {
@@ -614,6 +638,9 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     entry.drawn = key;
     const request = ++entry.requests;
+    const withdrawals = levels.length
+      ? this.waterLevels.withdrawals
+      : undefined;
     const contourStyle = new Style({
       stroke: new Stroke({ color: contourColor, width: SAFETY_CONTOUR_WIDTH })
     });
@@ -634,7 +661,14 @@ export class S102ChartLayerComponent implements OnDestroy {
         .draw(catalogue.lib, entry.handle, style)
         .then(
           (images) =>
-            this.place(entry, request, generation, images, contourStyle),
+            this.place(
+              entry,
+              request,
+              generation,
+              images,
+              contourStyle,
+              withdrawals
+            ),
           (err: unknown) => {
             if (
               !this.current(generation) ||
@@ -674,12 +708,15 @@ export class S102ChartLayerComponent implements OnDestroy {
     request: number,
     generation: number,
     images: SurfaceImage[],
-    contourStyle: Style
+    contourStyle: Style,
+    withdrawals: number | undefined
   ) {
     if (
       !this.current(generation) ||
       request <= entry.placed ||
-      this.loaded.get(entry.name) !== entry
+      this.loaded.get(entry.name) !== entry ||
+      (withdrawals !== undefined &&
+        withdrawals !== this.waterLevels.withdrawals)
     ) {
       images.forEach((image) => this.s102.forget(image));
       return;
@@ -687,6 +724,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     // A drawing newer than the one on the map goes on it even where a later
     // one is asked for already: while the map changes, it keeps up.
     entry.placed = request;
+    entry.placedWithdrawals = withdrawals;
     this.remove(entry);
     entry.drawings = images;
     this.failures.delete(entry.name);
