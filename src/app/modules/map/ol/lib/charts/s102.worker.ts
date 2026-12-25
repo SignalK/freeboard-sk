@@ -149,9 +149,7 @@ function portray(
   rules: S102Rules,
   params: ContextParameter[]
 ) {
-  // The runtime loads before the queue is taken: one that does not answer
-  // must not hold up the other runtimes' portrayals.
-  return lib(runtime).then((l) => lookups.portray(l, runtime, rules, params));
+  return lookups.portrayWith(lib(runtime), runtime, rules, params);
 }
 
 const failed = (id: number) => (err: unknown) =>

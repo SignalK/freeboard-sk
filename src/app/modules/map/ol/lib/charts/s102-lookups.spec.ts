@@ -58,6 +58,19 @@ describe('S102Lookups', () => {
     await expect(other).resolves.toEqual(LOOKUPS);
   });
 
+  it('lets another runtime portray while one still loads', async () => {
+    const lookups = new S102Lookups();
+    const healthy = runtime({});
+    const loading = lookups.portrayWith(never(), 'stalled/', rules, []);
+    await expect(
+      lookups.portrayWith(Promise.resolve(healthy.lib), 'healthy/', rules, [])
+    ).resolves.toEqual(LOOKUPS);
+    let settled = false;
+    void loading.finally(() => (settled = true));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+  });
+
   it.each([
     ['its Lua engine never started', { init: never }],
     ['its portrayal never ended', { portray: never }]
