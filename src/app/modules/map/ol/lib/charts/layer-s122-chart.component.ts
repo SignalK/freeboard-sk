@@ -39,7 +39,7 @@ import { S101Service, s101Palette } from './s101.service';
 import { featuresToDraw, fishingOnly, gmlDetails } from './s122';
 import { S57Service } from './s57.service';
 import { StartRetry } from './start-retry';
-import { readList } from './deadline';
+import { FILE_READ_TIMEOUT_MS, fetchWithin, readList } from './deadline';
 
 /** Marks a feature of an area that restricts fishing alone, hidden when the setting is off. */
 const FISHING_ONLY = 's122FishingOnly';
@@ -283,15 +283,22 @@ export class S122ChartLayerComponent implements OnDestroy {
     catalogue: S122Catalogue,
     generation: number
   ) {
-    const res = await fetch(new URL(dataset.file, this.listUrl).href);
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+    const text = await fetchWithin(
+      new URL(dataset.file, this.listUrl).href,
+      FILE_READ_TIMEOUT_MS,
+      dataset.file,
+      async (res) => {
+        if (!res.ok) {
+          throw new Error(`${dataset.file}: HTTP ${res.status}`);
+        }
+        return res.text();
+      }
+    );
     const { ds: gml, instructions } = await this.s101.portrayGml(
       catalogue.lib,
       catalogue.key,
       catalogue.cat,
-      await res.text()
+      text
     );
     if (!this.current(generation)) {
       return;

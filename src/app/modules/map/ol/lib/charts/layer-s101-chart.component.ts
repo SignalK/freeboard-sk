@@ -61,7 +61,12 @@ import {
 import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 import { TaskQueue } from './portrayal-queue';
 import { StartRetry } from './start-retry';
-import { readList } from './deadline';
+import {
+  bytesOf,
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  readList
+} from './deadline';
 
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
@@ -556,11 +561,12 @@ export class S101ChartLayerComponent implements OnDestroy {
     try {
       const files = await Promise.all(
         cell.files.map(async (file) => {
-          const res = await fetch(new URL(file, listUrl).href);
-          if (!res.ok) {
-            throw new Error(`${file}: HTTP ${res.status}`);
-          }
-          return new Uint8Array(await res.arrayBuffer());
+          return fetchWithin(
+            new URL(file, listUrl).href,
+            FILE_READ_TIMEOUT_MS,
+            file,
+            (res) => bytesOf(res, file)
+          );
         })
       );
       const portrayed = stillWanted()
