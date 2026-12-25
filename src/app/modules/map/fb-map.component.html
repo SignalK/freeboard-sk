@@ -285,6 +285,7 @@
     (app.config.vessels.aisShowTrack || app.data.vessels.showTrack.length > 0)
   ) {
     <ais-targets-track
+      [targets]="dfeat.ais"
       [tracks]="app.data.vessels.aisTracks"
       [showAll]="app.config.vessels.aisShowTrack"
       [selectedIds]="app.data.vessels.showTrack"

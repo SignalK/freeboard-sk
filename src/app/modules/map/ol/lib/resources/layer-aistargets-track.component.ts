@@ -37,11 +37,6 @@ export class AISTargetsTrackLayerComponent extends AISBaseLayerComponent {
     super(mapComponent, changeDetectorRef);
   }
 
-  override ngOnInit() {
-    super.ngOnInit();
-    this.reloadTracks();
-  }
-
   override ngOnChanges(changes: SimpleChanges) {
     super.ngOnChanges(changes);
     if (this.layer) {
@@ -89,13 +84,19 @@ export class AISTargetsTrackLayerComponent extends AISBaseLayerComponent {
     return shouldRenderTrack(id, this.showAll, this.selectedIds);
   }
 
+  // reload the tracks of this.targets
+  override onReloadTargets() {
+    this.reloadTracks();
+  }
+
   reloadTracks() {
     if (!this.tracks || !this.source) {
       return;
     }
     this.source.clear();
     if (this.okToRenderTracks()) {
-      this.onUpdateTargets(this.extractKeys(this.tracks));
+      // `tracks` can still hold the track of a target lost in a reconnect
+      this.onUpdateTargets(this.extractKeys(this.targets));
     }
   }
 
