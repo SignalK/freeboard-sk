@@ -57,7 +57,12 @@ import {
 import { levelsReaching, type GridShape } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
 import { StartRetry } from './start-retry';
-import { readList } from './deadline';
+import {
+  bytesOf,
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  readList
+} from './deadline';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
@@ -470,11 +475,12 @@ export class S102ChartLayerComponent implements OnDestroy {
   private async loadDataset(dataset: S102DatasetEntry) {
     const generation = this.generation;
     try {
-      const res = await fetch(new URL(dataset.file, this.listUrl).href);
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await fetchWithin(
+        new URL(dataset.file, this.listUrl).href,
+        FILE_READ_TIMEOUT_MS,
+        dataset.file,
+        (res) => bytesOf(res, dataset.file)
+      );
       // Panning back loads a dataset left out here again.
       const read = await this.reads.runIfWanted(
         () => this.current(generation) && this.wanted.has(dataset.name),

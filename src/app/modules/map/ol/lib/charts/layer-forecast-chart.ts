@@ -35,7 +35,13 @@ import {
   type S102DatasetList as DatasetList
 } from './s102.service';
 import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
-import { readList, within } from './deadline';
+import {
+  bytesOf,
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  readList,
+  within
+} from './deadline';
 import { StartRetry } from './start-retry';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
@@ -611,16 +617,23 @@ export abstract class ForecastChartLayer<
       if (!lib) {
         throw new Error('no S-100 runtime');
       }
-      const res = await fetch(new URL(dataset.file, this.listUrl).href);
-      if (!res.ok) {
-        if (res.status === 404 && owned() && !this.missing.has(dataset.file)) {
-          // Written again since the list was read: read the list again, once per file.
-          this.missing.add(dataset.file);
-          this.load(this.chart());
+      const bytes = await fetchWithin(
+        new URL(dataset.file, this.listUrl).href,
+        FILE_READ_TIMEOUT_MS,
+        dataset.file,
+        (res) => {
+          if (
+            res.status === 404 &&
+            owned() &&
+            !this.missing.has(dataset.file)
+          ) {
+            // Written again since the list was read: read the list again, once per file.
+            this.missing.add(dataset.file);
+            this.load(this.chart());
+          }
+          return bytesOf(res, dataset.file);
         }
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      );
       if (!owned()) {
         // The runtime it was fetched for may be gone: its bytes go to no other.
         return;

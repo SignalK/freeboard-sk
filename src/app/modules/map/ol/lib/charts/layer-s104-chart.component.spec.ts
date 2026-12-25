@@ -14,6 +14,7 @@ import { MapComponent } from '../map.component';
 import { ForecastService, type ForecastSeries } from './forecast.service';
 import { testS100Lib } from './s100-lib.testing';
 import type { S100Lib } from './s100-runtime.service';
+import { FILE_READ_TIMEOUT_MS } from './deadline';
 import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
@@ -684,6 +685,51 @@ describe('S-104 water levels handed to S-102', () => {
     expect(entry.closed).toBe(true);
     expect([...waterLevels.list()]).toEqual([]);
     expect(internals.listVersion).toBe('');
+  });
+
+  it('gives up on a dataset download that never ends, and opens it again', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      forecasts: { open?: (...args: unknown[]) => unknown };
+      listUrl: string;
+      datasets: { name: string; file: string; bounds: number[] }[];
+      paneExtents(): number[][];
+      update(): void;
+    };
+    const open = vi.fn().mockResolvedValue({ handle: 'new', series: [] });
+    internals.forecasts.open = open;
+    internals.listUrl = 'http://localhost/datasets';
+    internals.datasets = [
+      { name: 'slow', file: 'slow.h5', bounds: [0, 0, 1, 1] }
+    ];
+    internals.paneExtents = () => [[-180, -90, 180, 90]];
+    const aborted: boolean[] = [];
+    let hang = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (!hang) {
+        return Promise.resolve(new Response(new Uint8Array(4)));
+      }
+      init?.signal?.addEventListener('abort', () => aborted.push(true));
+      return new Promise<Response>(() => undefined);
+    };
+    try {
+      internals.update();
+      await vi.advanceTimersByTimeAsync(FILE_READ_TIMEOUT_MS);
+      expect(aborted).toEqual([true]);
+      expect(layer.loaded.has('slow')).toBe(false);
+
+      hang = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(layer.loaded.has('slow')).toBe(true);
+    } finally {
+      globalThis.fetch = fetched;
+      delete internals.forecasts.open;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('opens datasets that failed together again after 30 s', async () => {
