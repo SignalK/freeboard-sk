@@ -36,6 +36,7 @@ import {
 } from './s102.service';
 import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import { within } from './deadline';
+import { StartRetry } from './start-retry';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
 import {
@@ -210,6 +211,7 @@ export abstract class ForecastChartLayer<
   private refreshSub?: Subscription;
   private lostSub?: Subscription;
   private liveTimer?: ReturnType<typeof setInterval>;
+  private startRetry = new StartRetry();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -259,6 +261,7 @@ export abstract class ForecastChartLayer<
       unByKey(this.moveKey);
     }
     clearInterval(this.liveTimer);
+    this.startRetry.cancel();
     this.refreshSub?.unsubscribe();
     this.lostSub?.unsubscribe();
     this.closeAll();
@@ -348,6 +351,7 @@ export abstract class ForecastChartLayer<
   private restart(map: Map, chart: FBChart) {
     this.closeAll();
     this.datasets = [];
+    this.startRetry.reset();
     this.load(chart);
     map.render();
   }
@@ -368,8 +372,12 @@ export abstract class ForecastChartLayer<
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
     this.listVersion = listVersion(chart);
+    this.startRetry.cancel();
     this.start(generation).catch((err: unknown) => {
       console.warn(`${this.product} chart ${chart[0]}:`, err);
+      if (this.current(generation)) {
+        this.startRetry.failed(() => this.load(chart));
+      }
     });
   }
 
@@ -424,6 +432,7 @@ export abstract class ForecastChartLayer<
       // Datasets were opened and portrayed by the other runtime's readers.
       this.closeAll();
     }
+    this.startRetry.started();
     commit();
     this.catalogue = catalogue;
     this.datasets = list.datasets;
