@@ -636,3 +636,24 @@ describe('S101Service portrayal worker', () => {
     expect(workers).toHaveLength(2);
   });
 });
+
+describe('S101Service catalogue', () => {
+  it('reads the catalogue at one URL again for another runtime version', async () => {
+    const fetched = globalThis.fetch;
+    const fetches = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ rules: {} })))
+    );
+    globalThis.fetch = fetches;
+    try {
+      const service = new S101Service();
+      const url = 'http://localhost/resources/charts/set/catalogue';
+      await service.catalogue(url, '1.6.0');
+      await service.catalogue(url, '1.6.0');
+      expect(fetches).toHaveBeenCalledTimes(1);
+      await service.catalogue(url, '1.7.0');
+      expect(fetches).toHaveBeenCalledTimes(2);
+    } finally {
+      globalThis.fetch = fetched;
+    }
+  });
+});

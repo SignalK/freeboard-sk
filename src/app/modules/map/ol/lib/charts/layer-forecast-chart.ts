@@ -421,7 +421,7 @@ export abstract class ForecastChartLayer<
       [catalogue, commit] = await within(
         (async () => {
           const [cat, lib] = await Promise.all([
-            this.s101.catalogue(key),
+            this.s101.catalogue(key, runtime?.version),
             this.runtime.lib(read.url, runtime)
           ]);
           const loaded: ForecastCatalogue = { key, cat, lib };

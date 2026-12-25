@@ -740,13 +740,18 @@ export class S101Service {
   /** A worker per GML catalogue (S-122): its rules are not S-101's. */
   private gmlClients = new Map<string, Promise<PortrayalClient>>();
 
-  /** The catalogue at `url`, waiting while the server downloads it. */
-  catalogue(url: string): Promise<Catalogue> {
-    let cat = this.catalogues.get(url);
+  /**
+   * The catalogue at `url`, waiting while the server downloads it. The
+   * chart provider packs it again with each runtime version it serves, at
+   * the same URL, so it is kept per `runtimeVersion` too.
+   */
+  catalogue(url: string, runtimeVersion = ''): Promise<Catalogue> {
+    const key = `${runtimeVersion}|${url}`;
+    let cat = this.catalogues.get(key);
     if (!cat) {
       cat = fetchCatalogue(url);
-      this.catalogues.set(url, cat);
-      cat.catch(() => this.catalogues.delete(url));
+      this.catalogues.set(key, cat);
+      cat.catch(() => this.catalogues.delete(key));
     }
     return cat;
   }
