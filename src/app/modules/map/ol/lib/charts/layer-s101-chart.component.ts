@@ -175,6 +175,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private startRetry = new StartRetry();
+  // A file that failed is asked for again on a still map too.
+  private fileRetry = new StartRetry();
   private destroyed = false;
   /** Counts the loads of a cell list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -233,6 +235,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   ngOnDestroy() {
     this.destroyed = true;
     this.startRetry.cancel();
+    this.fileRetry.cancel();
     if (this.moveKey) {
       unByKey(this.moveKey);
     }
@@ -362,6 +365,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
     this.startRetry.cancel();
+    this.fileRetry.reset();
     this.start(map, generation).catch((err: unknown) => {
       console.warn(`S-101 chart ${chart[0]}:`, err);
       if (this.current(generation)) {
@@ -594,6 +598,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     } catch (err) {
       if (this.current(generation)) {
         this.loaded.delete(cell.name);
+        this.fileRetry.failedInRound(() => this.update());
       }
       console.warn(`S-101 cell ${cell.name}:`, err);
     }

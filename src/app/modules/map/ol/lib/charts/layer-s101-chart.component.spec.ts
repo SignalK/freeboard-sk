@@ -136,6 +136,40 @@ describe('S-101 chart palette', () => {
     }
   });
 
+  it('asks for a cell whose download failed again on a still map, until the layer goes', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      listUrl: string;
+      loaded: Map<string, unknown>;
+      update(): void;
+      loadCell(cell: unknown): Promise<void>;
+      ngOnDestroy(): void;
+    };
+    internals.listUrl = 'http://localhost/cells';
+    const updates = vi.fn();
+    internals.update = updates;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error('timed out'));
+    try {
+      const cell = { name: 'a', files: ['a.000'] };
+      await internals.loadCell(cell);
+      await internals.loadCell(cell);
+      expect(internals.loaded.has('a')).toBe(false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(updates).toHaveBeenCalledTimes(1);
+
+      await internals.loadCell(cell);
+      internals.ngOnDestroy();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(updates).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it("sends none of a replaced list's cells on after a portrayal failed", async () => {
     const internals = layer as unknown as {
       generation: number;
