@@ -40,4 +40,17 @@ describe('StartRetry', () => {
     vi.advanceTimersByTime(START_RETRY_MAX_MS);
     expect(again).toHaveBeenCalledTimes(1);
   });
+
+  it('counts failures while a retry is due as one round', () => {
+    const retry = new StartRetry();
+    const again = vi.fn();
+    retry.failedInRound(again);
+    vi.advanceTimersByTime(10_000);
+    retry.failedInRound(again);
+    vi.advanceTimersByTime(START_RETRY_MS - 10_000);
+    expect(again).toHaveBeenCalledTimes(1);
+    retry.failedInRound(again);
+    vi.advanceTimersByTime(2 * START_RETRY_MS);
+    expect(again).toHaveBeenCalledTimes(2);
+  });
 });
