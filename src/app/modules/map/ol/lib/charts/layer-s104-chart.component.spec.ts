@@ -13,6 +13,7 @@ import VectorSource from 'ol/source/Vector';
 import { MapComponent } from '../map.component';
 import { ForecastService, type ForecastSeries } from './forecast.service';
 import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S104ChartLayerComponent } from './layer-s104-chart.component';
@@ -353,6 +354,47 @@ describe('S-104 water levels handed to S-102', () => {
     expect(entry.closed).toBe(true);
     expect(layer.loaded.size).toBe(0);
     expect(internals.listVersion).toBe('');
+  });
+
+  it('starts the list again after the runtime could not be loaded', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      s101: unknown;
+      runtime: { lib: () => Promise<S100Lib> };
+      load(chart: unknown): void;
+    };
+    const other = {
+      ...testS100Lib,
+      base: 'http://localhost/s100-runtime/other/'
+    };
+    const lib = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('runtime unavailable'))
+      .mockResolvedValueOnce(other);
+    internals.s101 = {
+      catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
+    };
+    internals.runtime = { lib };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(JSON.stringify({ catalogue: 'catalogue', datasets: [] }))
+      );
+    try {
+      internals.load(['water-levels', { url: 'http://localhost/datasets' }]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lib).toHaveBeenCalledTimes(1);
+      expect((layer.catalogue as ForecastCatalogue).lib).not.toBe(other);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(lib).toHaveBeenCalledTimes(2);
+      expect((layer.catalogue as ForecastCatalogue).lib).toBe(other);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
   });
 
   it('closes a withdrawn dataset when the list names no catalogue', async () => {
