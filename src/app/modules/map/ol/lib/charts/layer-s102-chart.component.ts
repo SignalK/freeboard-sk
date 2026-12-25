@@ -56,6 +56,7 @@ import {
 } from './s102.service';
 import { levelsReaching, type GridShape } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
+import { StartRetry } from './start-retry';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
@@ -66,9 +67,6 @@ const KEEP_HIDDEN_DATASETS = 4;
 // again before it drew, it waits this long, moves of the map or not, so one
 // that fails (or fails the worker) every time cannot do so over and over.
 const RETRY_BACKOFF_MS = 60_000;
-/** How long a list that could not be started waits before it is tried again, doubled up to the most. */
-const START_RETRY_MS = 30_000;
-const START_RETRY_MAX_MS = 300_000;
 
 // The layer property naming the largest display scale of a surface's dataset.
 const MAXIMUM_DISPLAY_SCALE = 'maximumDisplayScale';
@@ -144,8 +142,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     { count: number; at: number }
   >();
   private retryTimer?: { at: number; handle: ReturnType<typeof setTimeout> };
-  private startTimer?: ReturnType<typeof setTimeout>;
-  private startFailures = 0;
+  private startRetry = new StartRetry();
   // One dataset at a time is read, so those the view has left by their turn are not.
   private reads = new TaskQueue();
   private moveKey?: EventsKey;
@@ -191,7 +188,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.refreshSub?.unsubscribe();
     this.waterLevelSub?.unsubscribe();
     clearTimeout(this.retryTimer?.handle);
-    clearTimeout(this.startTimer);
+    this.startRetry.cancel();
     this.releaseAll();
     const map = this.mapComponent.getMap();
     if (this.group && map) {
@@ -262,7 +259,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.datasets = [];
     this.catalogue = undefined;
     this.lookups = undefined;
-    this.startFailures = 0;
+    this.startRetry.reset();
     this.load(chart);
     map.render();
   }
@@ -270,17 +267,11 @@ export class S102ChartLayerComponent implements OnDestroy {
   private load(chart: FBChart) {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
-    clearTimeout(this.startTimer);
-    this.startTimer = undefined;
+    this.startRetry.cancel();
     this.start(generation).catch((err: unknown) => {
       console.warn(`S-102 chart ${chart[0]}:`, err);
-      // A provider that was down for a moment draws again once it is back.
       if (this.current(generation)) {
-        const delay = Math.min(
-          START_RETRY_MS * 2 ** this.startFailures++,
-          START_RETRY_MAX_MS
-        );
-        this.startTimer = setTimeout(() => this.load(chart), delay);
+        this.startRetry.failed(() => this.load(chart));
       }
     });
   }
@@ -311,7 +302,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     if (!this.current(generation)) {
       return;
     }
-    this.startFailures = 0;
+    this.startRetry.started();
     this.catalogue = { url, cat, lib };
     this.datasets = list.datasets;
     this.update();

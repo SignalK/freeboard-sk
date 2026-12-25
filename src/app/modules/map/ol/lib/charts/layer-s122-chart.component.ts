@@ -38,6 +38,7 @@ import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import { S101Service, s101Palette } from './s101.service';
 import { featuresToDraw, fishingOnly, gmlDetails } from './s122';
 import { S57Service } from './s57.service';
+import { StartRetry } from './start-retry';
 
 /** Marks a feature of an area that restricts fishing alone, hidden when the setting is off. */
 const FISHING_ONLY = 's122FishingOnly';
@@ -84,6 +85,7 @@ export class S122ChartLayerComponent implements OnDestroy {
   private drawn = new Set<string>();
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
+  private startRetry = new StartRetry();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -103,6 +105,7 @@ export class S122ChartLayerComponent implements OnDestroy {
         this.createLayer(map, chart);
       } else if ((chart[1].url ?? '') !== this.listUrl) {
         this.clear();
+        this.startRetry.reset();
         this.load(chart);
       }
       this.layer?.setZIndex(zIndex);
@@ -118,6 +121,7 @@ export class S122ChartLayerComponent implements OnDestroy {
 
   ngOnDestroy() {
     this.destroyed = true;
+    this.startRetry.cancel();
     if (this.moveKey) {
       unByKey(this.moveKey);
     }
@@ -190,8 +194,12 @@ export class S122ChartLayerComponent implements OnDestroy {
   private load(chart: FBChart) {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
+    this.startRetry.cancel();
     this.start(generation).catch((err: unknown) => {
       console.warn(`S-122 chart ${chart[0]}:`, err);
+      if (this.current(generation)) {
+        this.startRetry.failed(() => this.load(chart));
+      }
     });
   }
 
@@ -222,6 +230,7 @@ export class S122ChartLayerComponent implements OnDestroy {
     if (!this.current(generation)) {
       return;
     }
+    this.startRetry.started();
     this.catalogue = catalogue;
     this.datasets = list.datasets;
     this.update();
