@@ -133,7 +133,10 @@ export class S100RuntimeService {
   /** Replaced in tests. */
   loadTimeoutMs = RUNTIME_LOAD_TIMEOUT_MS;
 
-  /** The library to draw a chart with, from its list's `runtime`. */
+  /**
+   * The library to draw a chart with, from its list's `runtime`; `listUrl`
+   * is where the list was read in the end, after any redirect.
+   */
   async lib(
     listUrl: string,
     runtime: S100RuntimeRef | undefined
@@ -181,6 +184,11 @@ export class S100RuntimeService {
     if (!res.ok) {
       throw new S100RuntimeError(
         `S-100 charts: the chart provider's library answered HTTP ${res.status}.`
+      );
+    }
+    if (res.url && new URL(res.url).origin !== new URL(base).origin) {
+      throw new S100RuntimeError(
+        `S-100 runtime refused: it was sent on to ${new URL(res.url).origin}, not this server.`
       );
     }
     const manifest = (await res.json().catch(() => {

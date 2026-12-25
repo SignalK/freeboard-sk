@@ -166,6 +166,24 @@ describe('S100RuntimeService', () => {
     expect(messages[0]).not.toMatch(/reload/);
   });
 
+  it('refuses a runtime.json that was sent on to another server', async () => {
+    const list = `${location.origin}${LIST}`;
+    const moved = new Response(
+      JSON.stringify({
+        api: 1,
+        version: '1.6.0',
+        modules: [],
+        luaWasm: 'glue.wasm'
+      })
+    );
+    Object.defineProperty(moved, 'url', {
+      value: 'http://elsewhere/s100-runtime/1.6.0/runtime.json'
+    });
+    vi.mocked(fetch).mockResolvedValueOnce(moved);
+    await expect(service.lib(list, RUNTIME)).rejects.toThrow(/elsewhere/);
+    expect(imported).toEqual([]);
+  });
+
   it('does not ask for a reload when the runtime cannot be reached', async () => {
     const list = `${location.origin}${LIST}`;
     vi.mocked(fetch).mockRejectedValueOnce(new TypeError('offline'));
