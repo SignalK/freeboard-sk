@@ -100,6 +100,42 @@ describe('S-101 chart palette', () => {
     expect(black()).toBe('#222222');
   });
 
+  it('starts the cell list again after the runtime could not be loaded', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      runtime: { lib: () => Promise<S100Lib> };
+      s101: { catalogue: () => Promise<Catalogue> };
+      lib?: S100Lib;
+      load(map: unknown, chart: unknown): void;
+    };
+    const lib = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(testS100Lib);
+    internals.runtime = { lib };
+    internals.s101 = { catalogue: () => Promise.resolve(catalogue) };
+    internals.lib = undefined;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(new Response(JSON.stringify({ cells: [] })));
+    try {
+      const map = { on: () => ({}) };
+      internals.load(map, ['quebec', { url: 'http://localhost/list' }]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lib).toHaveBeenCalledTimes(1);
+      expect(internals.lib).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(lib).toHaveBeenCalledTimes(2);
+      expect(internals.lib).toBe(testS100Lib);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('does not redraw when the palette stays the same', () => {
     const before = redraws;
     layer.applyPalette();

@@ -60,6 +60,7 @@ import {
 } from './s101.service';
 import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 import { TaskQueue } from './portrayal-queue';
+import { StartRetry } from './start-retry';
 
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
@@ -167,6 +168,7 @@ export class S101ChartLayerComponent implements OnDestroy {
   private hidings = 0;
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
+  private startRetry = new StartRetry();
   private destroyed = false;
   /** Counts the loads of a cell list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -224,6 +226,7 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   ngOnDestroy() {
     this.destroyed = true;
+    this.startRetry.cancel();
     if (this.moveKey) {
       unByKey(this.moveKey);
     }
@@ -345,14 +348,19 @@ export class S101ChartLayerComponent implements OnDestroy {
     this.source.clear();
     this.loaded.clear();
     this.cells = [];
+    this.startRetry.reset();
     this.load(map, chart);
   }
 
   private load(map: Map, chart: FBChart) {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
+    this.startRetry.cancel();
     this.start(map, generation).catch((err: unknown) => {
       console.warn(`S-101 chart ${chart[0]}:`, err);
+      if (this.current(generation)) {
+        this.startRetry.failed(() => this.load(map, chart));
+      }
     });
   }
 
@@ -377,6 +385,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     if (!this.current(generation)) {
       return;
     }
+    this.startRetry.started();
     this.lib = lib;
     this.cells = list.cells;
     this.source.addFeatures(list.cells.map(outlineFeature));
