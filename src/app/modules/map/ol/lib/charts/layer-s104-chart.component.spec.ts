@@ -513,44 +513,102 @@ describe('S-104 water levels handed to S-102', () => {
     expect(opened).toEqual([]);
   });
 
-  it('opens the datasets again when the provider wrote them again under the same names', async () => {
-    const internals = layer as unknown as {
+  /** The layer's list refresh, with a list naming `dataset` and its file. */
+  const refreshInternals = () =>
+    layer as unknown as {
+      forecasts: { open?: (...args: unknown[]) => unknown };
       listUrl: string;
       listVersion: string;
       openedVersion?: string;
       generation: number;
+      datasets: unknown[];
       s101: unknown;
       runtime: unknown;
+      paneExtents(): number[][];
       start(generation: number): Promise<void>;
     };
+  const serveList = () => {
+    const fetched = globalThis.fetch;
+    globalThis.fetch = (url: RequestInfo | URL) =>
+      Promise.resolve(
+        String(url).endsWith('/datasets')
+          ? new Response(
+              JSON.stringify({
+                catalogue: 'catalogue',
+                datasets: [
+                  {
+                    name: 'dataset',
+                    file: 'dataset.h5',
+                    bounds: [0, 0, 1, 1]
+                  }
+                ]
+              })
+            )
+          : new Response(new Uint8Array(4))
+      );
+    return () => (globalThis.fetch = fetched);
+  };
+
+  it('opens the datasets again when the provider wrote them again under the same names', async () => {
+    const internals = refreshInternals();
+    internals.listUrl = 'http://localhost/datasets';
+    internals.openedVersion = 'v1';
+    internals.listVersion = 'v2';
+    internals.paneExtents = () => [[-180, -90, 180, 90]];
+    internals.s101 = {
+      catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
+    };
+    internals.runtime = { lib: () => Promise.resolve(testS100Lib) };
+    const open = vi.fn().mockResolvedValue({ handle: 'new', series: [] });
+    internals.forecasts.open = open;
+    const restore = serveList();
+    try {
+      await internals.start(internals.generation);
+      await settle();
+    } finally {
+      restore();
+      delete internals.forecasts.open;
+    }
+    expect(entry.closed).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(layer.loaded.get('dataset')).toMatchObject({ handle: 'new' });
+    expect(internals.openedVersion).toBe('v2');
+  });
+
+  it('withdraws a water level a list of a new version names again when its runtime fails', async () => {
+    const internals = refreshInternals();
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    expect(shownTimes()).toEqual([NOON]);
+
+    internals.datasets = [
+      { name: 'dataset', file: 'dataset.h5', bounds: [0, 0, 1, 1] }
+    ];
     internals.listUrl = 'http://localhost/datasets';
     internals.openedVersion = 'v1';
     internals.listVersion = 'v2';
     internals.s101 = {
       catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
     };
-    internals.runtime = { lib: () => Promise.resolve(testS100Lib) };
-    const fetched = globalThis.fetch;
-    globalThis.fetch = () =>
-      Promise.resolve(
-        new Response(
-          JSON.stringify({
-            catalogue: 'catalogue',
-            datasets: [{ name: 'dataset' }]
-          })
-        )
-      );
+    internals.runtime = {
+      lib: () => Promise.reject(new Error('runtime unavailable'))
+    };
+    const restore = serveList();
     try {
-      await internals.start(internals.generation);
+      await expect(internals.start(internals.generation)).rejects.toThrow(
+        'runtime unavailable'
+      );
     } finally {
-      globalThis.fetch = fetched;
+      restore();
     }
     expect(entry.closed).toBe(true);
-    expect(layer.loaded.has('dataset')).toBe(false);
-    expect(internals.openedVersion).toBe('v2');
+    expect(layer.loaded.size).toBe(0);
+    expect(internals.datasets).toEqual([]);
+    expect([...waterLevels.list()]).toEqual([]);
   });
 
-  it('opens a dataset again after it could not be opened', async () => {
+  it('opens datasets that failed together again after 30 s', async () => {
     vi.useFakeTimers();
     const internals = layer as unknown as {
       forecasts: { open?: (...args: unknown[]) => unknown };
@@ -559,15 +617,20 @@ describe('S-104 water levels handed to S-102', () => {
       paneExtents(): number[][];
       update(): void;
     };
-    const open = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('reader unavailable'))
-      .mockResolvedValueOnce({ handle: 'new', series: [] });
+    const names = ['a', 'b', 'c', 'd'];
+    let failing = true;
+    const open = vi.fn(() =>
+      failing
+        ? Promise.reject(new Error('reader unavailable'))
+        : Promise.resolve({ handle: 'new', series: [] })
+    );
     internals.forecasts.open = open;
     internals.listUrl = 'http://localhost/datasets';
-    internals.datasets = [
-      { name: 'other', file: 'http://localhost/other.h5', bounds: [0, 0, 1, 1] }
-    ];
+    internals.datasets = names.map((name) => ({
+      name,
+      file: `${name}.h5`,
+      bounds: [0, 0, 1, 1]
+    }));
     internals.paneExtents = () => [[-180, -90, 180, 90]];
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const fetched = globalThis.fetch;
@@ -575,12 +638,13 @@ describe('S-104 water levels handed to S-102', () => {
     try {
       internals.update();
       await vi.advanceTimersByTimeAsync(0);
-      expect(open).toHaveBeenCalledTimes(1);
-      expect(layer.loaded.has('other')).toBe(false);
+      expect(open).toHaveBeenCalledTimes(4);
+      expect(names.some((n) => layer.loaded.has(n))).toBe(false);
 
+      failing = false;
       await vi.advanceTimersByTimeAsync(30_000);
-      expect(open).toHaveBeenCalledTimes(2);
-      expect(layer.loaded.has('other')).toBe(true);
+      expect(open).toHaveBeenCalledTimes(8);
+      expect(names.every((n) => layer.loaded.has(n))).toBe(true);
     } finally {
       globalThis.fetch = fetched;
       delete internals.forecasts.open;

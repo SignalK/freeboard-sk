@@ -16,7 +16,17 @@ export class StartRetry {
       START_RETRY_MS * 2 ** this.failures++,
       START_RETRY_MAX_MS
     );
-    this.timer = setTimeout(again, delay);
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      again();
+    }, delay);
+  }
+
+  /** As `failed`, but a failure while a retry is due waits for that one. */
+  failedInRound(again: () => void) {
+    if (!this.timer) {
+      this.failed(again);
+    }
   }
 
   started() {

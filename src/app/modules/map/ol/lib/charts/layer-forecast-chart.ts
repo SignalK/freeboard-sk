@@ -395,26 +395,28 @@ export abstract class ForecastChartLayer<
     // The runtime is admitted for the list that named it, not for a later one.
     const listUrl = this.listUrl;
     const version = this.listVersion;
-    const res = await fetch(listUrl);
-    if (!res.ok) {
-      throw new Error(`dataset list: HTTP ${res.status}`);
-    }
-    const list = (await res.json()) as DatasetList;
-    if (!this.current(generation)) {
-      return;
-    }
+    let list: DatasetList | undefined;
     let catalogue: ForecastCatalogue;
     let commit: () => void;
     try {
+      const res = await fetch(listUrl);
+      if (!res.ok) {
+        throw new Error(`dataset list: HTTP ${res.status}`);
+      }
+      list = (await res.json()) as DatasetList;
+      if (!this.current(generation)) {
+        return;
+      }
       if (!list.catalogue) {
         throw new Error('the chart provider names no portrayal catalogue');
       }
       const key = new URL(list.catalogue, listUrl).href;
+      const runtime = list.runtime;
       [catalogue, commit] = await within(
         (async () => {
           const [cat, lib] = await Promise.all([
             this.s101.catalogue(key),
-            this.runtime.lib(res.url || listUrl, list.runtime)
+            this.runtime.lib(res.url || listUrl, runtime)
           ]);
           const loaded: ForecastCatalogue = { key, cat, lib };
           return [loaded, await this.prepare(loaded)] as const;
@@ -427,7 +429,7 @@ export abstract class ForecastChartLayer<
       );
     } catch (err) {
       if (this.current(generation)) {
-        this.withdraw(list);
+        this.withdraw(list, version);
       }
       throw err;
     }
@@ -442,6 +444,7 @@ export abstract class ForecastChartLayer<
       // Datasets were opened by the other runtime's readers, or were written
       // again under the same names.
       this.closeAll();
+      this.openRetry.reset();
     }
     this.openedVersion = version;
     this.startRetry.started();
@@ -453,14 +456,21 @@ export abstract class ForecastChartLayer<
   }
 
   /**
-   * The list could not be drawn with: what it no longer names still goes,
-   * since a withdrawn water level must not stay in the depths, and the
-   * next refresh tries the list again.
+   * The list could not be drawn with. What it no longer names goes, since a
+   * withdrawn water level must not stay in the depths; a list of a new
+   * version takes every open dataset with it, as the provider may have
+   * written them again under the same names, and no water level is safer
+   * than an old one shown as current. The list is tried again.
    */
-  private withdraw(list: DatasetList) {
-    const listed = new Set(list.datasets.map((d) => d.name));
-    this.datasets = this.datasets.filter((d) => listed.has(d.name));
-    this.closeUnlisted();
+  private withdraw(list: DatasetList | undefined, version: string) {
+    if (this.openedVersion !== undefined && version !== this.openedVersion) {
+      this.closeAll();
+      this.datasets = [];
+    } else if (list) {
+      const listed = new Set(list.datasets.map((d) => d.name));
+      this.datasets = this.datasets.filter((d) => listed.has(d.name));
+      this.closeUnlisted();
+    }
     this.listVersion = '';
   }
 
@@ -641,7 +651,8 @@ export abstract class ForecastChartLayer<
       if (owned()) {
         this.loaded.delete(dataset.name);
         this.openingOf.delete(dataset.name);
-        this.openRetry.failed(() => this.update());
+        // Datasets that fail together are tried again together.
+        this.openRetry.failedInRound(() => this.update());
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);
     }
