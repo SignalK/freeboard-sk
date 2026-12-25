@@ -513,6 +513,82 @@ describe('S-104 water levels handed to S-102', () => {
     expect(opened).toEqual([]);
   });
 
+  it('opens the datasets again when the provider wrote them again under the same names', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      listVersion: string;
+      openedVersion?: string;
+      generation: number;
+      s101: unknown;
+      runtime: unknown;
+      start(generation: number): Promise<void>;
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    internals.openedVersion = 'v1';
+    internals.listVersion = 'v2';
+    internals.s101 = {
+      catalogue: () => Promise.resolve({ rules: {}, palettes: {} })
+    };
+    internals.runtime = { lib: () => Promise.resolve(testS100Lib) };
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            catalogue: 'catalogue',
+            datasets: [{ name: 'dataset' }]
+          })
+        )
+      );
+    try {
+      await internals.start(internals.generation);
+    } finally {
+      globalThis.fetch = fetched;
+    }
+    expect(entry.closed).toBe(true);
+    expect(layer.loaded.has('dataset')).toBe(false);
+    expect(internals.openedVersion).toBe('v2');
+  });
+
+  it('opens a dataset again after it could not be opened', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      forecasts: { open?: (...args: unknown[]) => unknown };
+      listUrl: string;
+      datasets: { name: string; file: string; bounds: number[] }[];
+      paneExtents(): number[][];
+      update(): void;
+    };
+    const open = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('reader unavailable'))
+      .mockResolvedValueOnce({ handle: 'new', series: [] });
+    internals.forecasts.open = open;
+    internals.listUrl = 'http://localhost/datasets';
+    internals.datasets = [
+      { name: 'other', file: 'http://localhost/other.h5', bounds: [0, 0, 1, 1] }
+    ];
+    internals.paneExtents = () => [[-180, -90, 180, 90]];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve(new Response(new Uint8Array(4)));
+    try {
+      internals.update();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(layer.loaded.has('other')).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(open).toHaveBeenCalledTimes(2);
+      expect(layer.loaded.has('other')).toBe(true);
+    } finally {
+      globalThis.fetch = fetched;
+      delete internals.forecasts.open;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the noon water level when the 13:00 read fails', async () => {
     showAt(NOON);
     reads[0].resolve(level(1));
