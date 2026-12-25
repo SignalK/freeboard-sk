@@ -7,20 +7,30 @@ import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
 import type VectorImageLayer from 'ol/layer/VectorImage';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
-import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
+import {
+  AUGMENTED_RENDER_BUFFER,
+  type Catalogue,
+  type Stylist
+} from '@dirkwa/s-100/render';
 
 import { AppFacade } from 'src/app/app.facade';
 import { SKStreamFacade } from 'src/app/modules';
 import { MapComponent } from '../map.component';
 import { S101Service } from './s101.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
-import { S101ChartLayerComponent } from './layer-s101-chart.component';
+import {
+  S101_RENDER_BUFFER,
+  S101ChartLayerComponent
+} from './layer-s101-chart.component';
+import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 
 /** The parts of the layer the palette runs through. */
 interface LayerInternals {
   chart: () => unknown;
   zIndex: () => number;
   catalogue?: Catalogue;
+  lib?: S100Lib;
   stylist?: Stylist;
   layer?: { changed(): void };
   applyPalette(): void;
@@ -66,6 +76,7 @@ describe('S-101 chart palette', () => {
     redraws = 0;
     layer.layer = { changed: () => redraws++ };
     layer.catalogue = catalogue;
+    layer.lib = testS100Lib;
     layer.applyPalette();
     TestBed.tick();
   });
@@ -87,6 +98,144 @@ describe('S-101 chart palette', () => {
     night.set(true);
     TestBed.tick();
     expect(black()).toBe('#222222');
+  });
+
+  it('starts the cell list again after the runtime could not be loaded', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      runtime: { lib: () => Promise<S100Lib> };
+      s101: { catalogue: () => Promise<Catalogue> };
+      lib?: S100Lib;
+      load(map: unknown, chart: unknown): void;
+    };
+    const lib = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(testS100Lib);
+    internals.runtime = { lib };
+    internals.s101 = { catalogue: () => Promise.resolve(catalogue) };
+    internals.lib = undefined;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      Promise.resolve(new Response(JSON.stringify({ cells: [] })));
+    try {
+      const map = { on: () => ({}) };
+      internals.load(map, ['quebec', { url: 'http://localhost/list' }]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lib).toHaveBeenCalledTimes(1);
+      expect(internals.lib).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(lib).toHaveBeenCalledTimes(2);
+      expect(internals.lib).toBe(testS100Lib);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for a cell whose download failed again on a still map, until the layer goes', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      listUrl: string;
+      loaded: Map<string, unknown>;
+      update(): void;
+      loadCell(cell: unknown): Promise<void>;
+      ngOnDestroy(): void;
+    };
+    internals.listUrl = 'http://localhost/cells';
+    const updates = vi.fn();
+    internals.update = updates;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => Promise.reject(new Error('timed out'));
+    try {
+      const cell = { name: 'a', files: ['a.000'] };
+      await internals.loadCell(cell);
+      await internals.loadCell(cell);
+      expect(internals.loaded.has('a')).toBe(false);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(updates).toHaveBeenCalledTimes(1);
+
+      await internals.loadCell(cell);
+      internals.ngOnDestroy();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(updates).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits the shortest time again once no cell download is failing', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      listUrl: string;
+      update(): void;
+      show(): void;
+      loadCell(cell: unknown): Promise<void>;
+      portrayCell(): Promise<unknown>;
+      wanted: Set<string>;
+    };
+    internals.listUrl = 'http://localhost/cells';
+    internals.wanted = new Set(['a', 'b']);
+    const updates = vi.fn();
+    internals.update = updates;
+    internals.show = () => undefined;
+    internals.portrayCell = () =>
+      Promise.resolve({ features: [], context: '', coverage: [] });
+    let failing = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () =>
+      failing
+        ? Promise.reject(new Error('timed out'))
+        : Promise.resolve(new Response(new Uint8Array(1)));
+    try {
+      const cell = { name: 'a', files: ['a.000'] };
+      await internals.loadCell(cell);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await internals.loadCell(cell);
+      failing = false;
+      await internals.loadCell(cell);
+      failing = true;
+      await internals.loadCell({ name: 'b', files: ['b.000'] });
+      updates.mockClear();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(updates).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends none of a replaced list's cells on after a portrayal failed", async () => {
+    const internals = layer as unknown as {
+      generation: number;
+      loaded: Map<string, unknown>;
+      contextParams(): unknown;
+      portrayCell(files: unknown, name: string): Promise<unknown>;
+      portrayAgain(): Promise<void>;
+    };
+    internals.contextParams = () => ({});
+    const cell = { context: 'old', files: [], features: [], shown: false };
+    internals.loaded.set('a', { ...cell });
+    internals.loaded.set('b', { ...cell });
+    const portrayed: string[] = [];
+    internals.portrayCell = (_files, name) => {
+      portrayed.push(name);
+      // The list is replaced while the first cell is portrayed, which then fails.
+      internals.generation++;
+      return Promise.reject(new Error('worker lost'));
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await internals.portrayAgain();
+    warn.mockRestore();
+    expect(portrayed).toEqual(['a']);
   });
 
   it('does not redraw when the palette stays the same', () => {
@@ -200,5 +349,11 @@ describe('S-101 chart depth fills', () => {
     depthZIndex.set(undefined);
     TestBed.tick();
     expect(drawn()).toEqual([['fill', 'line']]);
+  });
+});
+
+describe('S-101 render buffer', () => {
+  it('leaves the room the library says its augmented lines need', () => {
+    expect(S101_RENDER_BUFFER).toBeGreaterThanOrEqual(AUGMENTED_RENDER_BUFFER);
   });
 });

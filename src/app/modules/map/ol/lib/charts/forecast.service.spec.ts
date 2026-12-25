@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CoverageGeometry } from '@dirkwa/s-100/coverage';
+import { nearestTime, type CoverageGeometry } from '@dirkwa/s-100/coverage';
 
 import { chartInstant, drawnNodes, frameAt } from './forecast.service';
 
@@ -37,20 +37,24 @@ describe('forecast times', () => {
   });
 
   it('takes the nearest time step within half a step of the times', () => {
-    expect(frameAt(times, at('2025-11-17T00:20:00Z'))).toBe(0);
-    expect(frameAt(times, at('2025-11-17T00:40:00Z'))).toBe(2);
-    expect(frameAt(times, at('2025-11-17T00:52:00Z'))).toBe(2);
+    expect(frameAt(times, at('2025-11-17T00:20:00Z'), nearestTime)).toBe(0);
+    expect(frameAt(times, at('2025-11-17T00:40:00Z'), nearestTime)).toBe(2);
+    expect(frameAt(times, at('2025-11-17T00:52:00Z'), nearestTime)).toBe(2);
   });
 
   it('shows nothing for an instant the forecast does not reach', () => {
-    expect(frameAt(times, at('2025-11-17T00:00:00Z'))).toBe(-1);
-    expect(frameAt(times, at('2025-11-17T01:00:00Z'))).toBe(-1);
-    expect(frameAt([], at(times[0]))).toBe(-1);
+    expect(frameAt(times, at('2025-11-17T00:00:00Z'), nearestTime)).toBe(-1);
+    expect(frameAt(times, at('2025-11-17T01:00:00Z'), nearestTime)).toBe(-1);
+    expect(frameAt([], at(times[0]), nearestTime)).toBe(-1);
   });
 
   it('shows a single time for an hour either side', () => {
-    expect(frameAt([times[0]], at('2025-11-17T01:00:00Z'))).toBe(0);
-    expect(frameAt([times[0]], at('2025-11-17T01:30:00Z'))).toBe(-1);
+    expect(frameAt([times[0]], at('2025-11-17T01:00:00Z'), nearestTime)).toBe(
+      0
+    );
+    expect(frameAt([times[0]], at('2025-11-17T01:30:00Z'), nearestTime)).toBe(
+      -1
+    );
   });
 });
 

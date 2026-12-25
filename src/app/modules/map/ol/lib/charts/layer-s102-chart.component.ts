@@ -26,7 +26,7 @@ import { fromLonLat, toLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
 import type { CoverageLookup } from '@dirkwa/s-100/instructions';
-import { scaleAt, type Catalogue } from '@dirkwa/s-100/render';
+import type { Catalogue } from '@dirkwa/s-100/render';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
@@ -34,6 +34,7 @@ import { chartNightMode } from './chart-night-mode';
 import { setChartExtent } from './chart-utils';
 import { ON_TWIN, type OnTwin } from '../util';
 import { S57Service } from './s57.service';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
 import {
   cellsInPanes,
   contextKey,
@@ -55,6 +56,13 @@ import {
 } from './s102.service';
 import { levelsReaching, type GridShape } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
+import { StartRetry } from './start-retry';
+import {
+  bytesOf,
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  readList
+} from './deadline';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
@@ -91,6 +99,11 @@ interface LoadedDataset {
   /** The drawing on the map; an older one arriving later is dropped. */
   placed: number;
   /**
+   * The water level withdrawals counted when the drawing on the map was
+   * asked for, if it shows depths at a water level.
+   */
+  placedWithdrawals?: number;
+  /**
    * Whether the worker draws the dataset now. It draws one drawing of a
    * dataset at a time; one asked for meanwhile waits in `next`, replacing
    * any that waited before it.
@@ -117,6 +130,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private s57 = inject(S57Service);
   private s102 = inject(S102Service);
   private s101 = inject(S101Service);
+  private runtime = inject(S100RuntimeService);
   private waterLevels = inject(WaterLevelService);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
@@ -127,7 +141,7 @@ export class S102ChartLayerComponent implements OnDestroy {
   private contourStyle?: Style;
   private datasets: S102DatasetEntry[] = [];
   private listUrl = '';
-  private catalogue?: { url: string; cat: Catalogue };
+  private catalogue?: { url: string; cat: Catalogue; lib: S100Lib };
   /** The depth shades the catalogue gave for the context parameters keyed. */
   private lookups?: { key: string; lookups: CoverageLookup[] };
   private loaded = new globalThis.Map<string, LoadedDataset | Promise<void>>();
@@ -139,6 +153,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     { count: number; at: number }
   >();
   private retryTimer?: { at: number; handle: ReturnType<typeof setTimeout> };
+  private startRetry = new StartRetry();
   // One dataset at a time is read, so those the view has left by their turn are not.
   private reads = new TaskQueue();
   private moveKey?: EventsKey;
@@ -184,6 +199,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.refreshSub?.unsubscribe();
     this.waterLevelSub?.unsubscribe();
     clearTimeout(this.retryTimer?.handle);
+    this.startRetry.cancel();
     this.releaseAll();
     const map = this.mapComponent.getMap();
     if (this.group && map) {
@@ -206,9 +222,10 @@ export class S102ChartLayerComponent implements OnDestroy {
     map.addLayer(this.group);
     // The S-57 settings carry the mariner's contours and the S-101 palette.
     this.refreshSub = this.s57.refresh.subscribe(() => this.drawAgain());
-    this.waterLevelSub = this.waterLevels.changed.subscribe(() =>
-      this.drawAgain()
-    );
+    this.waterLevelSub = this.waterLevels.changed.subscribe(() => {
+      this.dropWithdrawnLevels();
+      this.drawAgain();
+    });
     this.moveKey = map.on('moveend', () => this.update());
     this.load(chart);
   }
@@ -245,6 +262,8 @@ export class S102ChartLayerComponent implements OnDestroy {
 
   /** The chart now lists its datasets elsewhere: drops what came from the old list. */
   private restart(map: Map, chart: FBChart) {
+    // Reads still waiting on the replaced runtime must not hold up the new one's.
+    this.reads = new TaskQueue();
     this.releaseAll();
     this.failures.clear();
     clearTimeout(this.retryTimer?.handle);
@@ -252,6 +271,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.datasets = [];
     this.catalogue = undefined;
     this.lookups = undefined;
+    this.startRetry.reset();
     this.load(chart);
     map.render();
   }
@@ -259,8 +279,12 @@ export class S102ChartLayerComponent implements OnDestroy {
   private load(chart: FBChart) {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
+    this.startRetry.cancel();
     this.start(generation).catch((err: unknown) => {
       console.warn(`S-102 chart ${chart[0]}:`, err);
+      if (this.current(generation)) {
+        this.startRetry.failed(() => this.load(chart));
+      }
     });
   }
 
@@ -269,20 +293,28 @@ export class S102ChartLayerComponent implements OnDestroy {
   }
 
   private async start(generation: number) {
-    const res = await fetch(this.listUrl);
-    if (!res.ok) {
-      throw new Error(`dataset list: HTTP ${res.status}`);
-    }
-    const list = (await res.json()) as S102DatasetList;
-    if (!list.catalogue) {
-      throw new Error('the chart provider names no portrayal catalogue');
-    }
-    const url = new URL(list.catalogue, this.listUrl).href;
-    const cat = await this.s101.catalogue(url);
+    // The runtime is admitted for the list that named it, not for a later one.
+    const listUrl = this.listUrl;
+    const { list, url: readFrom } = await readList<S102DatasetList>(
+      listUrl,
+      'dataset list'
+    );
     if (!this.current(generation)) {
       return;
     }
-    this.catalogue = { url, cat };
+    if (!list.catalogue) {
+      throw new Error('the chart provider names no portrayal catalogue');
+    }
+    const url = new URL(list.catalogue, listUrl).href;
+    const [cat, lib] = await Promise.all([
+      this.s101.catalogue(url, list.runtime?.version),
+      this.runtime.lib(readFrom, list.runtime)
+    ]);
+    if (!this.current(generation)) {
+      return;
+    }
+    this.startRetry.started();
+    this.catalogue = { url, cat, lib };
     this.datasets = list.datasets;
     this.update();
   }
@@ -303,7 +335,7 @@ export class S102ChartLayerComponent implements OnDestroy {
       return this.lookups.lookups;
     }
     const generation = this.generation;
-    this.s102.lookups(catalogue.url, catalogue.cat, params).then(
+    this.s102.lookups(catalogue.lib, catalogue.url, catalogue.cat, params).then(
       (lookups) => {
         if (!this.current(generation) || this.lookups?.key === key) {
           return;
@@ -318,6 +350,10 @@ export class S102ChartLayerComponent implements OnDestroy {
 
   /** What each pane showing the chart sees: its extent in lon/lat and its scale. */
   private paneViews(): PaneView[] {
+    const lib = this.catalogue?.lib;
+    if (!lib) {
+      return [];
+    }
     const maps = [
       this.mapComponent.getMap(),
       ...[...this.twins].map((t) => t.getMapInternal())
@@ -336,7 +372,10 @@ export class S102ChartLayerComponent implements OnDestroy {
             'EPSG:3857',
             'EPSG:4326'
           ),
-          scale: scaleAt(res, toLonLat(view.getCenter() ?? [0, 0])[1])
+          scale: lib.render.scaleAt(
+            res,
+            toLonLat(view.getCenter() ?? [0, 0])[1]
+          )
         }
       ];
     });
@@ -442,15 +481,21 @@ export class S102ChartLayerComponent implements OnDestroy {
   private async loadDataset(dataset: S102DatasetEntry) {
     const generation = this.generation;
     try {
-      const res = await fetch(new URL(dataset.file, this.listUrl).href);
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const bytes = await fetchWithin(
+        new URL(dataset.file, this.listUrl).href,
+        FILE_READ_TIMEOUT_MS,
+        dataset.file,
+        (res) => bytesOf(res, dataset.file)
+      );
       // Panning back loads a dataset left out here again.
       const read = await this.reads.runIfWanted(
         () => this.current(generation) && this.wanted.has(dataset.name),
-        () => this.s102.read(bytes)
+        () => {
+          const lib = this.catalogue?.lib;
+          return lib
+            ? this.s102.read(lib, bytes)
+            : Promise.reject(new Error('no S-100 runtime'));
+        }
       );
       if (!this.current(generation)) {
         if (read) {
@@ -498,6 +543,24 @@ export class S102ChartLayerComponent implements OnDestroy {
    * Draws the shown datasets again where the depth settings changed; a
    * hidden one is drawn again when it shows.
    */
+  /**
+   * Takes depths drawn at a water level that has since been withdrawn off
+   * the map at once, rather than until their new drawing arrives.
+   */
+  private dropWithdrawnLevels() {
+    const withdrawals = this.waterLevels.withdrawals;
+    for (const entry of this.loaded.values()) {
+      if (
+        !(entry instanceof Promise) &&
+        entry.placedWithdrawals !== undefined &&
+        entry.placedWithdrawals !== withdrawals
+      ) {
+        this.remove(entry);
+        entry.placedWithdrawals = undefined;
+      }
+    }
+  }
+
   private drawAgain() {
     for (const entry of this.loaded.values()) {
       if (!(entry instanceof Promise) && entry.shown) {
@@ -542,8 +605,9 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     const settings = this.s57.options;
     const lookups = this.currentLookups();
-    const palettes = this.catalogue?.cat.palettes;
-    if (!lookups || !palettes) {
+    const catalogue = this.catalogue;
+    const palettes = catalogue?.cat.palettes;
+    if (!lookups || !catalogue || !palettes) {
       return false;
     }
     // Drawn in the palette of the S-101 charts beside them.
@@ -574,6 +638,9 @@ export class S102ChartLayerComponent implements OnDestroy {
     }
     entry.drawn = key;
     const request = ++entry.requests;
+    const withdrawals = levels.length
+      ? this.waterLevels.withdrawals
+      : undefined;
     const contourStyle = new Style({
       stroke: new Stroke({ color: contourColor, width: SAFETY_CONTOUR_WIDTH })
     });
@@ -591,10 +658,17 @@ export class S102ChartLayerComponent implements OnDestroy {
       }
       entry.drawing = true;
       this.s102
-        .draw(entry.handle, style)
+        .draw(catalogue.lib, entry.handle, style)
         .then(
           (images) =>
-            this.place(entry, request, generation, images, contourStyle),
+            this.place(
+              entry,
+              request,
+              generation,
+              images,
+              contourStyle,
+              withdrawals
+            ),
           (err: unknown) => {
             if (
               !this.current(generation) ||
@@ -634,12 +708,15 @@ export class S102ChartLayerComponent implements OnDestroy {
     request: number,
     generation: number,
     images: SurfaceImage[],
-    contourStyle: Style
+    contourStyle: Style,
+    withdrawals: number | undefined
   ) {
     if (
       !this.current(generation) ||
       request <= entry.placed ||
-      this.loaded.get(entry.name) !== entry
+      this.loaded.get(entry.name) !== entry ||
+      (withdrawals !== undefined &&
+        withdrawals !== this.waterLevels.withdrawals)
     ) {
       images.forEach((image) => this.s102.forget(image));
       return;
@@ -647,6 +724,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     // A drawing newer than the one on the map goes on it even where a later
     // one is asked for already: while the map changes, it keeps up.
     entry.placed = request;
+    entry.placedWithdrawals = withdrawals;
     this.remove(entry);
     entry.drawings = images;
     this.failures.delete(entry.name);

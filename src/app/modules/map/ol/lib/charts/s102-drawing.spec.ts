@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { S102Grid } from '@dirkwa/s-100/s102';
 
+import { coverageImage } from '@dirkwa/s-100/coverage-fill';
+import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
 import { drawGrids, gridShape, levelsReaching } from './s102-drawing';
 import type { WaterLevelSurface } from './water-level-depths';
+
+const lib = { coverageImage, depthContour, gridExtent };
 
 // Two columns of nodes, 1 m and 3 m deep, on datum 12 (MLLW).
 const grid: S102Grid = {
@@ -58,7 +62,7 @@ const blue = [0, 0, 255, 255];
 
 describe('drawGrids', () => {
   it('draws one pixel per node and the safety contour of the charted depths', () => {
-    const [drawn] = drawGrids([grid], 12, style(2));
+    const [drawn] = drawGrids(lib, [grid], 12, style(2));
     expect([drawn.image.width, drawn.image.height]).toEqual([2, 2]);
     expect([...drawn.image.data]).toEqual([...red, ...blue, ...red, ...blue]);
     expect(drawn.contour).toHaveLength(1);
@@ -66,13 +70,13 @@ describe('drawGrids', () => {
 
   it('draws the depths as the water stands where a level is given', () => {
     // 2 m of water on top: 3 m and 5 m, so nothing is shallower than 2 m.
-    const [drawn] = drawGrids([grid], 12, style(2, [tide(12)]));
+    const [drawn] = drawGrids(lib, [grid], 12, style(2, [tide(12)]));
     expect([...drawn.image.data]).toEqual([...blue, ...blue, ...blue, ...blue]);
     expect(drawn.contour).toHaveLength(0);
   });
 
   it('keeps the grid as it was', () => {
-    drawGrids([grid], 12, style(2, [tide(12)]));
+    drawGrids(lib, [grid], 12, style(2, [tide(12)]));
     expect([...grid.depth]).toEqual([1, 3, 1, 3]);
   });
 });

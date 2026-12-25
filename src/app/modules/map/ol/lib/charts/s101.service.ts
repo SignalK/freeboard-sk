@@ -15,7 +15,7 @@ import MultiPoint from 'ol/geom/MultiPoint';
 import MultiPolygon from 'ol/geom/MultiPolygon';
 import Point from 'ol/geom/Point';
 import Polygon, { fromCircle } from 'ol/geom/Polygon';
-import { PortrayalClient } from '@dirkwa/s-100/portray-client';
+import type { PortrayalClient } from '@dirkwa/s-100/portray-client';
 import type { Catalogue } from '@dirkwa/s-100/render';
 import type { ContextParameter } from '@dirkwa/s-100/portray';
 import type { S101Dataset } from '@dirkwa/s-100/s101';
@@ -23,12 +23,21 @@ import type { GmlDataset } from '@dirkwa/s-100/gml';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import type { Options as S57Options, S101PaletteSetting } from './s57.service';
+import type { S100Lib, S100RuntimeRef } from './s100-runtime.service';
+import {
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  RUNTIME_LOAD_TIMEOUT_MS,
+  within
+} from './deadline';
 
 /** An S-101 chart's cell list, as the chart provider serves it. */
 export interface S101CellList {
   product: string;
   /** The portrayal catalogue's URL, relative to the list's. */
   catalogue?: string;
+  /** The library to draw with; missing from older chart providers. */
+  runtime?: S100RuntimeRef;
   cells: S101CellEntry[];
 }
 
@@ -726,33 +735,40 @@ export function contextKey(params: ContextParameter[]): string {
 
 /**
  * Loads the S-101 portrayal catalogue and runs the portrayal in one web
- * worker shared by every S-101 chart.
+ * worker shared by every S-101 chart drawn with the same runtime.
  */
 @Injectable({ providedIn: 'root' })
 export class S101Service {
   private catalogues = new Map<string, Promise<Catalogue>>();
-  private client?: Promise<PortrayalClient>;
+  /** The portrayal worker of each runtime, by its folder. */
+  private clients = new Map<string, Promise<PortrayalClient>>();
   /** A worker per GML catalogue (S-122): its rules are not S-101's. */
   private gmlClients = new Map<string, Promise<PortrayalClient>>();
 
-  /** The catalogue at `url`, waiting while the server downloads it. */
-  catalogue(url: string): Promise<Catalogue> {
-    let cat = this.catalogues.get(url);
+  /**
+   * The catalogue at `url`, waiting while the server downloads it. The
+   * chart provider packs it again with each runtime version it serves, at
+   * the same URL, so it is kept per `runtimeVersion` too.
+   */
+  catalogue(url: string, runtimeVersion = ''): Promise<Catalogue> {
+    const key = `${runtimeVersion}|${url}`;
+    let cat = this.catalogues.get(key);
     if (!cat) {
       cat = fetchCatalogue(url);
-      this.catalogues.set(url, cat);
-      cat.catch(() => this.catalogues.delete(url));
+      this.catalogues.set(key, cat);
+      cat.catch(() => this.catalogues.delete(key));
     }
     return cat;
   }
 
   /** Parses a cell with its updates and portrays it. */
   async portray(
+    lib: S100Lib,
     cat: Catalogue,
     files: Uint8Array[],
     params: ContextParameter[]
   ): Promise<PortrayedCell> {
-    const client = await this.portrayer(cat);
+    const client = await this.portrayer(lib, cat);
     const [base, ...updates] = files;
     const r = await client.load(base, cat.fcLua, params, updates);
     if (r.errors.length) {
@@ -766,18 +782,20 @@ export class S101Service {
    * `key`, with the catalogue's own context parameters.
    */
   async portrayGml(
+    lib: S100Lib,
     key: string,
     cat: Catalogue,
     text: string
   ): Promise<{ ds: GmlDataset; instructions: Map<string, string> }> {
-    let client = this.gmlClients.get(key);
+    const id = `${lib.base}|${key}`;
+    let client = this.gmlClients.get(id);
     if (!client) {
-      client = this.startClient(cat, (failed) => {
-        if (this.gmlClients.get(key) === failed) {
-          this.gmlClients.delete(key);
+      client = this.startClient(lib, cat, (failed) => {
+        if (this.gmlClients.get(id) === failed) {
+          this.gmlClients.delete(id);
         }
       });
-      this.gmlClients.set(key, client);
+      this.gmlClients.set(id, client);
     }
     const r = await (await client).loadGml(text, cat.fcLua, cat.context);
     if (r.errors.length) {
@@ -786,31 +804,35 @@ export class S101Service {
     return { ds: r.ds, instructions: r.instructions };
   }
 
-  private portrayer(cat: Catalogue): Promise<PortrayalClient> {
-    if (this.client) {
-      return this.client;
+  private portrayer(lib: S100Lib, cat: Catalogue): Promise<PortrayalClient> {
+    let client = this.clients.get(lib.base);
+    if (!client) {
+      client = this.startClient(lib, cat, (failed) => {
+        if (this.clients.get(lib.base) === failed) {
+          this.clients.delete(lib.base);
+        }
+      });
+      this.clients.set(lib.base, client);
     }
-    this.client = this.startClient(cat, (failed) => {
-      if (this.client === failed) {
-        this.client = undefined;
-      }
-    });
-    return this.client;
+    return client;
   }
 
   private startClient(
+    lib: S100Lib,
     cat: Catalogue,
     retired: (client: Promise<PortrayalClient>) => void
   ): Promise<PortrayalClient> {
-    const worker = new Worker(new URL('./s101.worker', import.meta.url), {
-      type: 'module'
-    });
+    const worker = new Worker(lib.workerUrl, { type: 'module' });
     const client = (async () => {
-      const c = new PortrayalClient(worker);
-      await c.init(
-        cat.rules,
-        cat.hostLua,
-        new URL('assets/s101/glue.wasm', document.baseURI).href
+      const c = new lib.portrayClient.PortrayalClient(worker);
+      // A worker that never starts would otherwise stay cached for good.
+      await within(
+        c.init(cat.rules, cat.hostLua, lib.luaWasm),
+        RUNTIME_LOAD_TIMEOUT_MS,
+        () =>
+          new Error(
+            `S-100 portrayal worker: no answer in ${RUNTIME_LOAD_TIMEOUT_MS / 1000} s`
+          )
       );
       return c;
     })();
@@ -827,16 +849,34 @@ export class S101Service {
 
 async function fetchCatalogue(url: string): Promise<Catalogue> {
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url);
-    if (res.ok) {
-      return (await res.json()) as Catalogue;
+    // Each answer has its deadline, so a request that hangs fails and is
+    // not kept for every chart that asks again.
+    const answer = await fetchWithin(
+      url,
+      FILE_READ_TIMEOUT_MS,
+      'portrayal catalogue',
+      async (res) => ({
+        catalogue: res.ok ? ((await res.json()) as Catalogue) : undefined,
+        status: res.status,
+        after: Number(res.headers.get('Retry-After'))
+      })
+    );
+    if (answer.catalogue) {
+      return answer.catalogue;
     }
-    if (res.status !== 503 || attempt >= CATALOGUE_ATTEMPTS) {
-      throw new Error(`portrayal catalogue: HTTP ${res.status}`);
+    if (answer.status !== 503 || attempt >= CATALOGUE_ATTEMPTS) {
+      throw new Error(`portrayal catalogue: HTTP ${answer.status}`);
     }
-    const after = Number(res.headers.get('Retry-After'));
+    const after = answer.after;
     await new Promise((r) =>
-      setTimeout(r, after > 0 ? after * 1000 : CATALOGUE_RETRY_MS)
+      // Never longer than our own wait: a layer gives up on its start
+      // sooner, and its next start waits on this same request.
+      setTimeout(
+        r,
+        after > 0
+          ? Math.min(after * 1000, CATALOGUE_RETRY_MS)
+          : CATALOGUE_RETRY_MS
+      )
     );
   }
 }

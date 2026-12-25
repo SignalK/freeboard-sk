@@ -37,9 +37,9 @@
                 "output": "assets/ae-icons/"
               },
               {
-                "glob": "glue.wasm",
-                "input": "node_modules/wasmoon/dist",
-                "output": "assets/s101/"
+                "glob": "**/*",
+                "input": "node_modules/@dirkwa/s-100/dist/runtime",
+                "output": "assets/s100-runtime/"
               }
             ],
             "styles": [
@@ -53,7 +53,6 @@
             "optimization": false,
             "namedChunks": true,
             "webWorkerTsConfig": "tsconfig.worker.json",
-            "externalDependencies": ["module", "url", "fs", "path", "child_process", "crypto"],
             "allowedCommonJsDependencies": [
               "simplify-ts"
            ]
@@ -82,9 +81,6 @@
               "optimization": false,
               "extractLicenses": false,
               "sourceMap": true
-            },
-            "dev-server": {
-              "externalDependencies": []
             }
           },
           "defaultConfiguration": "production"
@@ -100,7 +96,7 @@
               "buildTarget": "freeboard-sk:build:production"
             },
             "development": {
-              "buildTarget": "freeboard-sk:build:development,dev-server"
+              "buildTarget": "freeboard-sk:build:development"
             }
           },
           "defaultConfiguration": "development"

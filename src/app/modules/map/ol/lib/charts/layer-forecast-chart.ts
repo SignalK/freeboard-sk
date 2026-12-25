@@ -22,8 +22,7 @@ import type { Subscription } from 'rxjs';
 import { fromLonLat, transformExtent } from 'ol/proj';
 import type Map from 'ol/Map';
 
-import { nodePosition } from '@dirkwa/s-100/coverage';
-import { Stylist, type Catalogue } from '@dirkwa/s-100/render';
+import type { Catalogue, Stylist } from '@dirkwa/s-100/render';
 
 import { FBChart } from 'src/app/types';
 import { MapComponent } from '../map.component';
@@ -35,6 +34,15 @@ import {
   type S102DatasetEntry as DatasetEntry,
   type S102DatasetList as DatasetList
 } from './s102.service';
+import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
+import {
+  bytesOf,
+  FILE_READ_TIMEOUT_MS,
+  fetchWithin,
+  readList,
+  within
+} from './deadline';
+import { StartRetry } from './start-retry';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
 import {
@@ -52,6 +60,11 @@ import {
 const LIVE_CHECK_MS = 60000;
 /** `wanted` of a series whose last read failed: any frame is read again. */
 const READ_AGAIN = -2;
+/**
+ * How long a refreshed list waits for its catalogue and runtime to load and
+ * be prepared: one that never answers must not keep withdrawn datasets drawn.
+ */
+export const LIST_LOAD_TIMEOUT_MS = 60000;
 interface SeriesState<V> {
   series: ForecastSeries;
   /** The features of the nodes the panes show, in the order of `nodes`. */
@@ -92,6 +105,8 @@ export interface ForecastCatalogue {
   /** The catalogue's URL, which names it. */
   key: string;
   cat: Catalogue;
+  /** The library the chart provider draws the product with. */
+  lib: S100Lib;
 }
 
 /**
@@ -133,12 +148,14 @@ export abstract class ForecastChartLayer<
     );
     if (
       this.stylistFor?.key !== catalogue.key ||
+      this.stylistFor.base !== catalogue.lib.base ||
       this.stylistFor.palette !== palette
     ) {
       this.stylistFor = {
         key: catalogue.key,
+        base: catalogue.lib.base,
         palette,
-        stylist: new Stylist(catalogue.cat, palette)
+        stylist: new catalogue.lib.render.Stylist(catalogue.cat, palette)
       };
       this.paletteChanged();
     }
@@ -171,12 +188,18 @@ export abstract class ForecastChartLayer<
 
   private mapComponent = inject(MapComponent);
   private s101 = inject(S101Service);
+  private runtime = inject(S100RuntimeService);
   private s57 = inject(S57Service);
   private changeDetectorRef = inject(ChangeDetectorRef);
   private readonly nightMode = chartNightMode();
   /** The product's catalogue, once loaded and prepared: nodes are drawn only after it. */
   protected catalogue?: ForecastCatalogue;
-  private stylistFor?: { key: string; palette: string; stylist: Stylist };
+  private stylistFor?: {
+    key: string;
+    base: string;
+    palette: string;
+    stylist: Stylist;
+  };
 
   private source = new VectorSource<Feature>();
   private layer?: VectorLayer<VectorSource<Feature>>;
@@ -184,6 +207,8 @@ export abstract class ForecastChartLayer<
   private listUrl = '';
   /** What of the chart changes when its provider writes its datasets again. */
   private listVersion = '';
+  /** The version of the list whose datasets are open. */
+  private openedVersion?: string;
   private loaded = new globalThis.Map<
     string,
     LoadedDataset<V> | Promise<void>
@@ -194,6 +219,11 @@ export abstract class ForecastChartLayer<
   private refreshSub?: Subscription;
   private lostSub?: Subscription;
   private liveTimer?: ReturnType<typeof setInterval>;
+  private startRetry = new StartRetry();
+  /** Opens the datasets in view again after one could not be opened. */
+  private openRetry = new StartRetry();
+  /** The datasets whose last open failed: the backoff starts over only once none is left. */
+  private failedOpens = new Set<string>();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -243,6 +273,8 @@ export abstract class ForecastChartLayer<
       unByKey(this.moveKey);
     }
     clearInterval(this.liveTimer);
+    this.startRetry.cancel();
+    this.openRetry.cancel();
     this.refreshSub?.unsubscribe();
     this.lostSub?.unsubscribe();
     this.closeAll();
@@ -332,6 +364,9 @@ export abstract class ForecastChartLayer<
   private restart(map: Map, chart: FBChart) {
     this.closeAll();
     this.datasets = [];
+    this.startRetry.reset();
+    this.openRetry.reset();
+    this.failedOpens.clear();
     this.load(chart);
     map.render();
   }
@@ -352,8 +387,12 @@ export abstract class ForecastChartLayer<
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
     this.listVersion = listVersion(chart);
+    this.startRetry.cancel();
     this.start(generation).catch((err: unknown) => {
       console.warn(`${this.product} chart ${chart[0]}:`, err);
+      if (this.current(generation)) {
+        this.startRetry.failed(() => this.load(chart));
+      }
     });
   }
 
@@ -362,20 +401,60 @@ export abstract class ForecastChartLayer<
   }
 
   private async start(generation: number) {
-    const res = await fetch(this.listUrl);
-    if (!res.ok) {
-      throw new Error(`dataset list: HTTP ${res.status}`);
+    // The runtime is admitted for the list that named it, not for a later one.
+    const listUrl = this.listUrl;
+    const version = this.listVersion;
+    let list: DatasetList | undefined;
+    let catalogue: ForecastCatalogue;
+    let commit: () => void;
+    try {
+      const read = await readList<DatasetList>(listUrl, 'dataset list');
+      list = read.list;
+      if (!this.current(generation)) {
+        return;
+      }
+      if (!list.catalogue) {
+        throw new Error('the chart provider names no portrayal catalogue');
+      }
+      const key = new URL(list.catalogue, listUrl).href;
+      const runtime = list.runtime;
+      [catalogue, commit] = await within(
+        (async () => {
+          const [cat, lib] = await Promise.all([
+            this.s101.catalogue(key, runtime?.version),
+            this.runtime.lib(read.url, runtime)
+          ]);
+          const loaded: ForecastCatalogue = { key, cat, lib };
+          return [loaded, await this.prepare(loaded)] as const;
+        })(),
+        LIST_LOAD_TIMEOUT_MS,
+        () =>
+          new Error(
+            `catalogue and runtime: no answer in ${LIST_LOAD_TIMEOUT_MS / 1000} s`
+          )
+      );
+    } catch (err) {
+      if (this.current(generation)) {
+        this.withdraw(list, version);
+      }
+      throw err;
     }
-    const list = (await res.json()) as DatasetList;
-    if (!list.catalogue) {
-      throw new Error('the chart provider names no portrayal catalogue');
-    }
-    const key = new URL(list.catalogue, this.listUrl).href;
-    const catalogue = { key, cat: await this.s101.catalogue(key) };
-    const commit = await this.prepare(catalogue);
+    const lib = catalogue.lib;
     if (!this.current(generation)) {
       return;
     }
+    if (
+      this.catalogue &&
+      (this.catalogue.lib.base !== lib.base || this.openedVersion !== version)
+    ) {
+      // Datasets were opened by the other runtime's readers, or were written
+      // again under the same names.
+      this.closeAll();
+      this.openRetry.reset();
+      this.failedOpens.clear();
+    }
+    this.openedVersion = version;
+    this.startRetry.started();
     commit();
     this.catalogue = catalogue;
     this.datasets = list.datasets;
@@ -383,9 +462,33 @@ export abstract class ForecastChartLayer<
     this.update();
   }
 
+  /**
+   * The list could not be drawn with. What it no longer names goes, since a
+   * withdrawn water level must not stay in the depths; a list of a new
+   * version takes every open dataset with it, as the provider may have
+   * written them again under the same names, and no water level is safer
+   * than an old one shown as current. The list is tried again.
+   */
+  private withdraw(list: DatasetList | undefined, version: string) {
+    if (this.openedVersion !== undefined && version !== this.openedVersion) {
+      this.closeAll();
+      this.datasets = [];
+    } else if (list) {
+      const listed = new Set(list.datasets.map((d) => d.name));
+      this.datasets = this.datasets.filter((d) => listed.has(d.name));
+      this.closeUnlisted();
+    }
+    this.listVersion = '';
+  }
+
   /** Closes the datasets the list no longer names: their files are gone. */
   private closeUnlisted() {
     const listed = new Set(this.datasets.map((d) => d.name));
+    for (const name of this.failedOpens) {
+      if (!listed.has(name)) {
+        this.failedOpens.delete(name);
+      }
+    }
     for (const [name, entry] of this.loaded) {
       if (listed.has(name)) {
         continue;
@@ -452,6 +555,10 @@ export abstract class ForecastChartLayer<
     s: SeriesState<V>,
     views: LonLatExtent[]
   ) {
+    const lib = this.catalogue?.lib;
+    if (!lib) {
+      return;
+    }
     const nodes = drawnNodes(s.series.geometry, this.maxNodes, views);
     if (
       s.failed !== s.nodes &&
@@ -466,7 +573,9 @@ export abstract class ForecastChartLayer<
       let f = s.made.get(node);
       if (!f) {
         f = new Feature(
-          new Point(fromLonLat(nodePosition(s.series.geometry, node)))
+          new Point(
+            fromLonLat(lib.coverage.nodePosition(s.series.geometry, node))
+          )
         );
         f.set('state', s);
         f.set('node', node);
@@ -504,19 +613,32 @@ export abstract class ForecastChartLayer<
       opening === this.openings &&
       this.openingOf.get(dataset.name) === ticket;
     try {
-      const res = await fetch(new URL(dataset.file, this.listUrl).href);
-      if (!res.ok) {
-        if (res.status === 404 && owned() && !this.missing.has(dataset.file)) {
-          // Written again since the list was read: read the list again, once per file.
-          this.missing.add(dataset.file);
-          this.load(this.chart());
-        }
-        throw new Error(`HTTP ${res.status}`);
+      const lib = this.catalogue?.lib;
+      if (!lib) {
+        throw new Error('no S-100 runtime');
       }
-      const opened = await this.forecasts.open(
-        this.product,
-        new Uint8Array(await res.arrayBuffer())
+      const bytes = await fetchWithin(
+        new URL(dataset.file, this.listUrl).href,
+        FILE_READ_TIMEOUT_MS,
+        dataset.file,
+        (res) => {
+          if (
+            res.status === 404 &&
+            owned() &&
+            !this.missing.has(dataset.file)
+          ) {
+            // Written again since the list was read: read the list again, once per file.
+            this.missing.add(dataset.file);
+            this.load(this.chart());
+          }
+          return bytesOf(res, dataset.file);
+        }
       );
+      if (!owned()) {
+        // The runtime it was fetched for may be gone: its bytes go to no other.
+        return;
+      }
+      const opened = await this.forecasts.open(lib.base, this.product, bytes);
       if (!owned() || !this.datasets.some((d) => d.name === dataset.name)) {
         this.forecasts.close(opened.handle);
         if (owned()) {
@@ -542,11 +664,18 @@ export abstract class ForecastChartLayer<
       entry.series.forEach((s) => this.placeNodes(entry, s, views));
       this.loaded.set(dataset.name, entry);
       this.openingOf.delete(dataset.name);
+      this.failedOpens.delete(dataset.name);
+      if (this.failedOpens.size === 0) {
+        this.openRetry.started();
+      }
       this.showFrames(entry);
     } catch (err) {
       if (owned()) {
         this.loaded.delete(dataset.name);
         this.openingOf.delete(dataset.name);
+        // Datasets that fail together are tried again together.
+        this.failedOpens.add(dataset.name);
+        this.openRetry.failedInRound(() => this.update());
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);
     }
@@ -559,7 +688,11 @@ export abstract class ForecastChartLayer<
       return;
     }
     for (const [index, s] of entry.series.entries()) {
-      const frame = frameAt(s.series.times, this.instant);
+      const frame = frameAt(
+        s.series.times,
+        this.instant,
+        catalogue.lib.coverage.nearestTime
+      );
       if (frame === s.wanted) {
         continue;
       }

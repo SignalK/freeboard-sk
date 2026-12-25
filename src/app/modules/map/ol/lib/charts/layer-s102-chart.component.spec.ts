@@ -13,8 +13,12 @@ import { S101Service } from './s101.service';
 import { S102Service } from './s102.service';
 import { DefaultOptions, S57Service, type Options } from './s57.service';
 import { S102ChartLayerComponent } from './layer-s102-chart.component';
+import { coverageImage } from '@dirkwa/s-100/coverage-fill';
+import { depthContour, gridExtent } from '@dirkwa/s-100/depth';
 import { drawGrids, type SurfaceStyle } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
+import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 
 interface Entry {
   name: string;
@@ -37,7 +41,7 @@ interface Entry {
 interface LayerInternals {
   chart: () => unknown;
   zIndex: () => number;
-  catalogue?: { url: string; cat: Catalogue };
+  catalogue?: { url: string; cat: Catalogue; lib: S100Lib };
   lookups?: { key: string; lookups: unknown[] };
   loaded: Map<string, Entry>;
   contourStyle?: Style;
@@ -65,13 +69,22 @@ describe('S-102 chart palette', () => {
   // What the worker holds for the dataset, which it draws.
   let grids: S102Grid[] = [];
   const drawn = (style: SurfaceStyle) =>
-    drawGrids(grids, 12, style).map((d) => ({
+    drawGrids(
+      { coverageImage, depthContour, gridExtent },
+      grids,
+      12,
+      style
+    ).map((d) => ({
       url: 'data:,',
       extent: d.extent,
       contour: d.contour
     }));
   let worker: {
-    draw: (handle: unknown, style: SurfaceStyle) => Promise<unknown>;
+    draw: (
+      lib: S100Lib,
+      handle: unknown,
+      style: SurfaceStyle
+    ) => Promise<unknown>;
     drop: () => void;
     forget: () => void;
     holds: () => boolean;
@@ -99,7 +112,7 @@ describe('S-102 chart palette', () => {
     s57 = { options: { ...DefaultOptions }, refresh: new Subject<void>() };
     grids = [];
     worker = {
-      draw: (_handle, style) => Promise.resolve(drawn(style)),
+      draw: (_lib, _handle, style) => Promise.resolve(drawn(style)),
       drop: () => undefined,
       forget: () => undefined,
       holds: () => true
@@ -124,7 +137,7 @@ describe('S-102 chart palette', () => {
     ) as unknown as LayerInternals;
     layer.chart = signal(['quebec-s102', {}]);
     layer.zIndex = signal(0);
-    layer.catalogue = { url: 'catalogue', cat: catalogue };
+    layer.catalogue = { url: 'catalogue', cat: catalogue, lib: testS100Lib };
     // The depth shades for the default settings, as the catalogue's rules gave them.
     layer.lookups = { key: '[]', lookups: [] };
     entry = {
@@ -149,6 +162,103 @@ describe('S-102 chart palette', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('starts the list again after the runtime could not be loaded, with the URL it was read from', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      runtime: { lib: (url: string, runtime: unknown) => Promise<S100Lib> };
+      s101: { catalogue: (url: string) => Promise<Catalogue> };
+      catalogue?: unknown;
+      load(chart: unknown): void;
+    };
+    const lib = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(testS100Lib);
+    internals.runtime = { lib };
+    internals.s101 = { catalogue: () => Promise.resolve(catalogue) };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => {
+      const res = new Response(
+        JSON.stringify({ catalogue: 'catalogue', datasets: [] })
+      );
+      Object.defineProperty(res, 'url', {
+        value: 'http://localhost/moved/list'
+      });
+      return Promise.resolve(res);
+    };
+    try {
+      internals.catalogue = undefined;
+      internals.load(['quebec-s102', { url: 'http://localhost/list' }]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lib).toHaveBeenCalledTimes(1);
+      expect(lib).toHaveBeenCalledWith(
+        'http://localhost/moved/list',
+        undefined
+      );
+      expect(internals.catalogue).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(lib).toHaveBeenCalledTimes(2);
+      expect(internals.catalogue).toBeDefined();
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads with a new list while a read of the old one still waits', async () => {
+    const internals = layer as unknown as {
+      listUrl: string;
+      wanted: Set<string>;
+      loaded: Map<string, { handle: unknown }>;
+      loadDataset(dataset: { name: string; file: string }): Promise<void>;
+      restart(map: unknown, chart: unknown): void;
+    };
+    let finishOld: (read: unknown) => void = () => undefined;
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOld = resolve;
+        })
+      )
+      .mockResolvedValueOnce({ handle: 'new', grids: [], verticalDatum: 12 });
+    const drop = vi.fn();
+    Object.assign(worker, { read, drop });
+    const fetched = globalThis.fetch;
+    globalThis.fetch = (url: RequestInfo | URL) =>
+      String(url).endsWith('/list')
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(new Response(new ArrayBuffer(1)));
+    try {
+      internals.listUrl = 'http://localhost/old/list';
+      internals.wanted = new Set(['old']);
+      const old = internals.loadDataset({ name: 'old', file: 'old.h5' });
+      await settled();
+      expect(read).toHaveBeenCalledTimes(1);
+
+      internals.restart({ render: () => undefined }, [
+        'quebec-s102',
+        { url: 'http://localhost/new/list' }
+      ]);
+      layer.catalogue = { url: 'catalogue', cat: catalogue, lib: testS100Lib };
+      layer.lookups = { key: '[]', lookups: [] };
+      internals.wanted = new Set(['new']);
+      await internals.loadDataset({ name: 'new', file: 'new.h5' });
+      expect(read).toHaveBeenCalledTimes(2);
+
+      finishOld({ handle: 'old', grids: [], verticalDatum: 12 });
+      await old;
+      expect(drop).toHaveBeenCalledWith('old');
+      expect(internals.loaded.get('new')?.handle).toBe('new');
+      expect(internals.loaded.has('old')).toBe(false);
+    } finally {
+      globalThis.fetch = fetched;
+    }
+  });
 
   it('keeps the charted contour when only one of two panes shows high water', async () => {
     const levels = TestBed.inject(WaterLevelService);
@@ -216,7 +326,7 @@ describe('S-102 chart palette', () => {
     entry.grids = [grid];
     const asked: number[] = [];
     const answers: (() => void)[] = [];
-    worker.draw = (_handle, style) => {
+    worker.draw = (_lib, _handle, style) => {
       asked.push(style.safetyDepth);
       return new Promise((resolve) =>
         answers.push(() => resolve(drawn(style)))
@@ -290,7 +400,7 @@ describe('S-102 chart palette', () => {
     changeSettings({ safetyDepth: 2 });
     await settled();
     expect(entry.contour).toHaveLength(0);
-    worker.draw = (_handle, style) => Promise.resolve(drawn(style));
+    worker.draw = (_lib, _handle, style) => Promise.resolve(drawn(style));
     // What a move of the map does.
     internals.update();
     await settled();
@@ -326,6 +436,51 @@ describe('S-102 chart palette', () => {
     expect(entry.contour).toHaveLength(0);
     levels.set(series, tide(-0.5, '2026-01-01T18:00:00Z'));
     await settled();
+    expect(entry.contour).toHaveLength(1);
+  });
+
+  it('takes depths at a withdrawn water level off the map at once, and drops one being drawn', async () => {
+    const levels = TestBed.inject(WaterLevelService);
+    const map = { addLayer: () => undefined, on: () => ({}) };
+    layer.createLayers(map, ['quebec-s102', {}]);
+    grids = [grid];
+    entry.grids = [grid];
+    changeSettings({ safetyDepth: 2, waterLevelAdjustment: true });
+    await settled();
+    const series = {};
+    const tide = (height: number, time: string) => ({
+      chartId: 'level',
+      bounds: [0, 0, 0.01, 0.01] as [number, number, number, number],
+      geometry: {
+        kind: 'grid' as const,
+        origin: [0, 0] as [number, number],
+        spacing: [0.01, 0.01] as [number, number],
+        columns: 2,
+        rows: 2
+      },
+      verticalDatum: 12,
+      time,
+      height: new Float32Array(4).fill(height)
+    });
+    levels.set(series, tide(2, '2026-01-01T12:00:00Z'));
+    await settled();
+    expect(entry.images).toHaveLength(1);
+    expect(entry.contour).toHaveLength(0);
+    const answers: (() => void)[] = [];
+    worker.draw = (_lib, _handle, style) =>
+      new Promise((resolve) => answers.push(() => resolve(drawn(style))));
+    // Drawn at the next level while the forecast is withdrawn.
+    levels.set(series, tide(2.5, '2026-01-01T13:00:00Z'));
+    levels.set(series, undefined);
+    expect(entry.images).toHaveLength(0);
+    expect(layer.contourSource.getFeatures()).toHaveLength(0);
+    answers[0]();
+    await settled();
+    expect(entry.images).toHaveLength(0);
+    // The charted depths, 1 m and 3 m, cross 2 m.
+    answers[1]();
+    await settled();
+    expect(entry.images).toHaveLength(1);
     expect(entry.contour).toHaveLength(1);
   });
 
