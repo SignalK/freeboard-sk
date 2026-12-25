@@ -87,6 +87,8 @@ export class S122ChartLayerComponent implements OnDestroy {
   private moveKey?: EventsKey;
   private refreshSub?: Subscription;
   private startRetry = new StartRetry();
+  // A file that failed is asked for again on a still map too.
+  private fileRetry = new StartRetry();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -123,6 +125,7 @@ export class S122ChartLayerComponent implements OnDestroy {
   ngOnDestroy() {
     this.destroyed = true;
     this.startRetry.cancel();
+    this.fileRetry.cancel();
     if (this.moveKey) {
       unByKey(this.moveKey);
     }
@@ -196,6 +199,7 @@ export class S122ChartLayerComponent implements OnDestroy {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
     this.startRetry.cancel();
+    this.fileRetry.reset();
     this.start(generation).catch((err: unknown) => {
       console.warn(`S-122 chart ${chart[0]}:`, err);
       if (this.current(generation)) {
@@ -268,9 +272,10 @@ export class S122ChartLayerComponent implements OnDestroy {
         this.requested.add(d.name);
         const generation = this.generation;
         this.draw(d, catalogue, generation).catch((err: unknown) => {
-          // Asked for again when the map next moves.
+          // Asked for again when the map next moves, or after a wait.
           if (this.current(generation)) {
             this.requested.delete(d.name);
+            this.fileRetry.failedInRound(() => this.update());
           }
           console.warn(`S-122 dataset ${d.name}:`, err);
         });
