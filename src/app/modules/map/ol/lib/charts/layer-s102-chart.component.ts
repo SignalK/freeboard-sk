@@ -57,6 +57,7 @@ import {
 import { levelsReaching, type GridShape } from './s102-drawing';
 import { WaterLevelService } from './water-level.service';
 import { StartRetry } from './start-retry';
+import { readList } from './deadline';
 
 const SAFETY_CONTOUR_WIDTH = 2;
 
@@ -283,11 +284,10 @@ export class S102ChartLayerComponent implements OnDestroy {
   private async start(generation: number) {
     // The runtime is admitted for the list that named it, not for a later one.
     const listUrl = this.listUrl;
-    const res = await fetch(listUrl);
-    if (!res.ok) {
-      throw new Error(`dataset list: HTTP ${res.status}`);
-    }
-    const list = (await res.json()) as S102DatasetList;
+    const { list, url: readFrom } = await readList<S102DatasetList>(
+      listUrl,
+      'dataset list'
+    );
     if (!this.current(generation)) {
       return;
     }
@@ -297,7 +297,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     const url = new URL(list.catalogue, listUrl).href;
     const [cat, lib] = await Promise.all([
       this.s101.catalogue(url),
-      this.runtime.lib(res.url || listUrl, list.runtime)
+      this.runtime.lib(readFrom, list.runtime)
     ]);
     if (!this.current(generation)) {
       return;

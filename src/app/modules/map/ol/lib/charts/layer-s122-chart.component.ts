@@ -39,6 +39,7 @@ import { S101Service, s101Palette } from './s101.service';
 import { featuresToDraw, fishingOnly, gmlDetails } from './s122';
 import { S57Service } from './s57.service';
 import { StartRetry } from './start-retry';
+import { readList } from './deadline';
 
 /** Marks a feature of an area that restricts fishing alone, hidden when the setting is off. */
 const FISHING_ONLY = 's122FishingOnly';
@@ -210,11 +211,10 @@ export class S122ChartLayerComponent implements OnDestroy {
   private async start(generation: number) {
     // The runtime is admitted for the list that named it, not for a later one.
     const listUrl = this.listUrl;
-    const res = await fetch(listUrl);
-    if (!res.ok) {
-      throw new Error(`dataset list: HTTP ${res.status}`);
-    }
-    const list = (await res.json()) as DatasetList;
+    const { list, url: readFrom } = await readList<DatasetList>(
+      listUrl,
+      'dataset list'
+    );
     if (!this.current(generation)) {
       return;
     }
@@ -224,7 +224,7 @@ export class S122ChartLayerComponent implements OnDestroy {
     const key = new URL(list.catalogue, listUrl).href;
     const [cat, lib] = await Promise.all([
       this.s101.catalogue(key),
-      this.runtime.lib(res.url || listUrl, list.runtime)
+      this.runtime.lib(readFrom, list.runtime)
     ]);
     const catalogue = { key, cat, lib };
     if (!this.current(generation)) {
