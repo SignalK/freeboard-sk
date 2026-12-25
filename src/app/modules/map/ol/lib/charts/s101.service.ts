@@ -869,7 +869,14 @@ async function fetchCatalogue(url: string): Promise<Catalogue> {
     }
     const after = answer.after;
     await new Promise((r) =>
-      setTimeout(r, after > 0 ? after * 1000 : CATALOGUE_RETRY_MS)
+      // Never longer than our own wait: a layer gives up on its start
+      // sooner, and its next start waits on this same request.
+      setTimeout(
+        r,
+        after > 0
+          ? Math.min(after * 1000, CATALOGUE_RETRY_MS)
+          : CATALOGUE_RETRY_MS
+      )
     );
   }
 }
