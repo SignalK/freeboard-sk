@@ -201,6 +201,8 @@ export abstract class ForecastChartLayer<
   private listUrl = '';
   /** What of the chart changes when its provider writes its datasets again. */
   private listVersion = '';
+  /** The version of the list whose datasets are open. */
+  private openedVersion?: string;
   private loaded = new globalThis.Map<
     string,
     LoadedDataset<V> | Promise<void>
@@ -212,6 +214,8 @@ export abstract class ForecastChartLayer<
   private lostSub?: Subscription;
   private liveTimer?: ReturnType<typeof setInterval>;
   private startRetry = new StartRetry();
+  /** Opens the datasets in view again after one could not be opened. */
+  private openRetry = new StartRetry();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -262,6 +266,7 @@ export abstract class ForecastChartLayer<
     }
     clearInterval(this.liveTimer);
     this.startRetry.cancel();
+    this.openRetry.cancel();
     this.refreshSub?.unsubscribe();
     this.lostSub?.unsubscribe();
     this.closeAll();
@@ -352,6 +357,7 @@ export abstract class ForecastChartLayer<
     this.closeAll();
     this.datasets = [];
     this.startRetry.reset();
+    this.openRetry.reset();
     this.load(chart);
     map.render();
   }
@@ -388,6 +394,7 @@ export abstract class ForecastChartLayer<
   private async start(generation: number) {
     // The runtime is admitted for the list that named it, not for a later one.
     const listUrl = this.listUrl;
+    const version = this.listVersion;
     const res = await fetch(listUrl);
     if (!res.ok) {
       throw new Error(`dataset list: HTTP ${res.status}`);
@@ -428,10 +435,15 @@ export abstract class ForecastChartLayer<
     if (!this.current(generation)) {
       return;
     }
-    if (this.catalogue && this.catalogue.lib.base !== lib.base) {
-      // Datasets were opened and portrayed by the other runtime's readers.
+    if (
+      this.catalogue &&
+      (this.catalogue.lib.base !== lib.base || this.openedVersion !== version)
+    ) {
+      // Datasets were opened by the other runtime's readers, or were written
+      // again under the same names.
       this.closeAll();
     }
+    this.openedVersion = version;
     this.startRetry.started();
     commit();
     this.catalogue = catalogue;
@@ -623,11 +635,13 @@ export abstract class ForecastChartLayer<
       entry.series.forEach((s) => this.placeNodes(entry, s, views));
       this.loaded.set(dataset.name, entry);
       this.openingOf.delete(dataset.name);
+      this.openRetry.started();
       this.showFrames(entry);
     } catch (err) {
       if (owned()) {
         this.loaded.delete(dataset.name);
         this.openingOf.delete(dataset.name);
+        this.openRetry.failed(() => this.update());
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);
     }
