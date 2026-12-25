@@ -686,4 +686,33 @@ describe('S101Service catalogue', () => {
       vi.useRealTimers();
     }
   });
+
+  it('asks for a catalogue still being built again after at most 30 s', async () => {
+    vi.useFakeTimers();
+    const fetched = globalThis.fetch;
+    let building = true;
+    const fetches = vi.fn(() =>
+      Promise.resolve(
+        building
+          ? new Response('{}', {
+              status: 503,
+              headers: { 'Retry-After': '3600' }
+            })
+          : new Response(JSON.stringify({ rules: {} }))
+      )
+    );
+    globalThis.fetch = fetches;
+    try {
+      const service = new S101Service();
+      const read = service.catalogue('http://localhost/catalogue', '1.7.0');
+      await vi.advanceTimersByTimeAsync(0);
+      building = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetches).toHaveBeenCalledTimes(2);
+      await expect(read).resolves.toEqual({ rules: {} });
+    } finally {
+      globalThis.fetch = fetched;
+      vi.useRealTimers();
+    }
+  });
 });
