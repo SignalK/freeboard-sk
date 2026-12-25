@@ -61,6 +61,7 @@ import {
 import { S101_DETAILS, s101Details, type S101Names } from './s101-details';
 import { TaskQueue } from './portrayal-queue';
 import { StartRetry } from './start-retry';
+import { readList } from './deadline';
 
 /** A scale minimum this large means the object shows at every scale. */
 const NO_SCALE_MINIMUM = 2147483647;
@@ -370,17 +371,16 @@ export class S101ChartLayerComponent implements OnDestroy {
 
   private async start(map: Map, generation: number) {
     const listUrl = this.listUrl;
-    const res = await fetch(listUrl);
-    if (!res.ok) {
-      throw new Error(`cell list: HTTP ${res.status}`);
-    }
-    const list = (await res.json()) as S101CellList;
+    const { list, url: readFrom } = await readList<S101CellList>(
+      listUrl,
+      'cell list'
+    );
     if (!this.current(generation)) {
       return;
     }
     const [catalogue, lib] = await Promise.all([
       this.s101.catalogue(new URL(list.catalogue ?? 'catalogue', listUrl).href),
-      this.runtime.lib(res.url || listUrl, list.runtime)
+      this.runtime.lib(readFrom, list.runtime)
     ]);
     if (!this.current(generation)) {
       return;

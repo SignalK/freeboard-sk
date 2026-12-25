@@ -608,6 +608,84 @@ describe('S-104 water levels handed to S-102', () => {
     expect([...waterLevels.list()]).toEqual([]);
   });
 
+  it('keeps backing off a dataset that fails while another opens', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      forecasts: { open?: (...args: unknown[]) => unknown };
+      listUrl: string;
+      datasets: { name: string; file: string; bounds: number[] }[];
+      paneExtents(): number[][];
+      update(): void;
+    };
+    const opens: string[] = [];
+    internals.forecasts.open = (...args: unknown[]) => {
+      const bytes = args[2] as Uint8Array;
+      const name = bytes[0] === 1 ? 'bad' : 'good';
+      opens.push(name);
+      return name === 'bad'
+        ? Promise.reject(new Error('unreadable'))
+        : Promise.resolve({ handle: name, series: [] });
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    internals.datasets = ['bad', 'good'].map((name) => ({
+      name,
+      file: `${name}.h5`,
+      bounds: [0, 0, 1, 1]
+    }));
+    internals.paneExtents = () => [[-180, -90, 180, 90]];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = (url: RequestInfo | URL) =>
+      Promise.resolve(
+        new Response(Uint8Array.of(String(url).endsWith('bad.h5') ? 1 : 0))
+      );
+    const bad = () => opens.filter((n) => n === 'bad').length;
+    try {
+      internals.update();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(bad()).toBe(1);
+      expect(layer.loaded.has('good')).toBe(true);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(bad()).toBe(2);
+      await vi.advanceTimersByTimeAsync(59_999);
+      expect(bad()).toBe(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(bad()).toBe(3);
+    } finally {
+      globalThis.fetch = fetched;
+      delete internals.forecasts.open;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('withdraws the water level when a refreshed list never arrives', async () => {
+    const internals = refreshInternals();
+    showAt(NOON);
+    reads[0].resolve(level(1));
+    await settle();
+    expect(shownTimes()).toEqual([NOON]);
+
+    vi.useFakeTimers();
+    internals.listUrl = 'http://localhost/datasets';
+    internals.openedVersion = 'v1';
+    internals.listVersion = 'v2';
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => new Promise<Response>(() => undefined);
+    try {
+      const started = internals.start(internals.generation);
+      const failed = expect(started).rejects.toThrow('no answer');
+      await vi.advanceTimersByTimeAsync(30_000);
+      await failed;
+    } finally {
+      globalThis.fetch = fetched;
+      vi.useRealTimers();
+    }
+    expect(entry.closed).toBe(true);
+    expect([...waterLevels.list()]).toEqual([]);
+    expect(internals.listVersion).toBe('');
+  });
+
   it('opens datasets that failed together again after 30 s', async () => {
     vi.useFakeTimers();
     const internals = layer as unknown as {

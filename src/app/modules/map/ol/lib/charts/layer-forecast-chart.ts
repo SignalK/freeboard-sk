@@ -35,7 +35,7 @@ import {
   type S102DatasetList as DatasetList
 } from './s102.service';
 import { S100RuntimeService, type S100Lib } from './s100-runtime.service';
-import { within } from './deadline';
+import { readList, within } from './deadline';
 import { StartRetry } from './start-retry';
 import { S101Service, s101Palette } from './s101.service';
 import { S57Service } from './s57.service';
@@ -216,6 +216,8 @@ export abstract class ForecastChartLayer<
   private startRetry = new StartRetry();
   /** Opens the datasets in view again after one could not be opened. */
   private openRetry = new StartRetry();
+  /** The datasets whose last open failed: the backoff starts over only once none is left. */
+  private failedOpens = new Set<string>();
   private destroyed = false;
   /** Counts the loads of a dataset list, so results of an earlier list are dropped. */
   private generation = 0;
@@ -358,6 +360,7 @@ export abstract class ForecastChartLayer<
     this.datasets = [];
     this.startRetry.reset();
     this.openRetry.reset();
+    this.failedOpens.clear();
     this.load(chart);
     map.render();
   }
@@ -399,11 +402,8 @@ export abstract class ForecastChartLayer<
     let catalogue: ForecastCatalogue;
     let commit: () => void;
     try {
-      const res = await fetch(listUrl);
-      if (!res.ok) {
-        throw new Error(`dataset list: HTTP ${res.status}`);
-      }
-      list = (await res.json()) as DatasetList;
+      const read = await readList<DatasetList>(listUrl, 'dataset list');
+      list = read.list;
       if (!this.current(generation)) {
         return;
       }
@@ -416,7 +416,7 @@ export abstract class ForecastChartLayer<
         (async () => {
           const [cat, lib] = await Promise.all([
             this.s101.catalogue(key),
-            this.runtime.lib(res.url || listUrl, runtime)
+            this.runtime.lib(read.url, runtime)
           ]);
           const loaded: ForecastCatalogue = { key, cat, lib };
           return [loaded, await this.prepare(loaded)] as const;
@@ -445,6 +445,7 @@ export abstract class ForecastChartLayer<
       // again under the same names.
       this.closeAll();
       this.openRetry.reset();
+      this.failedOpens.clear();
     }
     this.openedVersion = version;
     this.startRetry.started();
@@ -477,6 +478,11 @@ export abstract class ForecastChartLayer<
   /** Closes the datasets the list no longer names: their files are gone. */
   private closeUnlisted() {
     const listed = new Set(this.datasets.map((d) => d.name));
+    for (const name of this.failedOpens) {
+      if (!listed.has(name)) {
+        this.failedOpens.delete(name);
+      }
+    }
     for (const [name, entry] of this.loaded) {
       if (listed.has(name)) {
         continue;
@@ -645,13 +651,17 @@ export abstract class ForecastChartLayer<
       entry.series.forEach((s) => this.placeNodes(entry, s, views));
       this.loaded.set(dataset.name, entry);
       this.openingOf.delete(dataset.name);
-      this.openRetry.started();
+      this.failedOpens.delete(dataset.name);
+      if (this.failedOpens.size === 0) {
+        this.openRetry.started();
+      }
       this.showFrames(entry);
     } catch (err) {
       if (owned()) {
         this.loaded.delete(dataset.name);
         this.openingOf.delete(dataset.name);
         // Datasets that fail together are tried again together.
+        this.failedOpens.add(dataset.name);
         this.openRetry.failedInRound(() => this.update());
       }
       console.warn(`${this.product} dataset ${dataset.name}:`, err);
