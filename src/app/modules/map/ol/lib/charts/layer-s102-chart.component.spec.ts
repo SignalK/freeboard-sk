@@ -163,6 +163,52 @@ describe('S-102 chart palette', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('starts the list again after the runtime could not be loaded, with the URL it was read from', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      runtime: { lib: (url: string, runtime: unknown) => Promise<S100Lib> };
+      s101: { catalogue: (url: string) => Promise<Catalogue> };
+      catalogue?: unknown;
+      load(chart: unknown): void;
+    };
+    const lib = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(testS100Lib);
+    internals.runtime = { lib };
+    internals.s101 = { catalogue: () => Promise.resolve(catalogue) };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => {
+      const res = new Response(
+        JSON.stringify({ catalogue: 'catalogue', datasets: [] })
+      );
+      Object.defineProperty(res, 'url', {
+        value: 'http://localhost/moved/list'
+      });
+      return Promise.resolve(res);
+    };
+    try {
+      internals.catalogue = undefined;
+      internals.load(['quebec-s102', { url: 'http://localhost/list' }]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lib).toHaveBeenCalledTimes(1);
+      expect(lib).toHaveBeenCalledWith(
+        'http://localhost/moved/list',
+        undefined
+      );
+      expect(internals.catalogue).toBeUndefined();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(lib).toHaveBeenCalledTimes(2);
+      expect(internals.catalogue).toBeDefined();
+    } finally {
+      globalThis.fetch = fetched;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('reads with a new list while a read of the old one still waits', async () => {
     const internals = layer as unknown as {
       listUrl: string;
