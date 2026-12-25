@@ -136,6 +136,31 @@ describe('S-101 chart palette', () => {
     }
   });
 
+  it("sends none of a replaced list's cells on after a portrayal failed", async () => {
+    const internals = layer as unknown as {
+      generation: number;
+      loaded: Map<string, unknown>;
+      contextParams(): unknown;
+      portrayCell(files: unknown, name: string): Promise<unknown>;
+      portrayAgain(): Promise<void>;
+    };
+    internals.contextParams = () => ({});
+    const cell = { context: 'old', files: [], features: [], shown: false };
+    internals.loaded.set('a', { ...cell });
+    internals.loaded.set('b', { ...cell });
+    const portrayed: string[] = [];
+    internals.portrayCell = (_files, name) => {
+      portrayed.push(name);
+      // The list is replaced while the first cell is portrayed, which then fails.
+      internals.generation++;
+      return Promise.reject(new Error('worker lost'));
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await internals.portrayAgain();
+    warn.mockRestore();
+    expect(portrayed).toEqual(['a']);
+  });
+
   it('does not redraw when the palette stays the same', () => {
     const before = redraws;
     layer.applyPalette();
