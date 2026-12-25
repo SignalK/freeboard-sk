@@ -21,7 +21,7 @@ import {
   S101Service
 } from './s101.service';
 import type { Catalogue } from '@dirkwa/s-100/render';
-import { RUNTIME_LOAD_TIMEOUT_MS } from './deadline';
+import { FILE_READ_TIMEOUT_MS, RUNTIME_LOAD_TIMEOUT_MS } from './deadline';
 import { testS100Lib } from './s100-lib.testing';
 import type { S100Lib } from './s100-runtime.service';
 import { DefaultOptions } from './s57.service';
@@ -654,6 +654,36 @@ describe('S101Service catalogue', () => {
       expect(fetches).toHaveBeenCalledTimes(2);
     } finally {
       globalThis.fetch = fetched;
+    }
+  });
+
+  it('gives up on a catalogue that never arrives, and reads it again', async () => {
+    vi.useFakeTimers();
+    const fetched = globalThis.fetch;
+    const aborted: boolean[] = [];
+    let hang = true;
+    globalThis.fetch = (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (!hang) {
+        return Promise.resolve(new Response(JSON.stringify({ rules: {} })));
+      }
+      init?.signal?.addEventListener('abort', () => aborted.push(true));
+      return new Promise<Response>(() => undefined);
+    };
+    try {
+      const service = new S101Service();
+      const url = 'http://localhost/resources/charts/set/catalogue';
+      const stalled = service.catalogue(url, '1.7.0');
+      const failed = expect(stalled).rejects.toThrow(/no answer/);
+      await vi.advanceTimersByTimeAsync(FILE_READ_TIMEOUT_MS);
+      await failed;
+      expect(aborted).toEqual([true]);
+      hang = false;
+      await expect(service.catalogue(url, '1.7.0')).resolves.toEqual({
+        rules: {}
+      });
+    } finally {
+      globalThis.fetch = fetched;
+      vi.useRealTimers();
     }
   });
 });
