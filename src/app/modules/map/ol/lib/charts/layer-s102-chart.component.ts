@@ -289,7 +289,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     const url = new URL(list.catalogue, listUrl).href;
     const [cat, lib] = await Promise.all([
       this.s101.catalogue(url),
-      this.runtime.lib(listUrl, list.runtime)
+      this.runtime.lib(res.url || listUrl, list.runtime)
     ]);
     if (!this.current(generation)) {
       return;

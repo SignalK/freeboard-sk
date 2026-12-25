@@ -399,7 +399,7 @@ export abstract class ForecastChartLayer<
         (async () => {
           const [cat, lib] = await Promise.all([
             this.s101.catalogue(key),
-            this.runtime.lib(listUrl, list.runtime)
+            this.runtime.lib(res.url || listUrl, list.runtime)
           ]);
           const loaded: ForecastCatalogue = { key, cat, lib };
           return [loaded, await this.prepare(loaded)] as const;
