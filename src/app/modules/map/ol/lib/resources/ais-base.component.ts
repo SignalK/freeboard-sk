@@ -97,6 +97,15 @@ export class AISBaseLayerComponent
       ) {
         this.reloadTargets();
       } else {
+        if (keys.includes('targets')) {
+          // `removeIds` lists an expired target in a single update, which this
+          // layer may never see, and never lists one lost in a reconnect
+          this.removeTargetIds(
+            this.extractKeys(changes['targets'].previousValue).filter(
+              (id) => !this.targets.has(id)
+            )
+          );
+        }
         if (keys.includes('removeIds')) {
           this.removeTargetIds(changes['removeIds'].currentValue);
         }
