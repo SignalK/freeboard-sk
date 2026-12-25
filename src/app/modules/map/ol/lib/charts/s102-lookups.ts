@@ -19,6 +19,19 @@ export class S102Lookups {
   private portrayers = new LatestByKey<Portrayer>();
   private portrayals = new TaskQueue();
 
+  /**
+   * Portrays once `l` has loaded, outside the queue: a runtime that does not
+   * load must not hold up the other runtimes' portrayals.
+   */
+  portrayWith(
+    l: Promise<S102WorkerLib>,
+    runtime: string,
+    rules: S102Rules,
+    params: ContextParameter[]
+  ) {
+    return l.then((lib) => this.portray(lib, runtime, rules, params));
+  }
+
   portray(
     l: S102WorkerLib,
     runtime: string,
