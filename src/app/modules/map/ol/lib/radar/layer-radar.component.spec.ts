@@ -116,6 +116,20 @@ describe('RadarComponent spoke stream', () => {
     expect(render.connect).toHaveBeenCalledTimes(1);
   });
 
+  // A boat in its berth may hold the same heading for a long time, and the
+  // picture would stay turned by that heading until it changed.
+  it('hands over the heading and position the overlay comes up with', async () => {
+    const fixture = TestBed.createComponent(RadarComponent);
+    fixture.componentRef.setInput('heading', Math.PI / 2);
+    fixture.componentRef.setInput('position', [177.1, -17.8]);
+    fixture.detectChanges();
+    await flush();
+
+    const state = render.startRadar.mock.calls[0]![1];
+    expect(state.value.heading).toBeCloseTo(90);
+    expect(state.value.location).toEqual([177.1, -17.8]);
+  });
+
   it('closes the stream when the overlay is turned off', async () => {
     const fixture = TestBed.createComponent(RadarComponent);
     fixture.detectChanges();
