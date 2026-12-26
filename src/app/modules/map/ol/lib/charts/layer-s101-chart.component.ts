@@ -85,6 +85,12 @@ function outlineFeature(cell: S101CellEntry): Feature {
   return outline;
 }
 
+// The share of the view the layer's picture covers, in each direction. The
+// picture is drawn again whole once a gesture ends, blocking the page for as
+// long; a margin of an eighth of the view on each side keeps a short pan
+// filled and costs about half of the time a picture twice the view's size took.
+const S101_IMAGE_RATIO = 1.25;
+
 // Cells out of every pane's view kept for panning back.
 const KEEP_HIDDEN_CELLS = 4;
 
@@ -273,7 +279,7 @@ export class S101ChartLayerComponent implements OnDestroy {
     const layer = new VectorImageLayer({
       source: this.source,
       style: (f, res) => this.style(f, res, map, part()),
-      imageRatio: 2,
+      imageRatio: S101_IMAGE_RATIO,
       // Text gives way where it would overlap; symbols never do (s-100 marks
       // them so), as on S-57 charts.
       declutter: true,
