@@ -9,6 +9,8 @@ const DEPARE = 42;
 const DEPCNT = 43;
 const SAFETY_CONTOUR = 'LS(SOLD,2,DEPSC)';
 const CONTOUR = 'LS(SOLD,1,DEPCN)';
+const APPROXIMATE_SAFETY_CONTOUR = 'LS(DASH,2,DEPSC)';
+const APPROXIMATE_CONTOUR = 'LS(DASH,1,DEPCN)';
 
 type Internals = {
   GetCSDEPCNT02: (f: Feature) => string[];
@@ -36,16 +38,22 @@ const depthArea = (drval1: number, drval2: number) =>
     ])
   });
 
-const edge = (drval1: number, drval2: number) =>
+const edge = (drval1: number, drval2: number, quapos?: number) =>
   new Feature({
     OBJL: DEPARE,
     DRVAL1: drval1,
     DRVAL2: drval2,
+    QUAPOS: quapos,
     geometry: line()
   });
 
-const contour = (valdco: number) =>
-  new Feature({ OBJL: DEPCNT, VALDCO: valdco, geometry: line() });
+const contour = (valdco: number, quapos?: number) =>
+  new Feature({
+    OBJL: DEPCNT,
+    VALDCO: valdco,
+    QUAPOS: quapos,
+    geometry: line()
+  });
 
 function chart(safetyDepth: number, areas: Array<[number, number]>) {
   const service = { options: { safetyDepth } } as unknown as S57Service;
@@ -104,5 +112,19 @@ describe('S-57 safety contour on depth area edges', () => {
     }
     expect(draw(contour(20))).toEqual([SAFETY_CONTOUR]);
     expect(draw(contour(5))).toEqual([CONTOUR]);
+  });
+
+  it('dashes a contour only where QUAPOS says its position is approximate', () => {
+    const { draw } = chart(10, BANDS);
+    for (const quapos of [undefined, 1, 2, 10, 11]) {
+      expect(draw(edge(-5, 10, quapos))).toEqual([SAFETY_CONTOUR]);
+      expect(draw(contour(10, quapos))).toEqual([SAFETY_CONTOUR]);
+      expect(draw(contour(20, quapos))).toEqual([CONTOUR]);
+    }
+    for (const quapos of [3, 4, 9]) {
+      expect(draw(edge(-5, 10, quapos))).toEqual([APPROXIMATE_SAFETY_CONTOUR]);
+      expect(draw(contour(10, quapos))).toEqual([APPROXIMATE_SAFETY_CONTOUR]);
+      expect(draw(contour(20, quapos))).toEqual([APPROXIMATE_CONTOUR]);
+    }
   });
 });

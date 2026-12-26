@@ -840,7 +840,7 @@ export class S57Style {
     let drval1 = 0;
     let depth_value = -1;
     let valdco: number;
-    let quapos: number;
+    let quapos: number | undefined;
     let objl = 0;
 
     if (featureProperties['OBJL']) {
@@ -876,19 +876,13 @@ export class S57Style {
 
     if (featureProperties['QUAPOS']) {
       quapos = parseFloat(featureProperties['QUAPOS']);
-      if (quapos > 2 && quapos < 10) {
-        if (safe) {
-          retval.push('LS(DASH,2,DEPSC)');
-        } else {
-          retval.push('LS(DASH,1,DEPCN)');
-        }
-      }
+    }
+    // QUAPOS 3 to 9: a position not surveyed or not reliable.
+    const approximate = quapos !== undefined && quapos > 2 && quapos < 10;
+    if (safe) {
+      retval.push(approximate ? 'LS(DASH,2,DEPSC)' : 'LS(SOLD,2,DEPSC)');
     } else {
-      if (safe) {
-        retval.push('LS(SOLD,2,DEPSC)');
-      } else {
-        retval.push('LS(SOLD,1,DEPCN)');
-      }
+      retval.push(approximate ? 'LS(DASH,1,DEPCN)' : 'LS(SOLD,1,DEPCN)');
     }
 
     return retval;
