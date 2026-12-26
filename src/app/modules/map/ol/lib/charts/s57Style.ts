@@ -159,9 +159,14 @@ export function symbolInstruction(
     : { name };
 }
 
+// The next safe contour starts deeper than any chart's and moves up to the
+// shallowest contour at or below the safety depth among the features drawn.
+const NO_SAFE_CONTOUR = 1000;
+
 export class S57Style {
   private s57Service: S57Service;
-  private selectedSafeContour = 1000;
+  private selectedSafeContour = NO_SAFE_CONTOUR;
+  private safeContourDepth = NaN;
   private currentResolution = 0;
   private instructionMatch = new RegExp('([A-Z][A-Z])\\((.*)\\)');
   private textStyleConfigCache = new Map<string, TextStyleConfig>();
@@ -830,7 +835,8 @@ export class S57Style {
     const geometry = feature.getGeometry();
     const retval: string[] = [];
 
-    //const safe = false;
+    const safeContour = this.nextSafeContour();
+    let safe: boolean;
     let drval1 = 0;
     let depth_value = -1;
     let valdco: number;
@@ -845,17 +851,25 @@ export class S57Style {
       DEPARE === objl &&
       s52GeometryType(geometry?.getType()) === GeometryType.LINES
     ) {
+      // An edge between two depth areas, DRVAL1 the shallow side's depth and
+      // DRVAL2 the deep side's: the safety contour runs along it when it lies
+      // between them.
       if (featureProperties['DRVAL1']) {
         drval1 = parseFloat(featureProperties['DRVAL1']);
       }
+      const drval2 = featureProperties['DRVAL2']
+        ? parseFloat(featureProperties['DRVAL2'])
+        : drval1;
       depth_value = drval1;
+      safe = drval1 < safeContour && drval2 >= safeContour;
     } else {
       if (featureProperties['VALDCO']) {
         valdco = parseFloat(featureProperties['VALDCO']);
         depth_value = valdco;
       }
+      safe = depth_value === safeContour;
     }
-    if (depth_value < this.s57Service.options.safetyDepth) {
+    if (!safe && depth_value < this.s57Service.options.safetyDepth) {
       retval.push('LS(SOLD,1,DEPCN)');
       return retval;
     }
@@ -863,14 +877,14 @@ export class S57Style {
     if (featureProperties['QUAPOS']) {
       quapos = parseFloat(featureProperties['QUAPOS']);
       if (quapos > 2 && quapos < 10) {
-        if (depth_value === this.selectedSafeContour) {
+        if (safe) {
           retval.push('LS(DASH,2,DEPSC)');
         } else {
           retval.push('LS(DASH,1,DEPCN)');
         }
       }
     } else {
-      if (depth_value === this.selectedSafeContour) {
+      if (safe) {
         retval.push('LS(SOLD,2,DEPSC)');
       } else {
         retval.push('LS(SOLD,1,DEPCN)');
@@ -878,6 +892,17 @@ export class S57Style {
     }
 
     return retval;
+  }
+
+  // A changed safety depth has its own next safe contour, found again from
+  // the features drawn after the change.
+  private nextSafeContour(): number {
+    const safetyDepth = this.s57Service.options.safetyDepth;
+    if (safetyDepth !== this.safeContourDepth) {
+      this.safeContourDepth = safetyDepth;
+      this.selectedSafeContour = NO_SAFE_CONTOUR;
+    }
+    return this.selectedSafeContour;
   }
 
   //https://github.com/OpenCPN/OpenCPN/blob/c2ffb36ebca8c3777f03ea4d42e24f897aa62609/libs/s52plib/src/s52cnsy.cpp#L4247
@@ -1337,6 +1362,7 @@ export class S57Style {
   }
 
   private updateSafeContour(feature: FeatureLike): number {
+    this.nextSafeContour();
     const properties = feature.getProperties();
     if (properties['DRVAL1']) {
       const drval1 = properties['DRVAL1'];
