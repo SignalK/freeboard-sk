@@ -94,18 +94,33 @@ import {
   WidgetContribution,
   WidgetPanelPage,
   cellHeightPx,
+  cellWidthPx,
   parseSize,
   ScreenClass,
   screenClassOf,
   shownOn
 } from './types';
 import {
+  type AreaCell,
   type AreaWidget,
   type Cell,
   covers,
   findOrigin,
   occupancy
 } from './widget-placement';
+import {
+  type ScreenCell,
+  type ScreenRect,
+  type WidgetScreen,
+  centerShift,
+  edgeDistance,
+  isCenterArea,
+  isOffScreen,
+  overlaps,
+  screenRect,
+  shiftHidesCenterPlace,
+  withoutOverlaps
+} from './widget-screen';
 import {
   type WidgetPanel,
   blankPage,
@@ -333,6 +348,25 @@ export class PlotterExtensionService {
   // call cellHeightPx() (reads window.innerWidth) — re-evaluate after an
   // orientation/viewport change, not only when widget state changes.
   private readonly viewportTick = signal(0);
+
+  /**
+   * The widget overlay's size, reported by the overlay: the side drawer makes
+   * it narrower than the window. The window's size until then.
+   */
+  readonly overlaySize = signal<{ width: number; height: number } | null>(null);
+  private readonly widgetScreen = computed<WidgetScreen>(() => {
+    this.viewportTick();
+    const { width, height } = this.overlaySize() ?? {
+      width: window.innerWidth,
+      height: window.innerHeight
+    };
+    return {
+      width,
+      height,
+      cellWidth: cellWidthPx(),
+      cellHeight: cellHeightPx()
+    };
+  });
 
   /**
    * Bottom offset (px) for host chrome that normally lives in the
@@ -2724,10 +2758,86 @@ export class PlotterExtensionService {
     return this.occupiedCells(anchor)[cell.row]?.[cell.col] ?? true;
   }
 
+  /** The widgets this screen shows in an anchor area, less `ignore`. */
+  private shownInArea(anchor: AnchorId, ignore?: string): AreaWidget[] {
+    return this.shownWidgets()
+      .filter((p) => p.anchor === anchor && p.instanceId !== ignore)
+      .map((p) => ({ col: p.col, row: p.row, size: this.sizeOf(p) }));
+  }
+
+  /**
+   * How far an area is drawn shifted, in columns (see centerShift). On a phone
+   * a center area is held unshifted during a move if a widget stays in it: the
+   * place beside a lone one then shows where the pair ends up, clear of the
+   * corners.
+   */
+  areaShift(anchor: AnchorId): number {
+    const moving = this.movingWidget();
+    if (
+      moving &&
+      shiftHidesCenterPlace(this.widgetScreen()) &&
+      this.shownInArea(anchor, moving.instanceId).length
+    ) {
+      return 0;
+    }
+    return centerShift(anchor, this.shownInArea(anchor));
+  }
+
+  /** Where the widgets of every area but `anchor` are drawn now. */
+  private drawnInOtherAreas(anchor: AnchorId): ScreenRect[] {
+    const screen = this.widgetScreen();
+    return ANCHORS.filter((other) => other !== anchor).flatMap((other) => {
+      const shift = this.areaShift(other);
+      return this.shownInArea(other).map((w) =>
+        screenRect(other, w, shift, screen)
+      );
+    });
+  }
+
+  /** Where they are once `moving` has left its area, so any shift is redone. */
+  private settledInOtherAreas(
+    anchor: AnchorId,
+    moving?: PlacedWidget
+  ): ScreenRect[] {
+    const screen = this.widgetScreen();
+    return ANCHORS.filter((other) => other !== anchor).flatMap((other) => {
+      const widgets = this.shownInArea(other, moving?.instanceId);
+      const shift = centerShift(other, widgets);
+      return widgets.map((w) => screenRect(other, w, shift, screen));
+    });
+  }
+
+  /**
+   * Whether a widget placed at an origin would be on screen and clear of the
+   * widgets other areas show: on a narrow screen the areas lie over each
+   * other. If it changes how a center area is shifted, the widgets already
+   * there move with it, so those have to stay clear too.
+   */
+  private isClearOnScreen(
+    anchor: AnchorId,
+    size: CellSize,
+    origin: Cell,
+    moving?: PlacedWidget
+  ): boolean {
+    const screen = this.widgetScreen();
+    const placed: AreaWidget = { ...origin, size };
+    const area = [...this.shownInArea(anchor, moving?.instanceId), placed];
+    const shift = centerShift(anchor, area);
+    if (isOffScreen(screenRect(anchor, placed, shift, screen), screen)) {
+      return false;
+    }
+    const others = this.settledInOtherAreas(anchor, moving);
+    const shifts = shift !== centerShift(anchor, this.shownInArea(anchor));
+    return (shifts ? area : [placed])
+      .map((w) => screenRect(anchor, w, shift, screen))
+      .every((rect) => !others.some((other) => overlaps(rect, other)));
+  }
+
   /**
    * Best valid origin for a widget at an anchor (see findOrigin in
-   * widget-placement.ts). A widget being moved does not block its own cells,
-   * and its current origin is no move.
+   * widget-placement.ts) that is clear of the other areas' widgets. A widget
+   * being moved does not block its own cells, and its current origin is no
+   * move.
    */
   private findOrigin(
     anchor: AnchorId,
@@ -2735,12 +2845,14 @@ export class PlotterExtensionService {
     pressedCell?: Cell,
     moving?: PlacedWidget
   ): Cell | null {
+    const size = parseSize(widget.size);
     return findOrigin(
       MAP_AREAS[anchor],
-      parseSize(widget.size),
+      size,
       this.occupiedCells(anchor, moving?.instanceId),
       pressedCell,
-      moving?.anchor === anchor ? moving : undefined
+      moving?.anchor === anchor ? moving : undefined,
+      (origin) => this.isClearOnScreen(anchor, size, origin, moving)
     );
   }
 
@@ -2783,19 +2895,9 @@ export class PlotterExtensionService {
   // DOM). The overlay registers its tester here so other entry points — the
   // desktop right-click menu — can resolve a point to an anchor cell without a
   // direct component reference.
-  private hitTester:
-    | ((
-        x: number,
-        y: number
-      ) => { anchor: AnchorId; cell: { col: number; row: number } } | null)
-    | null = null;
+  private hitTester: ((x: number, y: number) => AreaCell[]) | null = null;
 
-  registerHitTester(
-    fn: (
-      x: number,
-      y: number
-    ) => { anchor: AnchorId; cell: { col: number; row: number } } | null
-  ): () => void {
+  registerHitTester(fn: (x: number, y: number) => AreaCell[]): () => void {
     this.hitTester = fn;
     return () => {
       if (this.hitTester === fn) this.hitTester = null;
@@ -2807,15 +2909,27 @@ export class PlotterExtensionService {
    * one widget, or null. Used to gate and trigger the right-click "Add widget
    * here" menu item.
    */
-  addableCellAt(
-    x: number,
-    y: number
-  ): { anchor: AnchorId; cell: { col: number; row: number } } | null {
-    const hit = this.hitTester?.(x, y);
-    if (!hit) return null;
-    if (this.cellOccupied(hit.anchor, hit.cell)) return null;
-    if (!this.addableWidgets(hit.anchor, hit.cell).length) return null;
-    return hit;
+  addableCellAt(x: number, y: number): AreaCell | null {
+    return this.addableCell(this.hitTester?.(x, y) ?? []);
+  }
+
+  /**
+   * Of the cells under one point (areas can lie over each other), the empty
+   * one closest to its own area's edge that can accept at least one widget.
+   */
+  addableCell(cells: AreaCell[]): AreaCell | null {
+    return (
+      [...cells]
+        .sort(
+          (a, b) =>
+            edgeDistance(a.anchor, a.cell) - edgeDistance(b.anchor, b.cell)
+        )
+        .find(
+          ({ anchor, cell }) =>
+            !this.cellOccupied(anchor, cell) &&
+            this.addableWidgets(anchor, cell).length > 0
+        ) ?? null
+    );
   }
 
   /**
@@ -3022,7 +3136,11 @@ export class PlotterExtensionService {
    * The cells, per anchor, the moving widget can be dropped on. A cell
    * resolves to an origin the way a press does when adding a widget, so a
    * drop follows the same packing rules; cells that only fit the widget
-   * where it is now are left out.
+   * where it is now are left out. So are cells covered on screen: by another
+   * area's widget, or by a cell offered here that is closer to its own edge.
+   * The moving widget covers cells too: it is drawn on top, and a tap on it
+   * ends the move. A lone center widget gets no place in its own area's row,
+   * where it would only be centered again.
    */
   readonly moveTargets = computed(() => {
     const targets = {} as Record<AnchorId, Cell[]>;
@@ -3030,14 +3148,35 @@ export class PlotterExtensionService {
     const moving = this.movingWidget();
     const def = moving && this.widgetDef(moving.extension, moving.widget);
     if (!moving || !def) return targets;
+    const screen = this.widgetScreen();
+    const cells: ScreenCell[] = [];
     for (const anchor of ANCHORS) {
       const { cols, rows } = MAP_AREAS[anchor];
+      const shift = this.areaShift(anchor);
+      const others = this.drawnInOtherAreas(anchor);
+      const staying = this.shownInArea(anchor, moving.instanceId);
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           const origin = this.findOrigin(anchor, def, { col, row }, moving);
-          if (origin) targets[anchor].push({ col, row });
+          if (!origin) continue;
+          if (
+            isCenterArea(anchor) &&
+            anchor === moving.anchor &&
+            origin.row === moving.row &&
+            !staying.length
+          ) {
+            continue;
+          }
+          const cell = { col, row, size: { cols: 1, rows: 1 } };
+          const rect = screenRect(anchor, cell, shift, screen);
+          if (isOffScreen(rect, screen)) continue;
+          if (others.some((other) => overlaps(rect, other))) continue;
+          cells.push({ anchor, col, row, rect });
         }
       }
+    }
+    for (const { anchor, col, row } of withoutOverlaps(cells)) {
+      targets[anchor].push({ col, row });
     }
     return targets;
   });
@@ -3084,7 +3223,7 @@ export class PlotterExtensionService {
 
   /**
    * Drop the moving widget on a cell of an anchor area. Returns false, and
-   * keeps the move going, when the widget cannot go there.
+   * keeps the move going, when the cell is not one of `moveTargets()`.
    */
   dropMovingWidget(
     anchor: AnchorId,
@@ -3093,6 +3232,10 @@ export class PlotterExtensionService {
     const moving = this.movingWidget();
     const def = moving && this.widgetDef(moving.extension, moving.widget);
     if (!moving || !def) return false;
+    const offered = this.moveTargets()[anchor].some(
+      (c) => c.col === cell.col && c.row === cell.row
+    );
+    if (!offered) return false;
     const origin = this.findOrigin(anchor, def, cell, moving);
     if (!origin) return false;
     // In place: the widget's live connection holds this same object.
