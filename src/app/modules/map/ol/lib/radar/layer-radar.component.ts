@@ -78,9 +78,17 @@ export class RadarComponent implements OnInit, OnChanges, OnDestroy {
       this.layerReady.complete();
     }
 
+    // ngOnChanges skips the first values, as there is no layer yet
+    this.updateShipState();
     if (!document.hidden) {
       this.startStream();
     }
+  }
+
+  private updateShipState() {
+    this.state.location = this.position ?? this.state.location;
+    this.state.heading = this.heading * (180 / Math.PI);
+    this.subject.next(this.state);
   }
 
   // The spoke stream tells the radar provider that someone is watching the
@@ -133,15 +141,7 @@ export class RadarComponent implements OnInit, OnChanges, OnDestroy {
         );
       }
       if (changes['position'] || changes['heading']) {
-        if (changes['position']) {
-          const position = changes['position'].currentValue;
-          this.state.location = position;
-        }
-        if (changes['heading']) {
-          this.state.heading =
-            changes['heading'].currentValue * (180 / Math.PI);
-        }
-        this.subject.next(this.state);
+        this.updateShipState();
       }
     }
   }
