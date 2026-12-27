@@ -35,7 +35,7 @@ export interface ScreenCell extends Cell {
  */
 const OVERLAP_TOLERANCE_PX = 16;
 
-function isCenterArea(anchor: AnchorId): boolean {
+export function isCenterArea(anchor: AnchorId): boolean {
   return anchor === 'ct' || anchor === 'cb';
 }
 
@@ -53,6 +53,20 @@ export function centerShift(anchor: AnchorId, widgets: AreaWidget[]): number {
   }
   if (used.size !== 1) return 0;
   return used.has(0) ? 0.5 : -0.5;
+}
+
+/**
+ * Whether a lone center widget's shift hides the place beside it: shifted, that
+ * place reaches a corner's first column, while the pair fits between the
+ * corners. True on a phone, about 360 to 460 px wide.
+ */
+export function shiftHidesCenterPlace(screen: WidgetScreen): boolean {
+  const { width, cellWidth } = screen;
+  const pairWidth = 2 * cellWidth + WIDGET_CELL_GAP;
+  const besidePair = (width - pairWidth) / 2;
+  const halfColumn = (cellWidth + WIDGET_CELL_GAP) / 2;
+  const needed = cellWidth - OVERLAP_TOLERANCE_PX;
+  return besidePair >= needed && besidePair - halfColumn < needed;
 }
 
 /** Where a widget, or a cell given as a 1x1 one, is on screen. */

@@ -167,6 +167,48 @@ describe('PlotterExtensionService where widget areas overlap', () => {
     }
   );
 
+  // The moving widget is drawn on top, and a tap on it cancels the move, so a
+  // place under it could be seen but not tapped.
+  it.each([375, 441])(
+    'offers no place under the moving widget at %i px',
+    (width) => {
+      setUp(width, 812, [at('m', 'cb', 0, 1)]);
+      service.startMove('m');
+      expect(row(['bl', 'br'], 1)).toEqual(['bl:0', 'br:3']);
+    }
+  );
+
+  it('offers no center place under a moving corner widget', () => {
+    setUp(375, 812, [at('stays', 'bl', 0, 1), at('m', 'bl', 1, 1)]);
+    service.startMove('m');
+    expect(row(['cb'], 1)).not.toContain('cb:0');
+  });
+
+  it('keeps both corners beside a lone center widget on a very narrow phone', () => {
+    setUp(344, 812, [at('m', 'tr', 3, 0), at('lone', 'cb', 0, 1)]);
+    service.startMove('m');
+    expect(row(['bl', 'cb', 'br'], 1)).toEqual(['bl:0', 'br:3']);
+  });
+
+  it('offers a lone center widget no place that leaves it where it is', () => {
+    setUp(375, 812, [at('m', 'cb', 0, 1)]);
+    service.startMove('m');
+    expect(service.moveTargets().cb).toEqual([]);
+  });
+
+  it('holds a center area unshifted during a move only on a phone', () => {
+    setUp(375, 812, [at('m', 'tr', 3, 0), at('lone', 'cb', 0, 1)]);
+    expect(service.areaShift('cb')).toBe(0.5);
+    service.startMove('m');
+    expect(service.areaShift('cb')).toBe(0);
+    service.cancelMove();
+    expect(service.areaShift('cb')).toBe(0.5);
+
+    service.overlaySize.set({ width: 768, height: 812 });
+    service.startMove('m');
+    expect(service.areaShift('cb')).toBe(0.5);
+  });
+
   it('offers no place across the widget left behind by one of a center pair', () => {
     setUp(1024, 768, [at('m', 'cb', 1, 1), at('stays', 'cb', 0, 1)]);
     service.startMove('m');

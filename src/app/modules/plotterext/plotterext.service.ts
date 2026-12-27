@@ -114,9 +114,11 @@ import {
   type WidgetScreen,
   centerShift,
   edgeDistance,
+  isCenterArea,
   isOffScreen,
   overlaps,
   screenRect,
+  shiftHidesCenterPlace,
   withoutOverlaps
 } from './widget-screen';
 import {
@@ -2764,29 +2766,43 @@ export class PlotterExtensionService {
   }
 
   /**
-   * How far an area is drawn shifted, in columns (see centerShift). Not at all
-   * while a widget is being moved: the places beside a lone center widget then
-   * show where they end up, as a second widget there ends the shift.
+   * How far an area is drawn shifted, in columns (see centerShift). On a phone
+   * a center area is held unshifted during a move if a widget stays in it: the
+   * place beside a lone one then shows where the pair ends up, clear of the
+   * corners.
    */
   areaShift(anchor: AnchorId): number {
-    if (this.movingWidget()) return 0;
+    const moving = this.movingWidget();
+    if (
+      moving &&
+      shiftHidesCenterPlace(this.widgetScreen()) &&
+      this.shownInArea(anchor, moving.instanceId).length
+    ) {
+      return 0;
+    }
     return centerShift(anchor, this.shownInArea(anchor));
   }
 
-  /**
-   * Where the widgets of every area but `anchor`, less `moving`, are on
-   * screen: as drawn `now`, or `after` the moving one has left its area.
-   */
-  private otherAreasOnScreen(
+  /** Where the widgets of every area but `anchor` are drawn now. */
+  private drawnInOtherAreas(anchor: AnchorId): ScreenRect[] {
+    const screen = this.widgetScreen();
+    return ANCHORS.filter((other) => other !== anchor).flatMap((other) => {
+      const shift = this.areaShift(other);
+      return this.shownInArea(other).map((w) =>
+        screenRect(other, w, shift, screen)
+      );
+    });
+  }
+
+  /** Where they are once `moving` has left its area, so any shift is redone. */
+  private settledInOtherAreas(
     anchor: AnchorId,
-    when: 'now' | 'after',
     moving?: PlacedWidget
   ): ScreenRect[] {
     const screen = this.widgetScreen();
     return ANCHORS.filter((other) => other !== anchor).flatMap((other) => {
       const widgets = this.shownInArea(other, moving?.instanceId);
-      const shift =
-        when === 'now' ? this.areaShift(other) : centerShift(other, widgets);
+      const shift = centerShift(other, widgets);
       return widgets.map((w) => screenRect(other, w, shift, screen));
     });
   }
@@ -2810,7 +2826,7 @@ export class PlotterExtensionService {
     if (isOffScreen(screenRect(anchor, placed, shift, screen), screen)) {
       return false;
     }
-    const others = this.otherAreasOnScreen(anchor, 'after', moving);
+    const others = this.settledInOtherAreas(anchor, moving);
     const shifts = shift !== centerShift(anchor, this.shownInArea(anchor));
     return (shifts ? area : [placed])
       .map((w) => screenRect(anchor, w, shift, screen))
@@ -3122,7 +3138,9 @@ export class PlotterExtensionService {
    * drop follows the same packing rules; cells that only fit the widget
    * where it is now are left out. So are cells covered on screen: by another
    * area's widget, or by a cell offered here that is closer to its own edge.
-   * The moving widget itself covers nothing, as it is about to be picked up.
+   * The moving widget covers cells too: it is drawn on top, and a tap on it
+   * ends the move. A lone center widget gets no place in its own area's row,
+   * where it would only be centered again.
    */
   readonly moveTargets = computed(() => {
     const targets = {} as Record<AnchorId, Cell[]>;
@@ -3135,10 +3153,20 @@ export class PlotterExtensionService {
     for (const anchor of ANCHORS) {
       const { cols, rows } = MAP_AREAS[anchor];
       const shift = this.areaShift(anchor);
-      const others = this.otherAreasOnScreen(anchor, 'now', moving);
+      const others = this.drawnInOtherAreas(anchor);
+      const staying = this.shownInArea(anchor, moving.instanceId);
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
-          if (!this.findOrigin(anchor, def, { col, row }, moving)) continue;
+          const origin = this.findOrigin(anchor, def, { col, row }, moving);
+          if (!origin) continue;
+          if (
+            isCenterArea(anchor) &&
+            anchor === moving.anchor &&
+            origin.row === moving.row &&
+            !staying.length
+          ) {
+            continue;
+          }
           const cell = { col, row, size: { cols: 1, rows: 1 } };
           const rect = screenRect(anchor, cell, shift, screen);
           if (isOffScreen(rect, screen)) continue;

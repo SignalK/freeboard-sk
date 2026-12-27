@@ -121,11 +121,8 @@ describe('PlotterExtensionService moving a widget', () => {
   it('offers every free cell the widget fits, but not its own spot', () => {
     service.startMove('sog');
     const targets = service.moveTargets();
-    // its own column resolves to where it already is
-    expect(targets.cb).toEqual([
-      { col: 1, row: 0 },
-      { col: 1, row: 1 }
-    ]);
+    // alone in its center area, it would only be centered there again
+    expect(targets.cb).toEqual([]);
     expect(targets.br).toEqual([]);
     expect(targets.bl).toHaveLength(8);
   });

@@ -37,7 +37,7 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
             shownWidgets: signal([]),
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
-            areaShift: () => 0,
+            areaShift: (anchor: AnchorId) => (anchor === 'ct' ? 0.5 : 0),
             movingWidget,
             pickingMapWidget: signal(false),
             moveTargets,
@@ -73,6 +73,15 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     movingWidget.set(null);
     fixture.detectChanges();
     expect(overlay.dragTransform()).toBeNull();
+  });
+
+  it('draws an area shifted as the service judges it', () => {
+    const shift = (anchor: AnchorId) =>
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLElement>(`.pe-anchor[data-anchor="${anchor}"]`)
+        ?.style.getPropertyValue('--pe-center-shift');
+    expect(shift('ct')).toContain('* 0.5');
+    expect(shift('cb')).toBe('');
   });
 
   // Lay out the top-right area (4 x 2 cells) as 400 x 200 px at the origin,
