@@ -413,6 +413,14 @@ export interface WidgetCandidate {
 export const WIDGET_CELL_GAP = 6;
 
 /**
+ * Widget cell width in px for the current viewport. Keep in sync with
+ * --pe-cell-w (clamp(96px, 11vw, 150px)) in the overlay component.
+ */
+export function cellWidthPx(): number {
+  return Math.min(150, Math.max(96, 0.11 * window.innerWidth));
+}
+
+/**
  * Widget cell height in px for the current viewport. Keep in sync with
  * --pe-cell-h (clamp(84px, 9.5vw, 124px)) in the overlay component.
  */

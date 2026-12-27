@@ -1,0 +1,181 @@
+import { TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MatDialog } from '@angular/material/dialog';
+import { SignalKClient } from 'signalk-client-angular';
+
+import { PlotterExtensionService } from './plotterext.service';
+import { RouteBufferRegistry } from './route-buffer.registry';
+import { AppFacade } from '../../app.facade';
+import { SKResourceService } from '../skresources/resources.service';
+import { MapService } from '../map/ol/lib/map.service';
+import { SKStreamFacade } from '../skstream/skstream.facade';
+import {
+  ANCHORS,
+  AnchorId,
+  HOST_API_VERSION,
+  PlacedWidget,
+  PlotterExtensionManifest
+} from './types';
+
+// The map's widget areas have a fixed number of columns, so on a screen
+// narrower than about 1540 px they lie over each other (#1649). A widget must
+// not be offered a place under another area's widget or drop target.
+describe('PlotterExtensionService where widget areas overlap', () => {
+  const ext = 'ext';
+  const contribution = (id: string, size: '1x1' | '2x1') => ({
+    id,
+    title: id,
+    type: 'iframe' as const,
+    url: 'w.html',
+    size
+  });
+  const manifest: PlotterExtensionManifest = {
+    name: ext,
+    apiVersion: HOST_API_VERSION,
+    widgets: [contribution('one', '1x1'), contribution('wide', '2x1')]
+  };
+  const at = (
+    instanceId: string,
+    anchor: AnchorId,
+    col: number,
+    row: number,
+    widget = 'one'
+  ): PlacedWidget => ({ instanceId, extension: ext, widget, anchor, col, row });
+
+  const windowSize = { width: window.innerWidth, height: window.innerHeight };
+  const setWindow = (width: number, height: number) => {
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: width
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: height
+    });
+  };
+  afterEach(() => setWindow(windowSize.width, windowSize.height));
+
+  let service: PlotterExtensionService;
+  const setUp = (width: number, height: number, widgets: PlacedWidget[]) => {
+    setWindow(width, height);
+    TestBed.configureTestingModule({
+      providers: [
+        PlotterExtensionService,
+        RouteBufferRegistry,
+        {
+          provide: AppFacade,
+          useValue: {
+            config: {
+              plotterExtensions: { widgets, panel: { pages: [], widgets: [] } }
+            },
+            debug: () => {},
+            saveConfig: () => {}
+          }
+        },
+        { provide: SignalKClient, useValue: {} },
+        { provide: MatDialog, useValue: {} },
+        { provide: SKResourceService, useValue: { routes: signal([]) } },
+        { provide: MapService, useValue: {} },
+        {
+          provide: SKStreamFacade,
+          useValue: {
+            selfNightMode: signal(false),
+            refreshSelfNightMode: () => {}
+          }
+        }
+      ]
+    });
+    service = TestBed.inject(PlotterExtensionService);
+    service.manifests.set({ [ext]: manifest });
+    (
+      service as unknown as { refreshActiveWidgets(): void }
+    ).refreshActiveWidgets();
+  };
+
+  /** The targets as `anchor:col` for one row, in anchor order. */
+  const row = (anchors: AnchorId[], r: number) => {
+    const targets = service.moveTargets();
+    return anchors.flatMap((a) =>
+      targets[a].filter((c) => c.row === r).map((c) => `${a}:${c.col}`)
+    );
+  };
+
+  describe('on a phone in portrait', () => {
+    it('offers one row of separate targets along the bottom', () => {
+      setUp(375, 812, [at('m', 'tr', 3, 0)]);
+      service.startMove('m');
+      expect(row(['bl', 'cb', 'br'], 1)).toEqual([
+        'bl:0',
+        'cb:0',
+        'cb:1',
+        'br:3'
+      ]);
+    });
+
+    it('leaves out a cell reaching past the edge of the screen', () => {
+      setUp(375, 812, [at('m', 'bl', 0, 1)]);
+      service.startMove('m');
+      expect(row(['tr'], 0)).not.toContain('tr:0');
+    });
+
+    it('leaves out a cell under a widget placed in another area', () => {
+      setUp(375, 812, [at('m', 'tr', 3, 0), at('left', 'bl', 1, 1)]);
+      service.startMove('m');
+      // bl:1 covers 102-198 px, over most of cb:0 (88-185 px)
+      expect(row(['cb'], 1)).not.toContain('cb:0');
+      expect(service.dropMovingWidget('cb', { col: 0, row: 1 })).toBe(false);
+      expect(service.movingWidget()?.instanceId).toBe('m');
+    });
+
+    it('checks every cell a wide widget would cover', () => {
+      setUp(375, 812, [at('m', 'tr', 2, 0, 'wide'), at('right', 'br', 3, 1)]);
+      service.startMove('m');
+      // from column 1 or 2 its second cell would lie under br:3
+      for (const target of service.moveTargets().bl) {
+        expect(target.col).toBeLessThan(2);
+      }
+    });
+
+    it('does not add a widget under one placed in another area', () => {
+      setUp(375, 812, [at('left', 'bl', 1, 1)]);
+      expect(service.addableWidgets('cb', { col: 0, row: 1 })).toEqual([]);
+      expect(
+        service.addableWidgets('bl', { col: 0, row: 1 }).map((c) => c.widget.id)
+      ).toEqual(['one']);
+    });
+
+    it('ignores a widget this screen hides in another area', () => {
+      setUp(375, 812, [
+        at('m', 'tr', 3, 0),
+        { ...at('left', 'bl', 1, 1), minScreen: 'monitor' }
+      ]);
+      service.startMove('m');
+      expect(row(['cb'], 1)).toContain('cb:0');
+    });
+  });
+
+  it('keeps bottom center on a tablet, giving up the far corner columns', () => {
+    setUp(1024, 768, [at('m', 'tr', 3, 0)]);
+    service.startMove('m');
+    expect(row(['bl', 'cb', 'br'], 1)).toEqual([
+      'bl:0',
+      'bl:1',
+      'bl:2',
+      'cb:0',
+      'cb:1',
+      'br:1',
+      'br:2',
+      'br:3'
+    ]);
+  });
+
+  it('offers every free cell where the areas lie side by side', () => {
+    setUp(1920, 1080, [at('m', 'tr', 3, 0)]);
+    service.startMove('m');
+    expect(ANCHORS.map((a) => service.moveTargets()[a].length)).toEqual([
+      // the edge row of each area; top right less the widget's own cell
+      3, 2, 2, 4, 4
+    ]);
+  });
+});

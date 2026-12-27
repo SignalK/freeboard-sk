@@ -32,6 +32,8 @@ import { MatIconModule } from '@angular/material/icon';
 import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import { ANCHORS, AnchorId, MAP_AREAS, PlacedWidget, parseSize } from './types';
+import { AreaCell } from './widget-placement';
+import { centerShift } from './widget-screen';
 
 const HOLD_MS = 1500;
 // A finger drifts over a 1.5 s hold, more so on a moving boat; the same
@@ -79,6 +81,7 @@ interface CellStyle {
       <div
         class="pe-anchor"
         [class]="'pe-' + anchor"
+        [class.pe-anchor-moving]="anchor === service.movingWidget()?.anchor"
         [attr.data-anchor]="anchor"
         [style]="anchorStyle(anchor)"
       >
@@ -178,6 +181,11 @@ interface CellStyle {
         gap: var(--pe-gap);
         pointer-events: none;
       }
+      /* above the areas that lie over it on a narrow screen, so their drop
+         targets don't cover the widget the user has to grab */
+      .pe-anchor-moving {
+        z-index: 1;
+      }
       /* corner areas sit flush against the screen sides; vertical offsets
          keep clear of Freeboard's top icon row and bottom status bar */
       .pe-tr {
@@ -262,6 +270,8 @@ interface CellStyle {
         display: flex;
         align-items: center;
         gap: 8px;
+        /* above the area of the widget being moved */
+        z-index: 2;
         padding: 4px 4px 4px 12px;
         border-radius: 20px;
         background: rgba(20, 26, 32, 0.85);
@@ -386,6 +396,7 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
   private onPointerMove = (e: PointerEvent) => this.pointerMove(e);
   private onPointerEnd = () => this.cancelHold();
   private unregisterHitTester: (() => void) | null = null;
+  private sizeObserver: ResizeObserver | null = null;
 
   constructor() {
     // A move can end without this overlay (its widget hidden by a resize), or
@@ -401,8 +412,9 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     // Expose this overlay's screen->cell hit test to the host service so the
     // desktop right-click menu can resolve a point to an anchor cell.
     this.unregisterHitTester = this.service.registerHitTester((x, y) =>
-      this.hitTest(x, y)
+      this.hitTestAll(x, y)
     );
+    this.watchSize();
     // Outside Angular: these fire for every map interaction.
     this.zone.runOutsideAngular(() => {
       document.addEventListener('pointerdown', this.onPointerDown, true);
@@ -412,8 +424,24 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     });
   }
 
+  /** Report the overlay's size: a drawer beside the map makes it narrower. */
+  private watchSize() {
+    if (typeof ResizeObserver === 'undefined') return;
+    const host = this.host.nativeElement as HTMLElement;
+    this.sizeObserver = new ResizeObserver(() =>
+      this.zone.run(() =>
+        this.service.overlaySize.set({
+          width: host.clientWidth,
+          height: host.clientHeight
+        })
+      )
+    );
+    this.sizeObserver.observe(host);
+  }
+
   ngOnDestroy() {
     this.cancelHold();
+    this.sizeObserver?.disconnect();
     this.unregisterHitTester?.();
     this.unregisterHitTester = null;
     document.removeEventListener('pointerdown', this.onPointerDown, true);
@@ -422,32 +450,26 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     document.removeEventListener('pointercancel', this.onPointerEnd, true);
   }
 
-  /**
-   * Center anchors (ct/cb) center their *content* as a unit: when the
-   * placed widgets only use one grid column, the area shifts by half a
-   * column so a lone 1x1 widget sits dead-center, while a 2x1 (or a pair)
-   * is centered as a whole.
-   */
+  /** Column widths, and the shift that centers ct/cb (see centerShift). */
   anchorStyle(anchor: AnchorId): CellStyle {
     const style: CellStyle = {
       'grid-template-columns': `repeat(${MAP_AREAS[anchor].cols}, var(--pe-cell-w))`
     };
-    if (anchor !== 'ct' && anchor !== 'cb') return style;
-    const used = new Set<number>();
-    for (const placed of this.byAnchor()[anchor] ?? []) {
-      const def = this.service.widgetDef(placed.extension, placed.widget);
-      const { cols } = parseSize(def?.size ?? '1x1');
-      for (let c = placed.col; c < placed.col + cols && c < 2; c++) {
-        used.add(c);
-      }
+    const shift = centerShift(
+      anchor,
+      this.byAnchor()[anchor].map((placed) => {
+        const def = this.service.widgetDef(placed.extension, placed.widget);
+        return {
+          col: placed.col,
+          row: placed.row,
+          size: parseSize(def?.size ?? '1x1')
+        };
+      })
+    );
+    if (shift) {
+      style['--pe-center-shift'] =
+        `calc((var(--pe-cell-w) + var(--pe-gap)) * ${shift})`;
     }
-    let shift = '0px';
-    if (used.size === 1) {
-      shift = used.has(0)
-        ? 'calc((var(--pe-cell-w) + var(--pe-gap)) / 2)'
-        : 'calc((var(--pe-cell-w) + var(--pe-gap)) / -2)';
-    }
-    style['--pe-center-shift'] = shift;
     return style;
   }
 
@@ -491,10 +513,7 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     moved: boolean;
   } | null = null;
   private readonly dragOffset = signal<{ x: number; y: number } | null>(null);
-  private readonly dragOver = signal<{
-    anchor: AnchorId;
-    cell: { col: number; row: number };
-  } | null>(null);
+  private readonly dragOver = signal<AreaCell | null>(null);
 
   dragTransform = computed(() => {
     const offset = this.dragOffset();
@@ -537,12 +556,21 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     }
     this.drag.moved = true;
     this.dragOffset.set({ x, y });
-    const hit = this.hitTest(e.clientX, e.clientY);
-    const targets = hit ? this.service.moveTargets()[hit.anchor] : [];
-    const target = targets.some(
-      (c) => c.col === hit?.cell.col && c.row === hit?.cell.row
+    this.dragOver.set(this.dropTargetAt(e.clientX, e.clientY));
+  }
+
+  /**
+   * The drop target under a point: the one a tap there would hit. Targets of
+   * two areas can still share a narrow strip, and there the one drawn on top
+   * counts: the moving widget's own area, else the last one in the page.
+   */
+  private dropTargetAt(x: number, y: number): AreaCell | null {
+    const targets = this.service.moveTargets();
+    const hits = this.hitTestAll(x, y).filter(({ anchor, cell }) =>
+      targets[anchor].some((c) => c.col === cell.col && c.row === cell.row)
     );
-    this.dragOver.set(target ? hit : null);
+    const own = this.service.movingWidget()?.anchor;
+    return hits.find((h) => h.anchor === own) ?? hits.at(-1) ?? null;
   }
 
   dragEnd(e: PointerEvent) {
@@ -556,8 +584,8 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
       this.cancelMove();
       return;
     }
-    const hit = this.hitTest(e.clientX, e.clientY);
-    if (hit) this.service.dropMovingWidget(hit.anchor, hit.cell);
+    const target = this.dropTargetAt(e.clientX, e.clientY);
+    if (target) this.service.dropMovingWidget(target.anchor, target.cell);
   }
 
   cancelMove() {
@@ -599,23 +627,21 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
       return;
     }
     const hits = this.hitTestAll(e.clientX, e.clientY);
-    const hit = hits[0];
-    if (!hit) return;
     // A cell this screen hides a widget in opens that widget's settings. The
     // anchor areas overlap on a phone, so every area under the press counts.
     let hidden: PlacedWidget | null = null;
     for (const h of hits) {
       hidden ??= this.service.hiddenWidgetAt(h.anchor, h.cell);
     }
-    if (!hidden && this.service.cellOccupied(hit.anchor, hit.cell)) return;
+    const free = hidden ? null : this.service.addableCell(hits);
+    if (!hidden && !free) return;
     this.downPoint = { x: e.clientX, y: e.clientY };
     this.holdTimer = setTimeout(() => {
       this.holdTimer = null;
-      this.zone.run(() =>
-        hidden
-          ? this.service.openConfigPanel(hidden)
-          : this.service.openAddWidgetPicker(hit.anchor, hit.cell)
-      );
+      this.zone.run(() => {
+        if (hidden) this.service.openConfigPanel(hidden);
+        else if (free) this.service.openAddWidgetPicker(free.anchor, free.cell);
+      });
     }, HOLD_MS);
   }
 
@@ -632,22 +658,9 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     this.downPoint = null;
   }
 
-  private hitTest(
-    x: number,
-    y: number
-  ): { anchor: AnchorId; cell: { col: number; row: number } } | null {
-    return this.hitTestAll(x, y)[0] ?? null;
-  }
-
-  /** Every anchor area under a point, in the order hitTest picks from. */
-  private hitTestAll(
-    x: number,
-    y: number
-  ): Array<{ anchor: AnchorId; cell: { col: number; row: number } }> {
-    const hits: Array<{
-      anchor: AnchorId;
-      cell: { col: number; row: number };
-    }> = [];
+  /** The cell of every anchor area under a point, in page order. */
+  private hitTestAll(x: number, y: number): AreaCell[] {
+    const hits: AreaCell[] = [];
     const areas = (this.host.nativeElement as HTMLElement).querySelectorAll(
       '.pe-anchor'
     );

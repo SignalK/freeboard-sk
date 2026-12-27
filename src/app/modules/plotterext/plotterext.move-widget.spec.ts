@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MatDialog } from '@angular/material/dialog';
 import { SignalKClient } from 'signalk-client-angular';
 
@@ -65,7 +65,15 @@ describe('PlotterExtensionService moving a widget', () => {
   };
   let saves: number;
 
+  // Wide enough that no two areas lie over each other; plotterext.area-overlap
+  // .spec.ts covers narrower screens.
+  const windowWidth = window.innerWidth;
+  const setWindowWidth = (value: number) =>
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value });
+  afterEach(() => setWindowWidth(windowWidth));
+
   beforeEach(() => {
+    setWindowWidth(1920);
     // The layout from the field report: four strips fill bottom-right, one
     // sits alone bottom-center.
     widgets = [

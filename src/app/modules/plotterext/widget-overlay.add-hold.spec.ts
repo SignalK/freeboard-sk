@@ -3,6 +3,7 @@ import { signal } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlotterExtensionOverlay } from './widget-overlay.component';
 import { PlotterExtensionService } from './plotterext.service';
+import { AreaCell } from './widget-placement';
 import { pointerEvent } from './windows/testing';
 
 // A press-and-hold on an empty anchor cell opens the Add Widget picker. On a
@@ -41,7 +42,7 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
             shownWidgets: signal([]),
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
-            cellOccupied: () => false,
+            addableCell: (cells: AreaCell[]) => cells[0] ?? null,
             hiddenWidgetAt,
             openConfigPanel,
             movingWidget: signal(null),

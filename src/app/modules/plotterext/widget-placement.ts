@@ -3,11 +3,17 @@
 // is placed on it, so every area (the map's anchors and any other the host
 // offers) follows the same rules.
 
-import { CellSize, WidgetArea } from './types';
+import { AnchorId, CellSize, WidgetArea } from './types';
 
 export interface Cell {
   col: number;
   row: number;
+}
+
+/** A cell of one of the map's anchor areas. */
+export interface AreaCell {
+  anchor: AnchorId;
+  cell: Cell;
 }
 
 /** A widget on an area: its origin cell and its size in cells. */
@@ -94,19 +100,22 @@ export function originOrder(area: WidgetArea): Cell[] {
  * on top of a widget vs. filling the rest of the gravity row). `skip` is an
  * origin left out: a moved widget's current one, as moving it there is no
  * move. `occupied` should leave out a moved widget's own cells, so it can
- * overlap where it is now.
+ * overlap where it is now. `accepts` can turn down an origin for a reason the
+ * area itself doesn't know, such as another area lying over it.
  */
 export function findOrigin(
   area: WidgetArea,
   size: CellSize,
   occupied: boolean[][],
   pressedCell?: Cell,
-  skip?: Cell
+  skip?: Cell,
+  accepts?: (origin: Cell) => boolean
 ): Cell | null {
   for (const origin of originOrder(area)) {
     if (skip && skip.col === origin.col && skip.row === origin.row) continue;
     if (!isValidOrigin(area, size, origin, occupied)) continue;
     if (pressedCell && !covers(origin, size, pressedCell)) continue;
+    if (accepts && !accepts(origin)) continue;
     return origin;
   }
   return null;

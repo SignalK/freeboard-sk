@@ -3,7 +3,8 @@ import { signal } from '@angular/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlotterExtensionOverlay } from './widget-overlay.component';
 import { PlotterExtensionService } from './plotterext.service';
-import { PlacedWidget } from './types';
+import { AnchorId, PlacedWidget } from './types';
+import { Cell } from './widget-placement';
 import { pointerEvent } from './windows/testing';
 
 // A move can end outside the overlay, as when a resize hides the widget being
@@ -14,9 +15,15 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
   const movingWidget = signal<PlacedWidget | null>(null);
   const dropMovingWidget = vi.fn();
   const cancelMove = vi.fn();
+  const everyCell: Cell[] = [0, 1].flatMap((row) =>
+    [0, 1, 2, 3].map((col) => ({ col, row }))
+  );
+  const noTargets = { tr: [], ct: [], cb: [], bl: [], br: [] };
+  const moveTargets = signal<Record<AnchorId, Cell[]>>(noTargets);
 
   beforeEach(() => {
     movingWidget.set(null);
+    moveTargets.set({ ...noTargets, tr: everyCell });
     dropMovingWidget.mockReset();
     cancelMove.mockReset();
     TestBed.configureTestingModule({
@@ -32,7 +39,7 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
             registerHitTester: () => () => undefined,
             movingWidget,
             pickingMapWidget: signal(false),
-            moveTargets: () => new Proxy({}, { get: () => [] }),
+            moveTargets,
             dropMovingWidget,
             cancelMove
           }
@@ -196,6 +203,36 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     overlay.dragMove(pointerEvent('pointermove', to));
     overlay.dragEnd(pointerEvent('pointerup', to));
     expect(dropMovingWidget).toHaveBeenCalledWith('tr', { col: 3, row: 1 });
+  });
+
+  // On a narrow screen the areas lie over each other (#1649): put top center
+  // over the left half of the top-right area.
+  const coverWithTopCenter = () => {
+    const area = (fixture.nativeElement as HTMLElement).querySelector(
+      '.pe-anchor[data-anchor="ct"]'
+    ) as HTMLElement;
+    area.getBoundingClientRect = () => new DOMRect(0, 0, 200, 200);
+  };
+
+  it('drops on the target shown, not on another area under the pointer', () => {
+    const { overlay } = startDrag();
+    coverWithTopCenter();
+    moveTargets.set({ ...noTargets, ct: [{ col: 1, row: 0 }] });
+    const to = { x: 150, y: 50, pointerType: 'touch' as const };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    expect(overlay.isHovered('ct', { col: 1, row: 0 })).toBe(true);
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).toHaveBeenCalledWith('ct', { col: 1, row: 0 });
+  });
+
+  it('drops nowhere when no target is under the pointer', () => {
+    const { overlay } = startDrag();
+    moveTargets.set(noTargets);
+    const to = { x: 150, y: 50, pointerType: 'touch' as const };
+    overlay.dragMove(pointerEvent('pointermove', to));
+    overlay.dragEnd(pointerEvent('pointerup', to));
+    expect(dropMovingWidget).not.toHaveBeenCalled();
+    expect(cancelMove).not.toHaveBeenCalled();
   });
 
   // isPrimary is per pointer type, so a pen is primary while a finger drags.
