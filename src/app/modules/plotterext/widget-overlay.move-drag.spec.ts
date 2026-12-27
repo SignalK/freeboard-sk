@@ -37,6 +37,7 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
             shownWidgets: signal([]),
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
+            areaShift: () => 0,
             movingWidget,
             pickingMapWidget: signal(false),
             moveTargets,
@@ -76,13 +77,13 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
 
   // Lay out the top-right area (4 x 2 cells) as 400 x 200 px at the origin,
   // and start moving a widget with the first finger on its top-left cell.
-  const startDrag = () => {
+  const startDrag = (from: AnchorId = 'tr') => {
     const overlay = fixture.componentInstance;
     movingWidget.set({
       instanceId: 'i',
       extension: 'e',
       widget: 'w',
-      anchor: 'tr',
+      anchor: from,
       col: 0,
       row: 0
     });
@@ -224,6 +225,28 @@ describe('PlotterExtensionOverlay drag of a widget being moved', () => {
     overlay.dragEnd(pointerEvent('pointerup', to));
     expect(dropMovingWidget).toHaveBeenCalledWith('ct', { col: 1, row: 0 });
   });
+
+  // Two targets may share a strip up to 16 px wide. A tap there hits the one
+  // drawn on top, so a drop has to as well.
+  it.each([
+    { from: 'br' as const, on: 'ct', cell: { col: 1, row: 0 } },
+    { from: 'tr' as const, on: 'tr', cell: { col: 1, row: 0 } }
+  ])(
+    'drops on $on where two targets meet, moving a widget from $from',
+    ({ from, on, cell }) => {
+      const { overlay } = startDrag(from);
+      coverWithTopCenter();
+      moveTargets.set({
+        ...noTargets,
+        tr: everyCell,
+        ct: [{ col: 1, row: 0 }]
+      });
+      const to = { x: 150, y: 50, pointerType: 'touch' as const };
+      overlay.dragMove(pointerEvent('pointermove', to));
+      overlay.dragEnd(pointerEvent('pointerup', to));
+      expect(dropMovingWidget).toHaveBeenCalledWith(on, cell);
+    }
+  );
 
   it('drops nowhere when no target is under the pointer', () => {
     const { overlay } = startDrag();

@@ -47,6 +47,7 @@ describe('PlotterExtensionOverlay picking a widget to edit', () => {
             shownWidgets,
             widgetDef: () => ({ title: 'Wind flow legend', size: '1x1' }),
             registerHitTester: () => () => undefined,
+            areaShift: () => 0,
             attachWidget: () => () => undefined,
             movingWidget: signal(null),
             moveTargets: () => new Proxy({}, { get: () => [] }),

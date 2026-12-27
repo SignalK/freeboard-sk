@@ -114,7 +114,6 @@ import {
   type WidgetScreen,
   centerShift,
   edgeDistance,
-  isCenterArea,
   isOffScreen,
   overlaps,
   screenRect,
@@ -2764,12 +2763,30 @@ export class PlotterExtensionService {
       .map((p) => ({ col: p.col, row: p.row, size: this.sizeOf(p) }));
   }
 
-  /** Where the widgets of every area but `anchor` are on screen. */
-  private otherAreasOnScreen(anchor: AnchorId, ignore?: string): ScreenRect[] {
+  /**
+   * How far an area is drawn shifted, in columns (see centerShift). Not at all
+   * while a widget is being moved: the places beside a lone center widget then
+   * show where they end up, as a second widget there ends the shift.
+   */
+  areaShift(anchor: AnchorId): number {
+    if (this.movingWidget()) return 0;
+    return centerShift(anchor, this.shownInArea(anchor));
+  }
+
+  /**
+   * Where the widgets of every area but `anchor`, less `moving`, are on
+   * screen: as drawn `now`, or `after` the moving one has left its area.
+   */
+  private otherAreasOnScreen(
+    anchor: AnchorId,
+    when: 'now' | 'after',
+    moving?: PlacedWidget
+  ): ScreenRect[] {
     const screen = this.widgetScreen();
     return ANCHORS.filter((other) => other !== anchor).flatMap((other) => {
-      const widgets = this.shownInArea(other, ignore);
-      const shift = centerShift(other, widgets);
+      const widgets = this.shownInArea(other, moving?.instanceId);
+      const shift =
+        when === 'now' ? this.areaShift(other) : centerShift(other, widgets);
       return widgets.map((w) => screenRect(other, w, shift, screen));
     });
   }
@@ -2777,8 +2794,8 @@ export class PlotterExtensionService {
   /**
    * Whether a widget placed at an origin would be on screen and clear of the
    * widgets other areas show: on a narrow screen the areas lie over each
-   * other. A center area can shift to center its content, which moves the
-   * widgets already there, so those have to stay clear too.
+   * other. If it changes how a center area is shifted, the widgets already
+   * there move with it, so those have to stay clear too.
    */
   private isClearOnScreen(
     anchor: AnchorId,
@@ -2793,8 +2810,9 @@ export class PlotterExtensionService {
     if (isOffScreen(screenRect(anchor, placed, shift, screen), screen)) {
       return false;
     }
-    const others = this.otherAreasOnScreen(anchor, moving?.instanceId);
-    return (isCenterArea(anchor) ? area : [placed])
+    const others = this.otherAreasOnScreen(anchor, 'after', moving);
+    const shifts = shift !== centerShift(anchor, this.shownInArea(anchor));
+    return (shifts ? area : [placed])
       .map((w) => screenRect(anchor, w, shift, screen))
       .every((rect) => !others.some((other) => overlaps(rect, other)));
   }
@@ -3104,6 +3122,7 @@ export class PlotterExtensionService {
    * drop follows the same packing rules; cells that only fit the widget
    * where it is now are left out. So are cells covered on screen: by another
    * area's widget, or by a cell offered here that is closer to its own edge.
+   * The moving widget itself covers nothing, as it is about to be picked up.
    */
   readonly moveTargets = computed(() => {
     const targets = {} as Record<AnchorId, Cell[]>;
@@ -3115,8 +3134,8 @@ export class PlotterExtensionService {
     const cells: ScreenCell[] = [];
     for (const anchor of ANCHORS) {
       const { cols, rows } = MAP_AREAS[anchor];
-      const shift = centerShift(anchor, this.shownInArea(anchor));
-      const others = this.otherAreasOnScreen(anchor, moving.instanceId);
+      const shift = this.areaShift(anchor);
+      const others = this.otherAreasOnScreen(anchor, 'now', moving);
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           if (!this.findOrigin(anchor, def, { col, row }, moving)) continue;

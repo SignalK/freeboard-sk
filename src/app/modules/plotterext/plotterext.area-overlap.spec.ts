@@ -155,6 +155,46 @@ describe('PlotterExtensionService where widget areas overlap', () => {
     });
   });
 
+  // A lone center widget is centered, half a column over. A second one ends
+  // that, so a place beside it counts where the pair would be.
+  it.each([375, 441])(
+    'offers the place beside a lone center widget at %i px',
+    (width) => {
+      setUp(width, 812, [at('m', 'tr', 3, 0), at('lone', 'cb', 0, 1)]);
+      service.startMove('m');
+      expect(row(['cb'], 1)).toEqual(['cb:1']);
+      expect(service.dropMovingWidget('cb', { col: 1, row: 1 })).toBe(true);
+    }
+  );
+
+  it('offers no place across the widget left behind by one of a center pair', () => {
+    setUp(1024, 768, [at('m', 'cb', 1, 1), at('stays', 'cb', 0, 1)]);
+    service.startMove('m');
+    // bl:3 is at 356-469 px, over the widget drawn at 396-509 px
+    expect(row(['bl'], 1)).toEqual(['bl:0', 'bl:1', 'bl:2']);
+  });
+
+  it('offers a clear place in a center area whose widget is already covered', () => {
+    setUp(441, 812, [at('covered', 'cb', 0, 1), at('over', 'br', 2, 1)]);
+    expect(
+      service.addableWidgets('cb', { col: 0, row: 0 }).map((c) => c.widget.id)
+    ).toContain('one');
+  });
+
+  it('follows the overlay when a drawer makes it narrower than the window', () => {
+    setUp(1920, 1080, [at('m', 'tr', 3, 0)]);
+    service.overlaySize.set({ width: 1000, height: 1080 });
+    service.startMove('m');
+    expect(row(['bl', 'cb', 'br'], 1)).toEqual([
+      'bl:0',
+      'bl:1',
+      'cb:0',
+      'cb:1',
+      'br:2',
+      'br:3'
+    ]);
+  });
+
   it('keeps bottom center on a tablet, giving up the far corner columns', () => {
     setUp(1024, 768, [at('m', 'tr', 3, 0)]);
     service.startMove('m');

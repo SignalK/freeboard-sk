@@ -35,7 +35,7 @@ export interface ScreenCell extends Cell {
  */
 const OVERLAP_TOLERANCE_PX = 16;
 
-export function isCenterArea(anchor: AnchorId): boolean {
+function isCenterArea(anchor: AnchorId): boolean {
   return anchor === 'ct' || anchor === 'cb';
 }
 

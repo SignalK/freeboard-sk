@@ -33,7 +33,6 @@ import { PlotterExtensionService } from './plotterext.service';
 import { PlotterWidgetFrame } from './widget-frame.component';
 import { ANCHORS, AnchorId, MAP_AREAS, PlacedWidget, parseSize } from './types';
 import { AreaCell } from './widget-placement';
-import { centerShift } from './widget-screen';
 
 const HOLD_MS = 1500;
 // A finger drifts over a 1.5 s hold, more so on a moving boat; the same
@@ -166,7 +165,8 @@ interface CellStyle {
         inset: 0;
         z-index: 2000;
         pointer-events: none;
-        /* keep in sync with cellHeightPx()/WIDGET_CELL_GAP in types.ts */
+        /* keep in sync with cellWidthPx(), cellHeightPx() and WIDGET_CELL_GAP in
+           types.ts, and the area positions below with widget-screen.ts */
         --pe-cell-w: clamp(96px, 11vw, 150px);
         --pe-cell-h: clamp(84px, 9.5vw, 124px);
         --pe-gap: 6px;
@@ -450,22 +450,12 @@ export class PlotterExtensionOverlay implements OnInit, OnDestroy {
     document.removeEventListener('pointercancel', this.onPointerEnd, true);
   }
 
-  /** Column widths, and the shift that centers ct/cb (see centerShift). */
+  /** Column widths, and the shift that centers ct/cb. */
   anchorStyle(anchor: AnchorId): CellStyle {
     const style: CellStyle = {
       'grid-template-columns': `repeat(${MAP_AREAS[anchor].cols}, var(--pe-cell-w))`
     };
-    const shift = centerShift(
-      anchor,
-      this.byAnchor()[anchor].map((placed) => {
-        const def = this.service.widgetDef(placed.extension, placed.widget);
-        return {
-          col: placed.col,
-          row: placed.row,
-          size: parseSize(def?.size ?? '1x1')
-        };
-      })
-    );
+    const shift = this.service.areaShift(anchor);
     if (shift) {
       style['--pe-center-shift'] =
         `calc((var(--pe-cell-w) + var(--pe-gap)) * ${shift})`;

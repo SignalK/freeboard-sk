@@ -42,6 +42,7 @@ describe('PlotterExtensionOverlay press-and-hold to add', () => {
             shownWidgets: signal([]),
             widgetDef: () => null,
             registerHitTester: () => () => undefined,
+            areaShift: () => 0,
             addableCell: (cells: AreaCell[]) => cells[0] ?? null,
             hiddenWidgetAt,
             openConfigPanel,
