@@ -129,12 +129,14 @@ describe('PlotterExtensionService where widget areas overlap', () => {
     });
 
     it('checks every cell a wide widget would cover', () => {
-      setUp(375, 812, [at('m', 'tr', 2, 0, 'wide'), at('right', 'br', 3, 1)]);
+      setUp(375, 812, [at('m', 'tr', 2, 0, 'wide'), at('right', 'br', 2, 1)]);
+      // bl:0 (0-96 px) is clear of br:2 (177-273 px), but a wide widget there
+      // reaches 198 px
+      expect(
+        service.addableWidgets('bl', { col: 0, row: 1 }).map((c) => c.widget.id)
+      ).toEqual(['one']);
       service.startMove('m');
-      // from column 1 or 2 its second cell would lie under br:3
-      for (const target of service.moveTargets().bl) {
-        expect(target.col).toBeLessThan(2);
-      }
+      expect(row(['bl'], 1)).toEqual([]);
     });
 
     it('does not add a widget under one placed in another area', () => {
