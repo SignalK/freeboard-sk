@@ -863,13 +863,13 @@
                 <div class="setting-card-row" style="padding-bottom: 10px">
                   <div class="setting-card-row-item">
                     <mat-form-field style="width: 100%">
-                      <mat-label>S-101 Text</mat-label>
+                      <mat-label>Text</mat-label>
                       <mat-select
                         [(ngModel)]="facade.settings.map.s57Options.s101Text"
                         (selectionChange)="doS57()"
                         multiple
-                        placeholder="S-101 Text"
-                        matTooltip="The text S-101 charts write beside their features."
+                        placeholder="Text"
+                        matTooltip="The text S-57 and S-101 charts write beside their features."
                       >
                         @for(i of options.map.s57.s101Text; track i[0]) {
                         <mat-option [value]="i[0]">{{i[1]}}</mat-option>
