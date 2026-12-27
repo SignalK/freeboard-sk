@@ -148,8 +148,14 @@ export class PlotterPanelFrame implements OnInit, OnDestroy {
         width: 0;
         max-width: 92vw;
         overflow: hidden;
+        /* above the map's sidenav container (z-index 1): its zoom buttons are
+           fixed to the window and reach under the drawer on a phone */
+        position: relative;
+        z-index: 2;
         background: #1d242b;
         color: #e8edf2;
+        /* dark in both themes, so the theme's icon colour does not fit */
+        --mat-icon-button-icon-color: currentColor;
       }
       :host.pe-open {
         width: 390px;
