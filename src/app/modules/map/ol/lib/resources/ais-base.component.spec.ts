@@ -1,5 +1,16 @@
-import { describe, it, expect } from 'vitest';
+import { Type } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { Icon } from 'ol/style';
 import { AISBaseLayerComponent, SKTarget } from './ais-base.component';
+import { AISFlagsLayerComponent } from './layer-aisflags.component';
+import { AISTargetsLayerComponent } from './layer-aistargets.component';
+import { AISTargetsTrackLayerComponent } from './layer-aistargets-track.component';
+import { AISVesselsLayerComponent } from './layer-aisvessels.component';
+import { AISWindLayerComponent } from './layer-aiswind.component';
+import { MapComponent } from '../map.component';
+import { MapImageRegistry } from '../map-image-registry.service';
+import { AppFacade } from 'src/app/app.facade';
 
 /**
  * Behaviour tests for the vessel display filters resolved by
@@ -113,4 +124,149 @@ describe('okToRenderTarget — Buddies only filter (#478)', () => {
     expect(c.okToRenderTarget('bc')).toBe(true);
     expect(c.okToRenderTarget('sc')).toBe(false);
   });
+});
+
+/**
+ * An expired target is listed in `removeIds` once, in an update the layer may
+ * never see, and a target lost in a reconnect is not listed at all. Either way
+ * it is missing from the next `targets`, so that alone must clear it (#1601).
+ */
+describe('a target missing from the new targets (#1601)', () => {
+  const GONE = 'vessels.urn:mrn:imo:mmsi:111111111';
+  const KEPT = 'vessels.urn:mrn:imo:mmsi:222222222';
+
+  const map = { addLayer: vi.fn(), removeLayer: vi.fn(), render: vi.fn() };
+  const icon = new Icon({ src: 'target.svg' });
+
+  function sailing(): SKTarget {
+    return {
+      position: [24.9, 60.1],
+      orientation: 0,
+      lastUpdated: new Date(),
+      registrations: {},
+      wind: { twd: 1 },
+      vectors: {
+        cog: [
+          [24.9, 60.1],
+          [24.9, 60.2]
+        ]
+      }
+    } as unknown as SKTarget;
+  }
+
+  const track = [
+    [
+      [24.8, 60.1],
+      [24.9, 60.1]
+    ]
+  ];
+
+  const layers: Array<{
+    name: string;
+    type: Type<AISBaseLayerComponent>;
+    prefixes: string[];
+    inputs?: Record<string, unknown>;
+  }> = [
+    {
+      name: 'vessels',
+      type: AISVesselsLayerComponent,
+      prefixes: ['ais-', 'cog-'],
+      inputs: { cogLineLength: 10 }
+    },
+    {
+      name: 'other targets',
+      type: AISTargetsLayerComponent,
+      prefixes: ['', 'cog-'],
+      inputs: { cogLineLength: 10 }
+    },
+    {
+      name: 'flags',
+      type: AISFlagsLayerComponent,
+      prefixes: ['flag-'],
+      inputs: { flagged: [GONE, KEPT] }
+    },
+    { name: 'wind', type: AISWindLayerComponent, prefixes: ['wind-'] },
+    {
+      name: 'tracks',
+      type: AISTargetsTrackLayerComponent,
+      prefixes: ['track-'],
+      inputs: {
+        tracks: new Map([
+          [GONE, track],
+          [KEPT, track]
+        ])
+      }
+    }
+  ];
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      declarations: layers.map((l) => l.type),
+      providers: [
+        { provide: MapComponent, useValue: { getMap: () => map } },
+        {
+          provide: MapImageRegistry,
+          useValue: {
+            getVessel: () => icon,
+            getAtoN: () => icon,
+            isProviderSymbol: () => false
+          }
+        },
+        { provide: AppFacade, useValue: {} }
+      ]
+    }).compileComponents();
+  });
+
+  function open({ type, inputs }: (typeof layers)[number]) {
+    const fixture = TestBed.createComponent(type);
+    const set = (values: Record<string, unknown>) => {
+      Object.entries(values).forEach(([name, value]) =>
+        fixture.componentRef.setInput(name, value)
+      );
+      fixture.detectChanges();
+    };
+    set({
+      targetContext: 'vessels',
+      targets: new Map([
+        [GONE, sailing()],
+        [KEPT, sailing()]
+      ]),
+      ...inputs
+    });
+    const drawn = () =>
+      fixture.componentInstance.source
+        ?.getFeatures()
+        .map((f) => f.getId())
+        .sort();
+    return { set, drawn };
+  }
+
+  const featuresOf = (prefixes: string[], ids: string[]) =>
+    prefixes.flatMap((p) => ids.map((id) => p + id)).sort();
+
+  it.each(layers)('is cleared from the $name layer', (layer) => {
+    const { set, drawn } = open(layer);
+    expect(drawn()).toEqual(featuresOf(layer.prefixes, [GONE, KEPT]));
+
+    set({
+      targets: new Map([[KEPT, sailing()]]),
+      updateIds: [KEPT],
+      removeIds: []
+    });
+    expect(drawn()).toEqual(featuresOf(layer.prefixes, [KEPT]));
+  });
+
+  it.each(layers)(
+    'stays off the $name layer when the targets come back after a reconnect',
+    (layer) => {
+      const { set, drawn } = open(layer);
+
+      // the stream reopens with no targets, then the server resends one
+      set({ targets: new Map(), updateIds: [], removeIds: [] });
+      expect(drawn()).toEqual([]);
+
+      set({ targets: new Map([[KEPT, sailing()]]), updateIds: [KEPT] });
+      expect(drawn()).toEqual(featuresOf(layer.prefixes, [KEPT]));
+    }
+  );
 });

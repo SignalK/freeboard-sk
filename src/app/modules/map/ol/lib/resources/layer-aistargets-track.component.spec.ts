@@ -36,6 +36,7 @@ function layer(mapZoom: number, tracksMinZoom = 10) {
   ) as AISTargetsTrackLayerComponent;
   Object.assign(c, {
     source: new VectorSource(),
+    targets: new Map([[ID, {}]]),
     tracks: new Map([[ID, TRACK]]),
     targetContext: 'vessels',
     showAll: true,
