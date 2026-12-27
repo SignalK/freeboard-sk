@@ -217,6 +217,9 @@ const TONE_ICON_CLASS: Record<ToolbarTone, string> = {
         z-index: 4800;
         padding: 5px 2px 2px 2px;
         overflow: hidden;
+        /* the empty part of the column lets presses through to the chart and
+           the widgets under it */
+        pointer-events: none;
       }
       :host(.left) {
         left: 0;
@@ -252,6 +255,9 @@ const TONE_ICON_CLASS: Record<ToolbarTone, string> = {
         text-align: center;
         height: 48px;
         padding: 5px 0;
+        /* on the cell, not the button: Material turns a disabled button's
+           pointer events off, and a tap on one must not reach the chart */
+        pointer-events: auto;
       }
     `
   ]
