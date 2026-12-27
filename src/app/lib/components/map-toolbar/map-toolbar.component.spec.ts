@@ -199,6 +199,18 @@ describe('MapToolbarComponent', () => {
     expect(b.getAttribute('aria-label')).toBe('Label b');
   });
 
+  it('takes presses on its buttons only, not in its empty space', () => {
+    mount([item('a'), item('b', { disabled: true })]);
+    const pointerEvents = (el: Element) => getComputedStyle(el).pointerEvents;
+    expect(pointerEvents(fixture.nativeElement)).toBe('none');
+
+    // Material turns a disabled button's pointer events off, so its cell has
+    // to take the press or a tap on it would reach the chart.
+    const [a, b] = buttons().map((el) => el.parentElement as HTMLElement);
+    expect(pointerEvents(a)).toBe('auto');
+    expect(pointerEvents(b)).toBe('auto');
+  });
+
   describe('with a pinned item', () => {
     const items = () => [item('a'), item('b'), item('mob', { pinned: true })];
 
