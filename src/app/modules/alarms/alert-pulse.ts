@@ -4,20 +4,39 @@ interface PulsedAlert {
   acknowledged: boolean;
 }
 
+type AlertEntries = ReadonlyArray<readonly [string, PulsedAlert]>;
+
+const arrivalKey = (alert: PulsedAlert): string =>
+  `${alert.id}@${alert.createdAt}`;
+
 /**
- * What the Alarms button pulses for, or `undefined` while every alert is
- * acknowledged: the newest alert. A new alert changes it and an
- * acknowledgement does not, so the button pulses again for each new alert
- * and not when the crew deal with one.
+ * What the Alarms button pulses for. `key()` is `undefined` while every
+ * alert is acknowledged, and otherwise changes each time an unacknowledged
+ * alert comes in (a new alert, or one raised again), so the button pulses
+ * again for each arrival and not when the crew acknowledge or clear one.
  */
-export function alarmsPulseKey(
-  alerts: ReadonlyArray<readonly [string, PulsedAlert]>
-): string | undefined {
-  let newest: PulsedAlert | undefined;
-  let open = false;
-  for (const [, alert] of alerts) {
-    open ||= !alert.acknowledged;
-    if (!newest || alert.createdAt > newest.createdAt) newest = alert;
+export class AlarmsPulse {
+  private seen = new Set<string>();
+  private arrivals = 0;
+  private last: AlertEntries | undefined;
+  private lastKey: string | undefined;
+
+  key(alerts: AlertEntries): string | undefined {
+    if (alerts === this.last) return this.lastKey;
+    const current = new Set<string>();
+    let open = false;
+    let arrived = false;
+    for (const [, alert] of alerts) {
+      const key = arrivalKey(alert);
+      current.add(key);
+      if (alert.acknowledged) continue;
+      open = true;
+      arrived ||= !this.seen.has(key);
+    }
+    if (arrived) this.arrivals++;
+    this.seen = current;
+    this.last = alerts;
+    this.lastKey = open ? String(this.arrivals) : undefined;
+    return this.lastKey;
   }
-  return open && newest ? `${newest.id}@${newest.createdAt}` : undefined;
 }

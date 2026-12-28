@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { alarmsPulseKey } from './alert-pulse';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { AlarmsPulse } from './alert-pulse';
 
 const alert = (
   id: string,
@@ -10,33 +10,49 @@ const alert = (
   { id, createdAt, acknowledged }
 ];
 
-describe('alarmsPulseKey', () => {
+describe('AlarmsPulse', () => {
+  let pulse: AlarmsPulse;
+  beforeEach(() => {
+    pulse = new AlarmsPulse();
+  });
+
   it('is undefined without alerts', () => {
-    expect(alarmsPulseKey([])).toBeUndefined();
+    expect(pulse.key([])).toBeUndefined();
   });
 
   it('is undefined while every alert is acknowledged', () => {
     expect(
-      alarmsPulseKey([alert('a', 1, true), alert('b', 2, true)])
+      pulse.key([alert('a', 1, true), alert('b', 2, true)])
     ).toBeUndefined();
   });
 
-  it('changes when a new alert comes in', () => {
-    const before = alarmsPulseKey([alert('a', 1)]);
-    const after = alarmsPulseKey([alert('a', 1), alert('b', 2)]);
+  it('changes when a new alert comes in, whatever its timestamp', () => {
+    const before = pulse.key([alert('a', 5)]);
     expect(before).toBeDefined();
-    expect(after).not.toBe(before);
+    expect(pulse.key([alert('a', 5), alert('b', 5)])).not.toBe(before);
+    const later = pulse.key([alert('a', 5), alert('b', 5)]);
+    expect(pulse.key([alert('a', 5), alert('b', 5), alert('c', 1)])).not.toBe(
+      later
+    );
   });
 
   it('stays the same when an alert is acknowledged and another is open', () => {
-    const before = alarmsPulseKey([alert('a', 1), alert('b', 2)]);
-    const after = alarmsPulseKey([alert('a', 1), alert('b', 2, true)]);
-    expect(after).toBe(before);
+    const before = pulse.key([alert('a', 1), alert('b', 2)]);
+    expect(pulse.key([alert('a', 1), alert('b', 2, true)])).toBe(before);
+  });
+
+  it('stays the same when the newest alert is cleared and an older is open', () => {
+    const before = pulse.key([alert('a', 1), alert('b', 2)]);
+    expect(pulse.key([alert('a', 1)])).toBe(before);
   });
 
   it('changes when the same alert is raised again', () => {
-    expect(alarmsPulseKey([alert('a', 1)])).not.toBe(
-      alarmsPulseKey([alert('a', 5)])
-    );
+    const before = pulse.key([alert('a', 1)]);
+    expect(pulse.key([alert('a', 5)])).not.toBe(before);
+  });
+
+  it('does not change for an alert that arrives acknowledged', () => {
+    const before = pulse.key([alert('a', 1)]);
+    expect(pulse.key([alert('a', 1), alert('b', 2, true)])).toBe(before);
   });
 });
