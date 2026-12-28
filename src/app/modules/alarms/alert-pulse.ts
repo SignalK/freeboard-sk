@@ -22,11 +22,9 @@ const arrivalKey = (alert: PulsedAlert): string =>
   `${alert.id}@${alert.createdAt}`;
 
 /**
- * What the Alarms button pulses for. `key()` is `undefined` while every
- * alert is acknowledged, and otherwise changes each time an unacknowledged
- * alert comes in (a new alert, or one raised again) or rises in priority,
- * so the button pulses again for each of those and not when the crew
- * acknowledge or clear one, or an alert eases.
+ * Counts arrivals rather than keying on the newest alert: an alert can come
+ * in with an older timestamp, keeps its identity when it escalates, and
+ * clearing the newest must not pulse for an older one still open.
  */
 export class AlarmsPulse {
   private severities = new Map<string, number>();

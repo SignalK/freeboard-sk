@@ -17,6 +17,14 @@ const alert = (
   }
 ] => [`notifications.${id}`, { id, createdAt, priority, acknowledged }];
 
+const expectPulsedAgain = (
+  before: string | undefined,
+  after: string | undefined
+): void => {
+  expect(after).toBeDefined();
+  expect(after).not.toBe(before);
+};
+
 describe('AlarmsPulse', () => {
   let pulse: AlarmsPulse;
   beforeEach(() => {
@@ -36,10 +44,11 @@ describe('AlarmsPulse', () => {
   it('changes when a new alert comes in, whatever its timestamp', () => {
     const before = pulse.key([alert('a', 5)]);
     expect(before).toBeDefined();
-    expect(pulse.key([alert('a', 5), alert('b', 5)])).not.toBe(before);
+    expectPulsedAgain(before, pulse.key([alert('a', 5), alert('b', 5)]));
     const later = pulse.key([alert('a', 5), alert('b', 5)]);
-    expect(pulse.key([alert('a', 5), alert('b', 5), alert('c', 1)])).not.toBe(
-      later
+    expectPulsedAgain(
+      later,
+      pulse.key([alert('a', 5), alert('b', 5), alert('c', 1)])
     );
   });
 
@@ -55,7 +64,7 @@ describe('AlarmsPulse', () => {
 
   it('changes when the same alert is raised again', () => {
     const before = pulse.key([alert('a', 1)]);
-    expect(pulse.key([alert('a', 5)])).not.toBe(before);
+    expectPulsedAgain(before, pulse.key([alert('a', 5)]));
   });
 
   it('does not change for an alert that arrives acknowledged', () => {
@@ -65,8 +74,9 @@ describe('AlarmsPulse', () => {
 
   it('changes when an unacknowledged alert rises in priority', () => {
     const before = pulse.key([alert('a', 1, false, ALARM_STATE.warn)]);
-    expect(pulse.key([alert('a', 1, false, ALARM_STATE.alarm)])).not.toBe(
-      before
+    expectPulsedAgain(
+      before,
+      pulse.key([alert('a', 1, false, ALARM_STATE.alarm)])
     );
   });
 
@@ -75,9 +85,10 @@ describe('AlarmsPulse', () => {
       alert('a', 1),
       alert('b', 2, true, ALARM_STATE.alert)
     ]);
-    expect(
+    expectPulsedAgain(
+      before,
       pulse.key([alert('a', 1), alert('b', 2, false, ALARM_STATE.warn)])
-    ).not.toBe(before);
+    );
   });
 
   it('stays the same when an alert drops in priority', () => {
