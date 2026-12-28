@@ -68,6 +68,7 @@ import {
   CourseSettingsModal,
   NotificationManager,
   alertTier,
+  alarmsPulseKey,
   MobService,
   CourseService,
   SettingsFacade,
@@ -714,6 +715,7 @@ export class AppComponent {
     const interacting = this.isInteracting();
     const northUp = this.viewNorthUp();
     const follows = this.app.activePaneFollows();
+    const pulseKey = alarmsPulseKey(this.notiMgr.alerts());
     const items: ToolbarItem[] = [
       {
         id: 'alarms',
@@ -722,7 +724,8 @@ export class AppComponent {
         tooltip: 'Alarms',
         buttonClass: 'button-warn',
         badge: this.notiMgr.alerts().length,
-        pulse: this.notiMgr.alerts().some(([, a]) => !a.acknowledged),
+        pulse: pulseKey !== undefined,
+        pulseKey,
         action: () => this.toggleAlertList(true)
       },
       {

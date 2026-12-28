@@ -167,6 +167,9 @@ const TONE_ICON_CLASS: Record<ToolbarTone, string> = {
           <ng-container
             *ngTemplateOutlet="icon; context: { $implicit: item }"
           ></ng-container>
+          <ng-container
+            *ngTemplateOutlet="halo; context: { $implicit: item }"
+          ></ng-container>
         </button>
       } @else {
         <button
@@ -192,7 +195,19 @@ const TONE_ICON_CLASS: Record<ToolbarTone, string> = {
           <ng-container
             *ngTemplateOutlet="icon; context: { $implicit: item }"
           ></ng-container>
+          <ng-container
+            *ngTemplateOutlet="halo; context: { $implicit: item }"
+          ></ng-container>
         </button>
+      }
+    </ng-template>
+
+    <!-- A new pulseKey makes a new element, which plays the pulse again. -->
+    <ng-template #halo let-item>
+      @if (item.pulse) {
+        @for (key of [item.pulseKey ?? '']; track key) {
+          <span class="pulse-halo" aria-hidden="true"></span>
+        }
       }
     </ng-template>
 
@@ -237,18 +252,31 @@ const TONE_ICON_CLASS: Record<ToolbarTone, string> = {
         color: var(--toolbar-button-fg) !important;
       }
       .pulse {
-        animation: toolbar-pulse 1.2s ease-in-out infinite;
+        outline: 3px solid rgb(244, 67, 54);
+        outline-offset: 2px;
+      }
+      /* Only opacity and transform are animated, so the compositor runs the
+         pulse without repainting the page. It plays a few times and then
+         rests on the outline: an alert left standing for days must not keep
+         a Raspberry Pi drawing 60 frames a second. */
+      .pulse-halo {
+        position: absolute;
+        inset: 0;
+        border-radius: 50%;
+        box-shadow: 0 0 0 6px rgba(244, 67, 54, 0.5);
+        opacity: 0;
+        pointer-events: none;
+        animation: toolbar-pulse 1.2s ease-in-out 8;
       }
       @keyframes toolbar-pulse {
         50% {
+          opacity: 1;
           transform: scale(1.15);
-          box-shadow: 0 0 0 6px rgba(244, 67, 54, 0.5);
         }
       }
       @media (prefers-reduced-motion: reduce) {
-        .pulse {
-          animation: none;
-          outline: 3px solid rgb(244, 67, 54);
+        .pulse-halo {
+          display: none;
         }
       }
       .toolbarItem {

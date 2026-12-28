@@ -8,3 +8,4 @@ export * from './anchor.service';
 export * from './mob.service';
 export * from './alert-tier';
 export * from './alert-text';
+export * from './alert-pulse';

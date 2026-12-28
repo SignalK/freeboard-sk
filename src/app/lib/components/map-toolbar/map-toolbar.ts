@@ -37,8 +37,13 @@ export interface ToolbarItem {
   disabled?: boolean;
   /** Count shown on the button. A hidden item with a badge puts a dot on the overflow button. */
   badge?: number;
-  /** The button pulses: something behind it has not been dealt with yet. */
+  /** The button is ringed: something behind it has not been dealt with yet. */
   pulse?: boolean;
+  /**
+   * While `pulse` is on, the ring pulses for a few seconds when it comes on
+   * and again each time this value changes, e.g. on every new alert.
+   */
+  pulseKey?: string;
   /** Opens this menu (a submenu when the item is in the overflow menu). */
   menu?: MatMenuPanel;
   action?: () => void;
@@ -116,6 +121,7 @@ const COMPARED_KEYS = [
   'disabled',
   'badge',
   'pulse',
+  'pulseKey',
   'menu',
   'overflowAnchor',
   'pinned',
