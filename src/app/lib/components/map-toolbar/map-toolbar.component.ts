@@ -258,11 +258,20 @@ const TONE_ICON_CLASS: Record<ToolbarTone, string> = {
       /* Only opacity and transform are animated, so the compositor runs the
          pulse without repainting the page. It plays a few times and then
          rests on the outline: an alert left standing for days must not keep
-         a Raspberry Pi drawing 60 frames a second. */
+         a Raspberry Pi drawing 60 frames a second. Material projects it into
+         the button's label, which is positioned and only icon-sized, so it is
+         centred there at the 40 px FAB size. */
       .pulse-halo {
         position: absolute;
-        inset: 0;
-        border-radius: 50%;
+        top: 50%;
+        left: 50%;
+        width: 40px;
+        height: 40px;
+        margin: -20px 0 0 -20px;
+        border-radius: var(
+          --mat-fab-small-container-shape,
+          var(--mat-sys-corner-medium)
+        );
         box-shadow: 0 0 0 6px rgba(244, 67, 54, 0.5);
         opacity: 0;
         pointer-events: none;
