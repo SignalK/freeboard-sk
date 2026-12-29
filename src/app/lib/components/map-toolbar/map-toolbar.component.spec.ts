@@ -189,6 +189,35 @@ describe('MapToolbarComponent', () => {
     expect(c.style.getPropertyValue('--toolbar-button-bg')).toBe('');
   });
 
+  it('rings a pulsing button, and pulses it again for a new pulse key', () => {
+    mount([item('a', { pulse: true, pulseKey: 'one' }), item('b')]);
+    const halo = () => buttons()[0].querySelector('.pulse-halo');
+    const first = halo();
+    expect(buttons()[0].classList).toContain('pulse');
+    expect(first).not.toBeNull();
+    expect(buttons()[1].querySelector('.pulse-halo')).toBeNull();
+
+    fixture.componentRef.setInput('items', [
+      item('a', { pulse: true, pulseKey: 'one', badge: 2 }),
+      item('b')
+    ]);
+    fixture.detectChanges();
+    expect(halo()).toBe(first);
+
+    fixture.componentRef.setInput('items', [
+      item('a', { pulse: true, pulseKey: 'two' }),
+      item('b')
+    ]);
+    fixture.detectChanges();
+    expect(halo()).not.toBeNull();
+    expect(halo()).not.toBe(first);
+
+    fixture.componentRef.setInput('items', [item('a'), item('b')]);
+    fixture.detectChanges();
+    expect(buttons()[0].classList).not.toContain('pulse');
+    expect(halo()).toBeNull();
+  });
+
   it('exposes a pressed toggle and the badge count to screen readers', () => {
     mount([item('a', { pressed: true, badge: 3 }), item('b')]);
     fitSlots(2);

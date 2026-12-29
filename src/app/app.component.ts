@@ -68,6 +68,7 @@ import {
   CourseSettingsModal,
   NotificationManager,
   alertTier,
+  AlarmsPulse,
   MobService,
   CourseService,
   SettingsFacade,
@@ -356,6 +357,7 @@ export class AppComponent {
   protected mapInteract = inject(FBMapInteractService);
   protected anchor = inject(AnchorService);
   protected notiMgr = inject(NotificationManager);
+  private readonly alarmsPulse = new AlarmsPulse();
   private mob = inject(MobService);
   protected course = inject(CourseService);
   protected stream = inject(SKStreamFacade);
@@ -714,6 +716,7 @@ export class AppComponent {
     const interacting = this.isInteracting();
     const northUp = this.viewNorthUp();
     const follows = this.app.activePaneFollows();
+    const pulseKey = this.alarmsPulse.key(this.notiMgr.alerts());
     const items: ToolbarItem[] = [
       {
         id: 'alarms',
@@ -722,7 +725,8 @@ export class AppComponent {
         tooltip: 'Alarms',
         buttonClass: 'button-warn',
         badge: this.notiMgr.alerts().length,
-        pulse: this.notiMgr.alerts().some(([, a]) => !a.acknowledged),
+        pulse: pulseKey !== undefined,
+        pulseKey,
         action: () => this.toggleAlertList(true)
       },
       {
