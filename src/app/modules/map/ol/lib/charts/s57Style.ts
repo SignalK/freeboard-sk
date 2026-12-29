@@ -853,7 +853,11 @@ export class S57Style {
     ) {
       // An edge between two depth areas, DRVAL1 the shallow side's depth and
       // DRVAL2 the deep side's: the safety contour runs along it when it lies
-      // between them.
+      // between them. Unlike DEPCNT02's DRVAL1 <= safety contour, DRVAL1 must
+      // be shallower: an edge whose shallow side is already at the safety
+      // contour (a 20 m ring in a 10 to 20 m area, for a 10 m contour) is the
+      // contour of its deep side. An edge with a single depth is the safety
+      // contour at that depth.
       if (featureProperties['DRVAL1']) {
         drval1 = parseFloat(featureProperties['DRVAL1']);
       }
@@ -861,7 +865,10 @@ export class S57Style {
         ? parseFloat(featureProperties['DRVAL2'])
         : drval1;
       depth_value = drval1;
-      safe = drval1 < safeContour && drval2 >= safeContour;
+      safe =
+        drval2 === drval1
+          ? drval1 === safeContour
+          : drval1 < safeContour && drval2 >= safeContour;
     } else {
       if (featureProperties['VALDCO']) {
         valdco = parseFloat(featureProperties['VALDCO']);
@@ -877,8 +884,8 @@ export class S57Style {
     if (featureProperties['QUAPOS']) {
       quapos = parseFloat(featureProperties['QUAPOS']);
     }
-    // QUAPOS 3 to 9: a position not surveyed or not reliable.
-    const approximate = quapos !== undefined && quapos > 2 && quapos < 10;
+    // QUAPOS 2 to 9: a position unsurveyed or not reliable.
+    const approximate = quapos !== undefined && quapos >= 2 && quapos < 10;
     if (safe) {
       retval.push(approximate ? 'LS(DASH,2,DEPSC)' : 'LS(SOLD,2,DEPSC)');
     } else {

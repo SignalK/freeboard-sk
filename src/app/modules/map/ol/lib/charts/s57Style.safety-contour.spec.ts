@@ -38,7 +38,7 @@ const depthArea = (drval1: number, drval2: number) =>
     ])
   });
 
-const edge = (drval1: number, drval2: number, quapos?: number) =>
+const edge = (drval1: number, drval2?: number, quapos?: number) =>
   new Feature({
     OBJL: DEPARE,
     DRVAL1: drval1,
@@ -116,15 +116,27 @@ describe('S-57 safety contour on depth area edges', () => {
 
   it('dashes a contour only where QUAPOS says its position is approximate', () => {
     const { draw } = chart(10, BANDS);
-    for (const quapos of [undefined, 1, 2, 10, 11]) {
+    for (const quapos of [undefined, 1, 10, 11]) {
       expect(draw(edge(-5, 10, quapos))).toEqual([SAFETY_CONTOUR]);
       expect(draw(contour(10, quapos))).toEqual([SAFETY_CONTOUR]);
       expect(draw(contour(20, quapos))).toEqual([CONTOUR]);
     }
-    for (const quapos of [3, 4, 9]) {
+    for (const quapos of [2, 3, 4, 9]) {
       expect(draw(edge(-5, 10, quapos))).toEqual([APPROXIMATE_SAFETY_CONTOUR]);
       expect(draw(contour(10, quapos))).toEqual([APPROXIMATE_SAFETY_CONTOUR]);
       expect(draw(contour(20, quapos))).toEqual([APPROXIMATE_CONTOUR]);
     }
+  });
+
+  it('draws an edge with a single depth as the safety contour at that depth', () => {
+    const { draw } = chart(10, BANDS);
+    expect(draw(edge(10))).toEqual([SAFETY_CONTOUR]);
+    expect(draw(edge(10, 10))).toEqual([SAFETY_CONTOUR]);
+    expect(draw(edge(20))).toEqual([CONTOUR]);
+  });
+
+  it('draws an edge whose shallow side is at the safety contour as a plain contour', () => {
+    const { draw } = chart(10, BANDS);
+    expect(draw(edge(10, 20))).toEqual([CONTOUR]);
   });
 });
