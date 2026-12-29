@@ -161,7 +161,7 @@ export function symbolInstruction(
 
 // The next safe contour starts deeper than any chart's and moves up to the
 // shallowest contour at or below the safety depth among the features drawn.
-const NO_SAFE_CONTOUR = 1000;
+const NO_SAFE_CONTOUR = Infinity;
 
 export class S57Style {
   private s57Service: S57Service;

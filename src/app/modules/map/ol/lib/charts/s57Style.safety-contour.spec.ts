@@ -152,6 +152,10 @@ describe('S-57 safety contour on depth area edges', () => {
     const { draw } = chart(10, BANDS);
     expect(draw(edge(10, 20))).toEqual([CONTOUR]);
   });
+  it('draws no contour as the safety contour before one is found', () => {
+    const { draw } = chart(1500, []);
+    expect(draw(contour(1000))).toEqual([CONTOUR]);
+  });
 });
 
 describe('S-57 safety contour display', () => {
