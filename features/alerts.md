@@ -40,10 +40,11 @@ Alarms list to see its details, where the place has its own **Location** line.
 ## The Alarms button
 
 The red **Alarms** button at the top of the left toolbar shows how many alerts
-are active, and pulses while any of them is unacknowledged. With reduced
-motion turned on in your operating system, it shows a red outline instead.
-Press it to open the Alarms list, which shows every alert, whatever its
-priority, and lets you raise a Person Overboard alarm.
+are active. It pulses for about ten seconds when a new alert arrives or an
+alert gets more serious, and keeps a red ring around it while any alert is
+unacknowledged. With reduced motion turned on in your operating system, it
+shows the ring without the pulse. Press it to open the Alarms list, which shows
+every alert, whatever its priority, and lets you raise a Person Overboard alarm.
 
 ## Mute, acknowledge and dismiss
 
