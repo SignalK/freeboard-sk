@@ -28,7 +28,7 @@
       "signalk-resource-template-manager",
       "signalk-instrument-widgets",
       "signalk-history-widgets",
-      "signalk-basic-tide-widgets",
+      "signalk-tides",
       "signalk-activecaptain-structured",
       "signalk-symbol-manager",
       "@signalk/open-meteo-provider",
