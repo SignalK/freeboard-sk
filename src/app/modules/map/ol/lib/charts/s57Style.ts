@@ -1363,32 +1363,20 @@ export class S57Style {
     }
   }
 
-  private updateSafeContour(feature: FeatureLike): number {
-    this.nextSafeContour();
+  private updateSafeContour(feature: FeatureLike): void {
+    const depth = this.depthOrder(feature);
+    if (
+      depth >= this.s57Service.options.safetyDepth &&
+      depth < this.nextSafeContour()
+    ) {
+      this.selectedSafeContour = depth;
+      this.safeContourChanged();
+    }
+  }
+
+  private depthOrder(feature: FeatureLike): number {
     const properties = feature.getProperties();
-    if (properties['DRVAL1']) {
-      const drval1 = properties['DRVAL1'];
-      if (
-        drval1 >= this.s57Service.options.safetyDepth &&
-        drval1 < this.selectedSafeContour
-      ) {
-        this.selectedSafeContour = drval1;
-        this.safeContourChanged();
-      }
-      return drval1;
-    }
-    if (properties['VALDCO']) {
-      const valdco = properties['VALDCO'];
-      if (
-        valdco >= this.s57Service.options.safetyDepth &&
-        valdco < this.selectedSafeContour
-      ) {
-        this.selectedSafeContour = valdco;
-        this.safeContourChanged();
-      }
-      return valdco;
-    }
-    return 0;
+    return properties['DRVAL1'] || properties['VALDCO'] || 0;
   }
 
   public renderOrder = (
@@ -1397,11 +1385,8 @@ export class S57Style {
   ): number => {
     const l1 = this.layerOrder(feature1);
     const l2 = this.layerOrder(feature2);
-    // updateSafeContour moves the next safe contour from inside the sort; a
-    // tile styled before it moved is styled again through
-    // onSafeContourChange.
-    const o1 = this.updateSafeContour(feature1);
-    const o2 = this.updateSafeContour(feature2);
+    const o1 = this.depthOrder(feature1);
+    const o2 = this.depthOrder(feature2);
     const lupIndex1 = this.lookupIndex(feature1);
     const lupIndex2 = this.lookupIndex(feature2);
 
@@ -1446,6 +1431,10 @@ export class S57Style {
     resolution: number
   ): Style[] | undefined => {
     this.currentResolution = resolution;
+    // Every feature a tile draws is styled, also in a tile of one feature,
+    // which OpenLayers does not sort; a tile styled before the next safe
+    // contour moved is styled again through onSafeContourChange.
+    this.updateSafeContour(feature);
     const lupIndex = this.lookupIndex(feature);
     if (lupIndex >= 0) {
       const lup = this.s57Service.getLookup(lupIndex);

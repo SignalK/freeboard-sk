@@ -27,7 +27,7 @@ const APPROXIMATE_CONTOUR = 'LS(DASH,1,DEPCN)';
 
 type Internals = {
   GetCSDEPCNT02: (f: Feature) => string[];
-  updateSafeContour: (f: Feature) => number;
+  updateSafeContour: (f: Feature) => void;
 };
 
 const line = () =>
@@ -207,6 +207,16 @@ describe('S-57 safety contour display', () => {
   it('shows a depth area edge that is the safety contour', () => {
     expect(service.options.otherLayers).not.toContain('DEPARE');
     expect(drawn(edge(-5, 10))?.length).toBeGreaterThan(0);
+  });
+
+  it('finds the safety contour from a tile holding a single contour', () => {
+    const style = new S57Style(service);
+    const only = contour(20);
+    only.set('layer', 'DEPCNT');
+    style.getStyle(only, 1);
+    expect((style as unknown as Internals).GetCSDEPCNT02(contour(20))).toEqual([
+      SAFETY_CONTOUR
+    ]);
   });
 
   it('leaves other depth area edges to the layer setting', () => {
