@@ -1,9 +1,22 @@
-import { expect, describe, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting
+} from '@angular/common/http/testing';
+import { beforeEach, expect, describe, it } from 'vitest';
 import { Feature } from 'ol';
 import LineString from 'ol/geom/LineString';
 import Polygon from 'ol/geom/Polygon';
 import { S57Style } from './s57Style';
-import { S57Service } from './s57.service';
+import { DefaultOptions, S57Service } from './s57.service';
+
+const chartSymbolsXml = readFileSync(
+  resolve(process.cwd(), 'src/assets/s57/chartsymbols.xml'),
+  'utf8'
+);
 
 const DEPARE = 42;
 const DEPCNT = 43;
@@ -138,5 +151,41 @@ describe('S-57 safety contour on depth area edges', () => {
   it('draws an edge whose shallow side is at the safety contour as a plain contour', () => {
     const { draw } = chart(10, BANDS);
     expect(draw(edge(10, 20))).toEqual([CONTOUR]);
+  });
+});
+
+describe('S-57 safety contour display', () => {
+  let service: S57Service;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+    service = TestBed.inject(S57Service);
+    service.init({ ...DefaultOptions, safetyDepth: 10 });
+    service.fetchSymbols();
+    TestBed.inject(HttpTestingController)
+      .expectOne('assets/s57/chartsymbols.xml')
+      .flush(chartSymbolsXml);
+  });
+
+  const drawn = (feature: Feature) => {
+    feature.set('layer', 'DEPARE');
+    const style = new S57Style(service);
+    for (const [drval1, drval2] of BANDS) {
+      (style as unknown as Internals).updateSafeContour(
+        depthArea(drval1, drval2)
+      );
+    }
+    return style.getStyle(feature, 1);
+  };
+
+  it('shows a depth area edge that is the safety contour', () => {
+    expect(service.options.otherLayers).not.toContain('DEPARE');
+    expect(drawn(edge(-5, 10))?.length).toBeGreaterThan(0);
+  });
+
+  it('leaves other depth area edges to the layer setting', () => {
+    expect(drawn(edge(10, 20))).toBeUndefined();
   });
 });

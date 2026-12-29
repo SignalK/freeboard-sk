@@ -830,26 +830,33 @@ export class S57Style {
 
   //https://github.com/OpenCPN/OpenCPN/blob/c2ffb36ebca8c3777f03ea4d42e24f897aa62609/libs/s52plib/src/s52cnsy.cpp#L4295
   private GetCSDEPCNT02(feature: FeatureLike): string[] {
-    //let rulestring: string = null;
     const featureProperties = feature.getProperties();
-    const geometry = feature.getGeometry();
-    const retval: string[] = [];
-
-    const safeContour = this.nextSafeContour();
-    let safe: boolean;
-    let drval1 = 0;
-    let depth_value = -1;
-    let valdco: number;
-    let quapos: number | undefined;
-    let objl = 0;
-
-    if (featureProperties['OBJL']) {
-      objl = parseInt(featureProperties['OBJL']);
+    const { depth, safe } = this.contourDepth(feature);
+    if (!safe && depth < this.s57Service.options.safetyDepth) {
+      return ['LS(SOLD,1,DEPCN)'];
     }
+
+    const quapos = featureProperties['QUAPOS']
+      ? parseFloat(featureProperties['QUAPOS'])
+      : undefined;
+    // QUAPOS 2 to 9: a position unsurveyed or not reliable.
+    const approximate = quapos !== undefined && quapos >= 2 && quapos < 10;
+    if (safe) {
+      return [approximate ? 'LS(DASH,2,DEPSC)' : 'LS(SOLD,2,DEPSC)'];
+    }
+    return [approximate ? 'LS(DASH,1,DEPCN)' : 'LS(SOLD,1,DEPCN)'];
+  }
+
+  private contourDepth(feature: FeatureLike): { depth: number; safe: boolean } {
+    const featureProperties = feature.getProperties();
+    const safeContour = this.nextSafeContour();
+    const objl = featureProperties['OBJL']
+      ? parseInt(featureProperties['OBJL'])
+      : 0;
 
     if (
       DEPARE === objl &&
-      s52GeometryType(geometry?.getType()) === GeometryType.LINES
+      s52GeometryType(feature.getGeometry()?.getType()) === GeometryType.LINES
     ) {
       // An edge between two depth areas, DRVAL1 the shallow side's depth and
       // DRVAL2 the deep side's: the safety contour runs along it when it lies
@@ -858,41 +865,23 @@ export class S57Style {
       // contour (a 20 m ring in a 10 to 20 m area, for a 10 m contour) is the
       // contour of its deep side. An edge with a single depth is the safety
       // contour at that depth.
-      if (featureProperties['DRVAL1']) {
-        drval1 = parseFloat(featureProperties['DRVAL1']);
-      }
+      const drval1 = featureProperties['DRVAL1']
+        ? parseFloat(featureProperties['DRVAL1'])
+        : 0;
       const drval2 = featureProperties['DRVAL2']
         ? parseFloat(featureProperties['DRVAL2'])
         : drval1;
-      depth_value = drval1;
-      safe =
+      const safe =
         drval2 === drval1
           ? drval1 === safeContour
           : drval1 < safeContour && drval2 >= safeContour;
-    } else {
-      if (featureProperties['VALDCO']) {
-        valdco = parseFloat(featureProperties['VALDCO']);
-        depth_value = valdco;
-      }
-      safe = depth_value === safeContour;
-    }
-    if (!safe && depth_value < this.s57Service.options.safetyDepth) {
-      retval.push('LS(SOLD,1,DEPCN)');
-      return retval;
+      return { depth: drval1, safe };
     }
 
-    if (featureProperties['QUAPOS']) {
-      quapos = parseFloat(featureProperties['QUAPOS']);
-    }
-    // QUAPOS 2 to 9: a position unsurveyed or not reliable.
-    const approximate = quapos !== undefined && quapos >= 2 && quapos < 10;
-    if (safe) {
-      retval.push(approximate ? 'LS(DASH,2,DEPSC)' : 'LS(SOLD,2,DEPSC)');
-    } else {
-      retval.push(approximate ? 'LS(DASH,1,DEPCN)' : 'LS(SOLD,1,DEPCN)');
-    }
-
-    return retval;
+    const depth = featureProperties['VALDCO']
+      ? parseFloat(featureProperties['VALDCO'])
+      : -1;
+    return { depth, safe: depth === safeContour };
   }
 
   // A changed safety depth has its own next safe contour, found again from
@@ -1451,7 +1440,8 @@ export class S57Style {
         lup.displayCategory === DisplayCategory.DISPLAYBASE ||
         lup.displayCategory === DisplayCategory.STANDARD ||
         lup.displayCategory === DisplayCategory.MARINERS_STANDARD ||
-        this.s57Service.options.otherLayers.includes(lup.name)
+        this.s57Service.options.otherLayers.includes(lup.name) ||
+        this.isSafetyContour(lup, feature)
       ) {
         const styles = this.getStylesFromRules(lup, feature);
         if (lup.name === 'LIGHTS') {
@@ -1462,6 +1452,15 @@ export class S57Style {
     }
     return undefined;
   };
+
+  // S-52 shows the safety contour in Display Base, whatever the category of
+  // the contour or depth area edge it runs along.
+  private isSafetyContour(lup: Lookup, feature: FeatureLike): boolean {
+    return (
+      lup.instruction.includes('CS(DEPCNT02)') &&
+      this.contourDepth(feature).safe
+    );
+  }
 
   // The sector and the description of a light, which S-52 draws beside the
   // flare that LIGHTS05 picks. Built per call: their size is in screen
