@@ -838,11 +838,7 @@ export class S57Style {
   //https://github.com/OpenCPN/OpenCPN/blob/c2ffb36ebca8c3777f03ea4d42e24f897aa62609/libs/s52plib/src/s52cnsy.cpp#L4295
   private GetCSDEPCNT02(feature: FeatureLike): string[] {
     const featureProperties = feature.getProperties();
-    const { depth, safe } = this.contourDepth(feature);
-    if (!safe && depth < this.s57Service.options.safetyDepth) {
-      return ['LS(SOLD,1,DEPCN)'];
-    }
-
+    const safe = this.isSafeContour(feature);
     const quapos = featureProperties['QUAPOS']
       ? parseFloat(featureProperties['QUAPOS'])
       : undefined;
@@ -854,7 +850,7 @@ export class S57Style {
     return [approximate ? 'LS(DASH,1,DEPCN)' : 'LS(SOLD,1,DEPCN)'];
   }
 
-  private contourDepth(feature: FeatureLike): { depth: number; safe: boolean } {
+  private isSafeContour(feature: FeatureLike): boolean {
     const featureProperties = feature.getProperties();
     const safeContour = this.nextSafeContour();
     const objl = featureProperties['OBJL']
@@ -878,17 +874,15 @@ export class S57Style {
       const drval2 = featureProperties['DRVAL2']
         ? parseFloat(featureProperties['DRVAL2'])
         : drval1;
-      const safe =
-        drval2 === drval1
-          ? drval1 === safeContour
-          : drval1 < safeContour && drval2 >= safeContour;
-      return { depth: drval1, safe };
+      return drval2 === drval1
+        ? drval1 === safeContour
+        : drval1 < safeContour && drval2 >= safeContour;
     }
 
     const depth = featureProperties['VALDCO']
       ? parseFloat(featureProperties['VALDCO'])
       : -1;
-    return { depth, safe: depth === safeContour };
+    return depth === safeContour;
   }
 
   private safeContourChanged() {
@@ -1477,8 +1471,7 @@ export class S57Style {
   // the contour or depth area edge it runs along.
   private isSafetyContour(lup: Lookup, feature: FeatureLike): boolean {
     return (
-      lup.instruction.includes('CS(DEPCNT02)') &&
-      this.contourDepth(feature).safe
+      lup.instruction.includes('CS(DEPCNT02)') && this.isSafeContour(feature)
     );
   }
 

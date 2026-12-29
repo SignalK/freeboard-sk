@@ -138,6 +138,7 @@ describe('S-57 safety contour on depth area edges', () => {
       expect(draw(edge(-5, 10, quapos))).toEqual([APPROXIMATE_SAFETY_CONTOUR]);
       expect(draw(contour(10, quapos))).toEqual([APPROXIMATE_SAFETY_CONTOUR]);
       expect(draw(contour(20, quapos))).toEqual([APPROXIMATE_CONTOUR]);
+      expect(draw(contour(5, quapos))).toEqual([APPROXIMATE_CONTOUR]);
     }
   });
 
