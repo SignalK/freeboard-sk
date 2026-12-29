@@ -167,6 +167,13 @@ export class S57Style {
   private s57Service: S57Service;
   private selectedSafeContour = NO_SAFE_CONTOUR;
   private safeContourDepth = NaN;
+  private safeContourChangePending = false;
+  /**
+   * Called once the next safe contour has moved. OpenLayers sorts, styles and
+   * keeps each tile on its own, so a tile styled before another tile moved
+   * the contour must be styled again.
+   */
+  public onSafeContourChange?: () => void;
   private currentResolution = 0;
   private instructionMatch = new RegExp('([A-Z][A-Z])\\((.*)\\)');
   private textStyleConfigCache = new Map<string, TextStyleConfig>();
@@ -884,6 +891,17 @@ export class S57Style {
     return { depth, safe: depth === safeContour };
   }
 
+  private safeContourChanged() {
+    if (this.safeContourChangePending || !this.onSafeContourChange) {
+      return;
+    }
+    this.safeContourChangePending = true;
+    setTimeout(() => {
+      this.safeContourChangePending = false;
+      this.onSafeContourChange?.();
+    });
+  }
+
   // A changed safety depth has its own next safe contour, found again from
   // the features drawn after the change.
   private nextSafeContour(): number {
@@ -1361,6 +1379,7 @@ export class S57Style {
         drval1 < this.selectedSafeContour
       ) {
         this.selectedSafeContour = drval1;
+        this.safeContourChanged();
       }
       return drval1;
     }
@@ -1371,6 +1390,7 @@ export class S57Style {
         valdco < this.selectedSafeContour
       ) {
         this.selectedSafeContour = valdco;
+        this.safeContourChanged();
       }
       return valdco;
     }
@@ -1383,9 +1403,9 @@ export class S57Style {
   ): number => {
     const l1 = this.layerOrder(feature1);
     const l2 = this.layerOrder(feature2);
-    // TODO: updateSafeContour has side effects inside a sort comparator,
-    // making selectedSafeContour depend on sort traversal order.
-    // Proper fix: compute safe contour in a pre-render pass over all features.
+    // updateSafeContour moves the next safe contour from inside the sort; a
+    // tile styled before it moved is styled again through
+    // onSafeContourChange.
     const o1 = this.updateSafeContour(feature1);
     const o2 = this.updateSafeContour(feature2);
     const lupIndex1 = this.lookupIndex(feature1);

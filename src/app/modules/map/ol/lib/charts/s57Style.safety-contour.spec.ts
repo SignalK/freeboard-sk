@@ -6,7 +6,7 @@ import {
   HttpTestingController,
   provideHttpClientTesting
 } from '@angular/common/http/testing';
-import { beforeEach, expect, describe, it } from 'vitest';
+import { afterEach, beforeEach, expect, describe, it, vi } from 'vitest';
 import { Feature } from 'ol';
 import LineString from 'ol/geom/LineString';
 import Polygon from 'ol/geom/Polygon';
@@ -155,6 +155,25 @@ describe('S-57 safety contour on depth area edges', () => {
   it('draws no contour as the safety contour before one is found', () => {
     const { draw } = chart(1500, []);
     expect(draw(contour(1000))).toEqual([CONTOUR]);
+  });
+
+  describe('when the next safe contour moves', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('asks once for the tiles to be styled again', () => {
+      const { style } = chart(10, []);
+      const restyle = vi.fn();
+      (style as unknown as S57Style).onSafeContourChange = restyle;
+      style.updateSafeContour(depthArea(20, 30));
+      style.updateSafeContour(depthArea(10, 20));
+      vi.runAllTimers();
+      expect(restyle).toHaveBeenCalledTimes(1);
+
+      style.updateSafeContour(depthArea(20, 30));
+      vi.runAllTimers();
+      expect(restyle).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
