@@ -28,6 +28,7 @@ import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 
 const DRGARE = 46; // Dredged area
 const DEPARE = 42; // Depth Area
+const DEPCNT = 43; // Depth contour
 
 /**
  * Where an area's symbol is drawn: a point inside each of its polygons,
@@ -159,9 +160,30 @@ export function symbolInstruction(
     : { name };
 }
 
+// A depth attribute's value, 0 included; undefined where the feature has none.
+function depthAttribute(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  const depth = typeof value === 'number' ? value : parseFloat(String(value));
+  return Number.isNaN(depth) ? undefined : depth;
+}
+
+// The next safe contour starts deeper than any chart's and moves up to the
+// shallowest contour at or below the safety depth among the features drawn.
+const NO_SAFE_CONTOUR = Infinity;
+
 export class S57Style {
   private s57Service: S57Service;
-  private selectedSafeContour = 1000;
+  private selectedSafeContour = NO_SAFE_CONTOUR;
+  private safeContourDepth = NaN;
+  private safeContourChangePending = false;
+  /**
+   * Called once the next safe contour has moved. OpenLayers sorts, styles and
+   * keeps each tile on its own, so a tile styled before another tile moved
+   * the contour must be styled again.
+   */
+  public onSafeContourChange?: () => void;
   private currentResolution = 0;
   private instructionMatch = new RegExp('([A-Z][A-Z])\\((.*)\\)');
   private textStyleConfigCache = new Map<string, TextStyleConfig>();
@@ -825,59 +847,67 @@ export class S57Style {
 
   //https://github.com/OpenCPN/OpenCPN/blob/c2ffb36ebca8c3777f03ea4d42e24f897aa62609/libs/s52plib/src/s52cnsy.cpp#L4295
   private GetCSDEPCNT02(feature: FeatureLike): string[] {
-    //let rulestring: string = null;
     const featureProperties = feature.getProperties();
-    const geometry = feature.getGeometry();
-    const retval: string[] = [];
-
-    //const safe = false;
-    let drval1 = 0;
-    let depth_value = -1;
-    let valdco: number;
-    let quapos: number;
-    let objl = 0;
-
-    if (featureProperties['OBJL']) {
-      objl = parseInt(featureProperties['OBJL']);
+    const safe = this.isSafeContour(feature);
+    const quapos = featureProperties['QUAPOS']
+      ? parseFloat(featureProperties['QUAPOS'])
+      : undefined;
+    // QUAPOS 2 to 9: a position unsurveyed or not reliable.
+    const approximate = quapos !== undefined && quapos >= 2 && quapos < 10;
+    if (safe) {
+      return [approximate ? 'LS(DASH,2,DEPSC)' : 'LS(SOLD,2,DEPSC)'];
     }
+    return [approximate ? 'LS(DASH,1,DEPCN)' : 'LS(SOLD,1,DEPCN)'];
+  }
+
+  private isSafeContour(feature: FeatureLike): boolean {
+    const featureProperties = feature.getProperties();
+    const safeContour = this.nextSafeContour();
+    const objl = featureProperties['OBJL']
+      ? parseInt(featureProperties['OBJL'])
+      : 0;
 
     if (
       DEPARE === objl &&
-      s52GeometryType(geometry?.getType()) === GeometryType.LINES
+      s52GeometryType(feature.getGeometry()?.getType()) === GeometryType.LINES
     ) {
-      if (featureProperties['DRVAL1']) {
-        drval1 = parseFloat(featureProperties['DRVAL1']);
-      }
-      depth_value = drval1;
-    } else {
-      if (featureProperties['VALDCO']) {
-        valdco = parseFloat(featureProperties['VALDCO']);
-        depth_value = valdco;
-      }
-    }
-    if (depth_value < this.s57Service.options.safetyDepth) {
-      retval.push('LS(SOLD,1,DEPCN)');
-      return retval;
-    }
-
-    if (featureProperties['QUAPOS']) {
-      quapos = parseFloat(featureProperties['QUAPOS']);
-      if (quapos > 2 && quapos < 10) {
-        if (depth_value === this.selectedSafeContour) {
-          retval.push('LS(DASH,2,DEPSC)');
-        } else {
-          retval.push('LS(DASH,1,DEPCN)');
-        }
-      }
-    } else {
-      if (depth_value === this.selectedSafeContour) {
-        retval.push('LS(SOLD,2,DEPSC)');
-      } else {
-        retval.push('LS(SOLD,1,DEPCN)');
-      }
+      // An edge between two depth areas, DRVAL1 the shallow side's depth and
+      // DRVAL2 the deep side's: the safety contour runs along it when it lies
+      // between them. Unlike DEPCNT02's DRVAL1 <= safety contour, DRVAL1 must
+      // be shallower: an edge whose shallow side is already at the safety
+      // contour (a 20 m ring in a 10 to 20 m area, for a 10 m contour) is the
+      // contour of its deep side. An edge with a single depth is the safety
+      // contour at that depth.
+      const drval1 = depthAttribute(featureProperties['DRVAL1']) ?? 0;
+      const drval2 = depthAttribute(featureProperties['DRVAL2']) ?? drval1;
+      return drval2 === drval1
+        ? drval1 === safeContour
+        : drval1 < safeContour && drval2 >= safeContour;
     }
 
-    return retval;
+    return depthAttribute(featureProperties['VALDCO']) === safeContour;
+  }
+
+  private safeContourChanged() {
+    if (this.safeContourChangePending || !this.onSafeContourChange) {
+      return;
+    }
+    this.safeContourChangePending = true;
+    setTimeout(() => {
+      this.safeContourChangePending = false;
+      this.onSafeContourChange?.();
+    });
+  }
+
+  // A changed safety depth has its own next safe contour, found again from
+  // the features drawn after the change.
+  private nextSafeContour(): number {
+    const safetyDepth = this.s57Service.options.safetyDepth;
+    if (safetyDepth !== this.safeContourDepth) {
+      this.safeContourDepth = safetyDepth;
+      this.selectedSafeContour = NO_SAFE_CONTOUR;
+    }
+    return this.selectedSafeContour;
   }
 
   //https://github.com/OpenCPN/OpenCPN/blob/c2ffb36ebca8c3777f03ea4d42e24f897aa62609/libs/s52plib/src/s52cnsy.cpp#L4247
@@ -1336,29 +1366,36 @@ export class S57Style {
     }
   }
 
-  private updateSafeContour(feature: FeatureLike): number {
+  // Only contours and depth areas draw a line at their depth; a dredged or
+  // swept area's DRVAL1 is a depth no line may run along.
+  private updateSafeContour(feature: FeatureLike): void {
     const properties = feature.getProperties();
-    if (properties['DRVAL1']) {
-      const drval1 = properties['DRVAL1'];
-      if (
-        drval1 >= this.s57Service.options.safetyDepth &&
-        drval1 < this.selectedSafeContour
-      ) {
-        this.selectedSafeContour = drval1;
-      }
-      return drval1;
+    const objl = parseInt(properties['OBJL']);
+    const layer = properties['layer'];
+    if (
+      objl !== DEPARE &&
+      objl !== DEPCNT &&
+      layer !== 'DEPARE' &&
+      layer !== 'DEPCNT'
+    ) {
+      return;
     }
-    if (properties['VALDCO']) {
-      const valdco = properties['VALDCO'];
-      if (
-        valdco >= this.s57Service.options.safetyDepth &&
-        valdco < this.selectedSafeContour
-      ) {
-        this.selectedSafeContour = valdco;
-      }
-      return valdco;
+    const depth =
+      depthAttribute(properties['DRVAL1']) ??
+      depthAttribute(properties['VALDCO']);
+    if (
+      depth !== undefined &&
+      depth >= this.s57Service.options.safetyDepth &&
+      depth < this.nextSafeContour()
+    ) {
+      this.selectedSafeContour = depth;
+      this.safeContourChanged();
     }
-    return 0;
+  }
+
+  private depthOrder(feature: FeatureLike): number {
+    const properties = feature.getProperties();
+    return properties['DRVAL1'] || properties['VALDCO'] || 0;
   }
 
   public renderOrder = (
@@ -1367,11 +1404,8 @@ export class S57Style {
   ): number => {
     const l1 = this.layerOrder(feature1);
     const l2 = this.layerOrder(feature2);
-    // TODO: updateSafeContour has side effects inside a sort comparator,
-    // making selectedSafeContour depend on sort traversal order.
-    // Proper fix: compute safe contour in a pre-render pass over all features.
-    const o1 = this.updateSafeContour(feature1);
-    const o2 = this.updateSafeContour(feature2);
+    const o1 = this.depthOrder(feature1);
+    const o2 = this.depthOrder(feature2);
     const lupIndex1 = this.lookupIndex(feature1);
     const lupIndex2 = this.lookupIndex(feature2);
 
@@ -1416,6 +1450,10 @@ export class S57Style {
     resolution: number
   ): Style[] | undefined => {
     this.currentResolution = resolution;
+    // Every feature a tile draws is styled, also in a tile of one feature,
+    // which OpenLayers does not sort; a tile styled before the next safe
+    // contour moved is styled again through onSafeContourChange.
+    this.updateSafeContour(feature);
     const lupIndex = this.lookupIndex(feature);
     if (lupIndex >= 0) {
       const lup = this.s57Service.getLookup(lupIndex);
@@ -1424,7 +1462,8 @@ export class S57Style {
         lup.displayCategory === DisplayCategory.DISPLAYBASE ||
         lup.displayCategory === DisplayCategory.STANDARD ||
         lup.displayCategory === DisplayCategory.MARINERS_STANDARD ||
-        this.s57Service.options.otherLayers.includes(lup.name)
+        this.s57Service.options.otherLayers.includes(lup.name) ||
+        this.isSafetyContour(lup, feature)
       ) {
         const styles = this.getStylesFromRules(lup, feature);
         if (lup.name === 'LIGHTS') {
@@ -1435,6 +1474,14 @@ export class S57Style {
     }
     return undefined;
   };
+
+  // S-52 shows the safety contour in Display Base, whatever the category of
+  // the contour or depth area edge it runs along.
+  private isSafetyContour(lup: Lookup, feature: FeatureLike): boolean {
+    return (
+      lup.instruction.includes('CS(DEPCNT02)') && this.isSafeContour(feature)
+    );
+  }
 
   // The sector and the description of a light, which S-52 draws beside the
   // flare that LIGHTS05 picks. Built per call: their size is in screen

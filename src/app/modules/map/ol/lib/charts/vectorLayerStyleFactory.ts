@@ -65,11 +65,13 @@ class S57LayerStyler extends VectorLayerStyler {
     // fetched again, which would blank the chart and show the charts beneath
     // it until they were back. OpenLayers sorts a loaded tile's features again
     // only for a new render order function, and the sort is where display
-    // priority and the safe contour are worked out, so each refresh sets one.
-    this.s57service.refresh.subscribe(() => {
+    // priority is worked out, so each refresh sets one.
+    const restyle = () => {
       vectorLayer.setRenderOrder((a, b) => style.renderOrder(a, b));
       vectorLayer.changed();
-    });
+    };
+    this.s57service.refresh.subscribe(restyle);
+    style.onSafeContourChange = restyle;
   }
 }
 
