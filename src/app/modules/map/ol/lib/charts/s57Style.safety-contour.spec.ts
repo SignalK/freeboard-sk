@@ -171,6 +171,37 @@ describe('S-57 safety contour on depth area edges', () => {
     expect(draw(contour(2))).toEqual([SAFETY_CONTOUR]);
   });
 
+  it.each([
+    ['the dredged area', 'the contour'],
+    ['the contour', 'the dredged area']
+  ])(
+    'chooses the contour over a dredged area when %s is styled first',
+    (first) => {
+      const { style, draw } = chart(3, []);
+      const dredged = new Feature({
+        OBJL: 46,
+        DRVAL1: 3,
+        DRVAL2: 5,
+        geometry: new Polygon([
+          [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 0]
+          ]
+        ])
+      });
+      const features =
+        first === 'the dredged area'
+          ? [dredged, contour(3.6)]
+          : [contour(3.6), dredged];
+      for (const feature of features) {
+        style.updateSafeContour(feature);
+      }
+      expect(draw(contour(3.6))).toEqual([SAFETY_CONTOUR]);
+    }
+  );
+
   describe('when the next safe contour moves', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

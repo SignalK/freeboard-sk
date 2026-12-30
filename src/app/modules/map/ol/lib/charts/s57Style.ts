@@ -28,6 +28,7 @@ import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 
 const DRGARE = 46; // Dredged area
 const DEPARE = 42; // Depth Area
+const DEPCNT = 43; // Depth contour
 
 /**
  * Where an area's symbol is drawn: a point inside each of its polygons,
@@ -1365,8 +1366,20 @@ export class S57Style {
     }
   }
 
+  // Only contours and depth areas draw a line at their depth; a dredged or
+  // swept area's DRVAL1 is a depth no line may run along.
   private updateSafeContour(feature: FeatureLike): void {
     const properties = feature.getProperties();
+    const objl = parseInt(properties['OBJL']);
+    const layer = properties['layer'];
+    if (
+      objl !== DEPARE &&
+      objl !== DEPCNT &&
+      layer !== 'DEPARE' &&
+      layer !== 'DEPCNT'
+    ) {
+      return;
+    }
     const depth =
       depthAttribute(properties['DRVAL1']) ??
       depthAttribute(properties['VALDCO']);
