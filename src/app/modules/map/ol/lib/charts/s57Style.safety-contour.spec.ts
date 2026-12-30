@@ -158,6 +158,19 @@ describe('S-57 safety contour on depth area edges', () => {
     expect(draw(contour(1000))).toEqual([CONTOUR]);
   });
 
+  it('takes a zero depth as a depth', () => {
+    const { draw } = chart(0, BANDS);
+    expect(draw(contour(0))).toEqual([SAFETY_CONTOUR]);
+    expect(draw(edge(-5, 0))).toEqual([SAFETY_CONTOUR]);
+  });
+
+  it('does not choose the safe contour from a feature without a depth', () => {
+    const { style, draw } = chart(0, []);
+    style.updateSafeContour(new Feature({ OBJL: 71, geometry: line() }));
+    style.updateSafeContour(depthArea(2, 5));
+    expect(draw(contour(2))).toEqual([SAFETY_CONTOUR]);
+  });
+
   describe('when the next safe contour moves', () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());

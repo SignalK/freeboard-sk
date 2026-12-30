@@ -159,6 +159,15 @@ export function symbolInstruction(
     : { name };
 }
 
+// A depth attribute's value, 0 included; undefined where the feature has none.
+function depthAttribute(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  const depth = typeof value === 'number' ? value : parseFloat(String(value));
+  return Number.isNaN(depth) ? undefined : depth;
+}
+
 // The next safe contour starts deeper than any chart's and moves up to the
 // shallowest contour at or below the safety depth among the features drawn.
 const NO_SAFE_CONTOUR = Infinity;
@@ -868,21 +877,14 @@ export class S57Style {
       // contour (a 20 m ring in a 10 to 20 m area, for a 10 m contour) is the
       // contour of its deep side. An edge with a single depth is the safety
       // contour at that depth.
-      const drval1 = featureProperties['DRVAL1']
-        ? parseFloat(featureProperties['DRVAL1'])
-        : 0;
-      const drval2 = featureProperties['DRVAL2']
-        ? parseFloat(featureProperties['DRVAL2'])
-        : drval1;
+      const drval1 = depthAttribute(featureProperties['DRVAL1']) ?? 0;
+      const drval2 = depthAttribute(featureProperties['DRVAL2']) ?? drval1;
       return drval2 === drval1
         ? drval1 === safeContour
         : drval1 < safeContour && drval2 >= safeContour;
     }
 
-    const depth = featureProperties['VALDCO']
-      ? parseFloat(featureProperties['VALDCO'])
-      : -1;
-    return depth === safeContour;
+    return depthAttribute(featureProperties['VALDCO']) === safeContour;
   }
 
   private safeContourChanged() {
@@ -1364,8 +1366,12 @@ export class S57Style {
   }
 
   private updateSafeContour(feature: FeatureLike): void {
-    const depth = this.depthOrder(feature);
+    const properties = feature.getProperties();
+    const depth =
+      depthAttribute(properties['DRVAL1']) ??
+      depthAttribute(properties['VALDCO']);
     if (
+      depth !== undefined &&
       depth >= this.s57Service.options.safetyDepth &&
       depth < this.nextSafeContour()
     ) {
