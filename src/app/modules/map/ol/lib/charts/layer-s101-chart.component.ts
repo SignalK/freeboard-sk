@@ -24,6 +24,7 @@ import type Polygon from 'ol/geom/Polygon';
 import { fromExtent } from 'ol/geom/Polygon';
 import { Stroke, Style } from 'ol/style';
 import { toLonLat, transformExtent } from 'ol/proj';
+import { defaultOrder } from 'ol/renderer/vector';
 import type Map from 'ol/Map';
 
 import {
@@ -154,6 +155,8 @@ export class S101ChartLayerComponent implements OnDestroy {
   private palette?: string;
   private cells: S101CellEntry[] = [];
   private listUrl = '';
+  /** Each cell's minimum display scale. */
+  private cellScales = new globalThis.Map<string, number | undefined>();
   private loaded = new globalThis.Map<string, LoadedCell | Promise<void>>();
   /** The cells the panes drew at the last update. */
   private wanted = new Set<string>();
@@ -274,6 +277,7 @@ export class S101ChartLayerComponent implements OnDestroy {
       source: this.source,
       style: (f, res) => this.style(f, res, map, part()),
       imageRatio: 2,
+      renderOrder: (a, b) => this.paintOrder(a, b),
       // Text gives way where it would overlap; symbols never do (s-100 marks
       // them so), as on S-57 charts.
       declutter: true,
@@ -370,6 +374,9 @@ export class S101ChartLayerComponent implements OnDestroy {
       return;
     }
     this.cells = list.cells;
+    this.cellScales = new globalThis.Map(
+      list.cells.map((c) => [c.name, c.minimumDisplayScale])
+    );
     this.source.addFeatures(list.cells.map(outlineFeature));
     this.catalogue = catalogue;
     this.palette = undefined;
@@ -680,6 +687,17 @@ export class S101ChartLayerComponent implements OnDestroy {
         console.warn('S-101 cell portrayal:', err);
       }
     }
+  }
+
+  /**
+   * Smaller-scale cells first, so where areas overlap the larger-scale cell's
+   * lies on top whatever the order the cells loaded in.
+   */
+  private paintOrder(a: FeatureLike, b: FeatureLike): number {
+    const [scaleA, scaleB] = [a, b].map(
+      (f) => this.cellScales.get(f.get(CELL) as string) ?? Infinity
+    );
+    return scaleA === scaleB ? defaultOrder(a, b) : scaleA > scaleB ? -1 : 1;
   }
 
   private style(f: FeatureLike, resolution: number, map: Map, part: Part) {
