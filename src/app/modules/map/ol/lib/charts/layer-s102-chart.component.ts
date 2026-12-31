@@ -154,6 +154,8 @@ export class S102ChartLayerComponent implements OnDestroy {
   >();
   private retryTimer?: { at: number; handle: ReturnType<typeof setTimeout> };
   private startRetry = new StartRetry();
+  // Depth shades whose rules failed are asked for again on a still map too.
+  private lookupRetry = new StartRetry();
   // One dataset at a time is read, so those the view has left by their turn are not.
   private reads = new TaskQueue();
   private moveKey?: EventsKey;
@@ -200,6 +202,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     this.waterLevelSub?.unsubscribe();
     clearTimeout(this.retryTimer?.handle);
     this.startRetry.cancel();
+    this.lookupRetry.cancel();
     this.releaseAll();
     const map = this.mapComponent.getMap();
     if (this.group && map) {
@@ -280,6 +283,7 @@ export class S102ChartLayerComponent implements OnDestroy {
     const generation = ++this.generation;
     this.listUrl = chart[1].url ?? '';
     this.startRetry.cancel();
+    this.lookupRetry.reset();
     this.start(generation).catch((err: unknown) => {
       console.warn(`S-102 chart ${chart[0]}:`, err);
       if (this.current(generation)) {
@@ -341,9 +345,15 @@ export class S102ChartLayerComponent implements OnDestroy {
           return;
         }
         this.lookups = { key, lookups };
+        this.lookupRetry.reset();
         this.drawAgain();
       },
-      (err: unknown) => console.warn('S-102 portrayal:', err)
+      (err: unknown) => {
+        console.warn('S-102 portrayal:', err);
+        if (this.current(generation)) {
+          this.lookupRetry.failedInRound(() => this.drawAgain());
+        }
+      }
     );
     return undefined;
   }

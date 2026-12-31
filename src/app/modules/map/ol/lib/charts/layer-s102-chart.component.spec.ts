@@ -484,6 +484,29 @@ describe('S-102 chart palette', () => {
     expect(entry.contour).toHaveLength(1);
   });
 
+  it('asks for depth shades whose rules failed again on a still map', async () => {
+    vi.useFakeTimers();
+    const lookups = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('no answer in 30 s'))
+      .mockResolvedValue([]);
+    (worker as unknown as { lookups: typeof lookups }).lookups = lookups;
+    layer.lookups = undefined;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      layer.draw(entry);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(lookups).toHaveBeenCalledTimes(1);
+      expect(layer.lookups).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(lookups).toHaveBeenCalledTimes(2);
+      expect(layer.lookups).toBeDefined();
+    } finally {
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('lets go of every dataset a failed worker kept, to read them again', async () => {
     worker.holds = () => false;
     worker.draw = () =>
