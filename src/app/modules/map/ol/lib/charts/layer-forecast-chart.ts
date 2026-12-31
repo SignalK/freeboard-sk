@@ -489,6 +489,11 @@ export abstract class ForecastChartLayer<
         this.failedOpens.delete(name);
       }
     }
+    if (this.failedOpens.size === 0) {
+      // Nothing is left for a retry still due, and a later failure waits
+      // the shortest time.
+      this.openRetry.reset();
+    }
     for (const [name, entry] of this.loaded) {
       if (listed.has(name)) {
         continue;
@@ -666,7 +671,7 @@ export abstract class ForecastChartLayer<
       this.openingOf.delete(dataset.name);
       this.failedOpens.delete(dataset.name);
       if (this.failedOpens.size === 0) {
-        this.openRetry.started();
+        this.openRetry.reset();
       }
       this.showFrames(entry);
     } catch (err) {

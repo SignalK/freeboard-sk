@@ -660,6 +660,52 @@ describe('S-104 water levels handed to S-102', () => {
     }
   });
 
+  it('waits the shortest time again once the failing dataset is withdrawn', async () => {
+    vi.useFakeTimers();
+    const internals = layer as unknown as {
+      forecasts: { open?: (...args: unknown[]) => unknown };
+      listUrl: string;
+      datasets: { name: string; file: string; bounds: number[] }[];
+      paneExtents(): number[][];
+      update(): void;
+      closeUnlisted(): void;
+    };
+    let fails = 0;
+    internals.forecasts.open = () => {
+      fails++;
+      return Promise.reject(new Error('unreadable'));
+    };
+    internals.listUrl = 'http://localhost/datasets';
+    const dataset = (name: string) => ({
+      name,
+      file: `${name}.h5`,
+      bounds: [0, 0, 1, 1]
+    });
+    internals.datasets = [dataset('old')];
+    internals.paneExtents = () => [[-180, -90, 180, 90]];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetched = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve(new Response(Uint8Array.of(0)));
+    try {
+      internals.update();
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fails).toBe(2);
+      // The list drops it while its next retry is a minute away.
+      internals.datasets = [dataset('new')];
+      internals.closeUnlisted();
+      internals.update();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fails).toBe(3);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fails).toBe(4);
+    } finally {
+      globalThis.fetch = fetched;
+      delete internals.forecasts.open;
+      warn.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('withdraws the water level when a refreshed list never arrives', async () => {
     const internals = refreshInternals();
     showAt(NOON);
