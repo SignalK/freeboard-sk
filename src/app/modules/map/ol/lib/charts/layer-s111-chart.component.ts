@@ -1,10 +1,8 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Icon, Style } from 'ol/style';
 
-import { coverageSymbol } from '@dirkwa/s-100/coverage-fill';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 import type { SurfaceCurrent } from '@dirkwa/s-100/s111';
-import { xsltDataset } from '@dirkwa/s-100/xslt';
 
 import {
   ForecastChartLayer,
@@ -12,9 +10,9 @@ import {
 } from './layer-forecast-chart';
 
 /** The S-111 catalogue's coverage feature, as its rules match it. */
-const SURFACE_CURRENT = xsltDataset([
-  { id: '1', code: 'SurfaceCurrent', primitive: 'Coverage' }
-]);
+const SURFACE_CURRENT = [
+  { id: '1', code: 'SurfaceCurrent', primitive: 'Coverage' as const }
+];
 /** Arrow scales are kept to this step, so a few styles serve every arrow. */
 const SCALE_STEP = 0.05;
 
@@ -34,9 +32,10 @@ export class S111ChartLayerComponent extends ForecastChartLayer<SurfaceCurrent> 
 
   protected async prepare(catalogue: ForecastCatalogue) {
     const items = await this.forecasts.portray(
+      catalogue.lib.base,
       catalogue.key,
       catalogue.cat.rules,
-      SURFACE_CURRENT
+      catalogue.lib.xslt.xsltDataset(SURFACE_CURRENT)
     );
     const coverage = items.get('1')?.find((item) => item.kind === 'coverage');
     if (!coverage) {
@@ -57,7 +56,7 @@ export class S111ChartLayerComponent extends ForecastChartLayer<SurfaceCurrent> 
     if (!coverage?.attribute || !coverage.lookups || !catalogue) {
       return undefined;
     }
-    const symbol = coverageSymbol(
+    const symbol = catalogue.lib.coverageFill.coverageSymbol(
       {
         surfaceCurrentSpeed: values.speed[node],
         surfaceCurrentDirection: values.direction[node]

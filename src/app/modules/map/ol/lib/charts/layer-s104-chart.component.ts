@@ -8,7 +8,6 @@ import { Circle, Fill, Style } from 'ol/style';
 
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 import type { WaterLevel } from '@dirkwa/s-100/s104';
-import { xsltDataset } from '@dirkwa/s-100/xslt';
 
 import { AppFacade } from 'src/app/app.facade';
 import type { ForecastSeries } from './forecast.service';
@@ -54,6 +53,7 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
    */
   private labelOf = {
     key: '',
+    base: '',
     items: new globalThis.Map<string, DrawItem | null>()
   };
   private labels = new Map<string, Style>();
@@ -94,8 +94,15 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
     values: WaterLevel,
     nodes: number[]
   ) {
-    if (this.labelOf.key !== catalogue.key) {
-      this.labelOf = { key: catalogue.key, items: new globalThis.Map() };
+    if (
+      this.labelOf.key !== catalogue.key ||
+      this.labelOf.base !== catalogue.lib.base
+    ) {
+      this.labelOf = {
+        key: catalogue.key,
+        base: catalogue.lib.base,
+        items: new globalThis.Map()
+      };
     }
     const known = this.labelOf.items;
     const shown = new globalThis.Map<number, string>();
@@ -108,9 +115,10 @@ export class S104ChartLayerComponent extends ForecastChartLayer<WaterLevel> {
     const fresh = [...new Set(shown.values())].filter((t) => !known.has(t));
     if (fresh.length) {
       const items = await this.forecasts.portray(
+        catalogue.lib.base,
         catalogue.key,
         catalogue.cat.rules,
-        xsltDataset(
+        catalogue.lib.xslt.xsltDataset(
           fresh.map((text, i) => ({
             id: String(i),
             code: 'WaterLevel',

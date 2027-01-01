@@ -3,19 +3,18 @@
 // off the main thread: HDF5 parsing, shading every node, tracing the safety
 // contour and the Lua rules all take a while. The datasets stay here; the
 // page gets their shapes, and their drawings.
-import { readS102, type S102Dataset } from '@dirkwa/s-100/s102';
+import type { S102Dataset } from '@dirkwa/s-100/s102';
 import type { CoverageImage } from '@dirkwa/s-100/coverage-fill';
-import { Portrayer, type ContextParameter } from '@dirkwa/s-100/portray';
-import { coverageDatasetToLua } from '@dirkwa/s-100/lua-data';
-import { parseInstructions } from '@dirkwa/s-100/instructions';
+import type { ContextParameter } from '@dirkwa/s-100/portray';
 
-import { LatestByKey, TaskQueue } from './portrayal-queue';
 import {
   drawGrids,
   gridShape,
   type GridShape,
   type SurfaceStyle
 } from './s102-drawing';
+import { workerLib, type S102WorkerLib } from './s100-worker-lib';
+import { S102Lookups } from './s102-lookups';
 
 /** What the catalogue's rules need to run. */
 export interface S102Rules {
@@ -46,17 +45,40 @@ export interface DrawnGrid {
   contour: [number, number][][];
 }
 
+/** `runtime`: the folder of the chart provider's S-100 runtime to work with. */
 export type S102Request =
-  | { id: number; read: Uint8Array }
-  | { id: number; draw: { handle: number; style: SurfaceStyle } }
+  | { id: number; runtime: string; read: Uint8Array }
+  | {
+      id: number;
+      runtime: string;
+      draw: { handle: number; style: SurfaceStyle };
+    }
   | { id: number; drop: number }
-  | { id: number; portray: S102Rules; params: ContextParameter[] };
+  | {
+      id: number;
+      runtime: string;
+      portray: S102Rules;
+      params: ContextParameter[];
+    };
+
+const libs = new Map<string, Promise<S102WorkerLib>>();
+
+function lib(runtime: string): Promise<S102WorkerLib> {
+  let l = libs.get(runtime);
+  if (!l) {
+    l = workerLib(runtime);
+    libs.set(runtime, l);
+    l.catch(() => libs.delete(runtime));
+  }
+  return l;
+}
 
 const datasets = new Map<number, S102Dataset>();
 let nextHandle = 1;
 
-function read(bytes: Uint8Array): Promise<S102Surface> {
-  return readS102(bytes).then((ds) => {
+function read(runtime: string, bytes: Uint8Array): Promise<S102Surface> {
+  return lib(runtime).then(async (l) => {
+    const ds = await l.readS102(bytes);
     // Only the depths are drawn: the uncertainty grids, as large, go now.
     for (const grid of ds.grids) {
       grid.uncertainty = new Float32Array(0);
@@ -71,13 +93,18 @@ function read(bytes: Uint8Array): Promise<S102Surface> {
   });
 }
 
-async function draw(handle: number, style: SurfaceStyle): Promise<DrawnGrid[]> {
+async function draw(
+  runtime: string,
+  handle: number,
+  style: SurfaceStyle
+): Promise<DrawnGrid[]> {
   const ds = datasets.get(handle);
   if (!ds) {
     throw new Error(`S-102 surface ${handle} is not here`);
   }
+  const l = await lib(runtime);
   return Promise.all(
-    drawGrids(ds.grids, ds.verticalDatum, style).map(async (d) => ({
+    drawGrids(l, ds.grids, ds.verticalDatum, style).map(async (d) => ({
       ...(await encoded(d.image)),
       extent: d.extent,
       contour: d.contour
@@ -115,32 +142,14 @@ async function encoded(
   }
 }
 
-const DATASET = coverageDatasetToLua([{ id: '1', code: 'BathymetryCoverage' }]);
+const lookups = new S102Lookups();
 
-const portrayers = new LatestByKey<Portrayer>();
-const portrayals = new TaskQueue();
-
-function portray(rules: S102Rules, params: ContextParameter[]) {
-  return portrayals.run(() => portrayLookups(rules, params));
-}
-
-async function portrayLookups(rules: S102Rules, params: ContextParameter[]) {
-  const p = await portrayers.get(rules.key, async () => {
-    const made = new Portrayer(
-      { rules: rules.rules, host: rules.hostLua },
-      rules.wasmUri
-    );
-    await made.init();
-    return made;
-  });
-  const r = await p.portray(DATASET, rules.fcLua, params);
-  if (r.errors.length) {
-    console.warn('S-102 portrayal errors', r.errors);
-  }
-  const coverage = parseInstructions(r.instructions.get('1') ?? '').find(
-    (item) => item.kind === 'coverage'
-  );
-  return coverage?.lookups ?? [];
+function portray(
+  runtime: string,
+  rules: S102Rules,
+  params: ContextParameter[]
+) {
+  return lookups.portrayWith(lib(runtime), runtime, rules, params);
 }
 
 const failed = (id: number) => (err: unknown) =>
@@ -149,12 +158,12 @@ const failed = (id: number) => (err: unknown) =>
 addEventListener('message', (e: MessageEvent<S102Request>) => {
   const msg = e.data;
   if ('read' in msg) {
-    read(msg.read).then(
+    read(msg.runtime, msg.read).then(
       (surface) => postMessage({ id: msg.id, surface }),
       failed(msg.id)
     );
   } else if ('draw' in msg) {
-    draw(msg.draw.handle, msg.draw.style).then(
+    draw(msg.runtime, msg.draw.handle, msg.draw.style).then(
       (drawn) =>
         postMessage(
           { id: msg.id, drawn },
@@ -166,7 +175,7 @@ addEventListener('message', (e: MessageEvent<S102Request>) => {
     datasets.delete(msg.drop);
     postMessage({ id: msg.id });
   } else {
-    portray(msg.portray, msg.params).then(
+    portray(msg.runtime, msg.portray, msg.params).then(
       (lookups) => postMessage({ id: msg.id, lookups }),
       failed(msg.id)
     );

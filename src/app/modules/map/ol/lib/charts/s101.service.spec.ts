@@ -17,8 +17,13 @@ import {
   shownGroups,
   viewingGroupShown,
   isDepthFill,
-  type S101CellEntry
+  type S101CellEntry,
+  S101Service
 } from './s101.service';
+import type { Catalogue } from '@dirkwa/s-100/render';
+import { FILE_READ_TIMEOUT_MS, RUNTIME_LOAD_TIMEOUT_MS } from './deadline';
+import { testS100Lib } from './s100-lib.testing';
+import type { S100Lib } from './s100-runtime.service';
 import { DefaultOptions } from './s57.service';
 import Feature from 'ol/Feature';
 import Circle from 'ol/geom/Circle';
@@ -581,5 +586,133 @@ describe('dataCoverage', () => {
 
   it('is empty for a cell without one', () => {
     expect(dataCoverage(dataset(['DepthArea']), () => [])).toEqual([]);
+  });
+});
+
+describe('S101Service portrayal worker', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('gives up on a worker that never starts, and starts another', async () => {
+    const workers: { terminated: boolean }[] = [];
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminated = false;
+        constructor() {
+          workers.push(this);
+        }
+        addEventListener() {
+          return undefined;
+        }
+        terminate() {
+          this.terminated = true;
+        }
+      }
+    );
+    const lib = {
+      ...testS100Lib,
+      portrayClient: {
+        PortrayalClient: class {
+          init() {
+            return new Promise(() => undefined);
+          }
+        }
+      }
+    } as unknown as S100Lib;
+    const service = new S101Service() as unknown as {
+      portrayer(lib: S100Lib, cat: Catalogue): Promise<unknown>;
+    };
+    const cat = { rules: {}, hostLua: '' } as unknown as Catalogue;
+    vi.useFakeTimers();
+    const first = service.portrayer(lib, cat);
+    const failed = expect(first).rejects.toThrow('no answer');
+    await vi.advanceTimersByTimeAsync(RUNTIME_LOAD_TIMEOUT_MS);
+    await failed;
+    expect(workers[0].terminated).toBe(true);
+    void service.portrayer(lib, cat);
+    expect(workers).toHaveLength(2);
+  });
+});
+
+describe('S101Service catalogue', () => {
+  it('reads the catalogue at one URL again for another runtime version', async () => {
+    const fetched = globalThis.fetch;
+    const fetches = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ rules: {} })))
+    );
+    globalThis.fetch = fetches;
+    try {
+      const service = new S101Service();
+      const url = 'http://localhost/resources/charts/set/catalogue';
+      await service.catalogue(url, '1.6.0');
+      await service.catalogue(url, '1.6.0');
+      expect(fetches).toHaveBeenCalledTimes(1);
+      await service.catalogue(url, '1.7.0');
+      expect(fetches).toHaveBeenCalledTimes(2);
+    } finally {
+      globalThis.fetch = fetched;
+    }
+  });
+
+  it('gives up on a catalogue that never arrives, and reads it again', async () => {
+    vi.useFakeTimers();
+    const fetched = globalThis.fetch;
+    const aborted: boolean[] = [];
+    let hang = true;
+    globalThis.fetch = (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (!hang) {
+        return Promise.resolve(new Response(JSON.stringify({ rules: {} })));
+      }
+      init?.signal?.addEventListener('abort', () => aborted.push(true));
+      return new Promise<Response>(() => undefined);
+    };
+    try {
+      const service = new S101Service();
+      const url = 'http://localhost/resources/charts/set/catalogue';
+      const stalled = service.catalogue(url, '1.7.0');
+      const failed = expect(stalled).rejects.toThrow(/no answer/);
+      await vi.advanceTimersByTimeAsync(FILE_READ_TIMEOUT_MS);
+      await failed;
+      expect(aborted).toEqual([true]);
+      hang = false;
+      await expect(service.catalogue(url, '1.7.0')).resolves.toEqual({
+        rules: {}
+      });
+    } finally {
+      globalThis.fetch = fetched;
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks for a catalogue still being built again after at most 30 s', async () => {
+    vi.useFakeTimers();
+    const fetched = globalThis.fetch;
+    let building = true;
+    const fetches = vi.fn(() =>
+      Promise.resolve(
+        building
+          ? new Response('{}', {
+              status: 503,
+              headers: { 'Retry-After': '3600' }
+            })
+          : new Response(JSON.stringify({ rules: {} }))
+      )
+    );
+    globalThis.fetch = fetches;
+    try {
+      const service = new S101Service();
+      const read = service.catalogue('http://localhost/catalogue', '1.7.0');
+      await vi.advanceTimersByTimeAsync(0);
+      building = false;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(fetches).toHaveBeenCalledTimes(2);
+      await expect(read).resolves.toEqual({ rules: {} });
+    } finally {
+      globalThis.fetch = fetched;
+      vi.useRealTimers();
+    }
   });
 });
