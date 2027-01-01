@@ -922,8 +922,8 @@ chart's `mat-sidenav-content`, so the **window area is the chart area**: it
 excludes the extension panel drawer, and whenever Freeboard shows its controls
 (not kiosk mode) it is clear of both 54 px toolbar columns (`fb-map-toolbar`,
 z-index 4800). Inside the chart's stacking context the layer sits at z-index
-4850, above the map and the toolbars, and **below** the nav data,
-alarm/bottom-sheet (4902), FAB (5000) and alert list (6100). Windows stack at
+4850, above the map, the toolbars and the nav data panel (4840), and **below**
+the alarm/bottom-sheet (4902), FAB (5000) and alert list (6100). Windows stack at
 even z-indexes within the layer, leaving the odd one below the active modal
 window for its backdrop.
 

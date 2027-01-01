@@ -154,7 +154,9 @@ mat-nav-list {
 
 .navdataPanel {
     position: absolute;
-    z-index: 4901;
+    /* Below the extension windows (4850): a window the user opened must not
+       lose its buttons to a bar that is there all the time. */
+    z-index: 4840;
     bottom: 30px;
     left: 10px;
     max-width: calc(100% - 75px);
