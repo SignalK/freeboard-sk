@@ -201,4 +201,32 @@ describe('S-101 chart depth fills', () => {
     TestBed.tick();
     expect(drawn()).toEqual([['fill', 'line']]);
   });
+
+  it('paints a larger-scale cell over a smaller-scale one, whichever loaded first', () => {
+    (
+      layer as unknown as { cellScales: Map<string, number | undefined> }
+    ).cellScales = new Map([
+      ['port', 22000],
+      ['approach', 90000],
+      ['unscaled', undefined]
+    ]);
+    const features = ['port', 'approach', 'unscaled', 'port'].map((cell) => {
+      const f = new Feature(new Point([0, 0]));
+      f.set('cell', cell);
+      return f;
+    });
+    const [port, approach, unscaled, portToo] = features;
+
+    depthZIndex.set(9.5);
+    TestBed.tick();
+    for (const l of map.getLayers().getArray()) {
+      const order = (l as VectorImageLayer).getRenderOrder();
+      expect([...features].sort(order ?? undefined)).toEqual([
+        unscaled,
+        approach,
+        port,
+        portToo
+      ]);
+    }
+  });
 });
