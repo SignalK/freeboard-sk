@@ -356,9 +356,9 @@ function covered(x: number, y: number, areas: Polygon[]): boolean {
 /**
  * What of a smaller-scale cell's feature to draw beside `areas`, the
  * coverage of larger-scale cells: nothing where all of it lies inside, the
- * points outside of a multipoint (a cell's soundings), else all of it. A
- * line or area reaching out of the coverage, or over a hole in it, stays
- * whole, so a cell's edge never leaves a gap.
+ * points outside of a multipoint (a cell's soundings), the parts outside of
+ * a line, else all of it. An area reaching out of the coverage, or over a
+ * hole in it, stays whole, so a cell's edge never leaves a gap.
  */
 export function outsideCoverage(
   geometry: Geometry,
@@ -382,15 +382,63 @@ export function outsideCoverage(
       ? new MultiPoint(outside, geometry.getLayout())
       : undefined;
   }
+  if (geometry instanceof LineString || geometry instanceof MultiLineString) {
+    return lineOutside(geometry, areas);
+  }
   return insideCoverage(geometry, areas) ? undefined : geometry;
+}
+
+/** The parts of a line outside `areas`: itself where that is all of it. */
+function lineOutside(
+  line: LineString | MultiLineString,
+  areas: Polygon[]
+): Geometry | undefined {
+  const outline = coverageOutline(areas, line.getExtent());
+  const paths =
+    line instanceof LineString
+      ? [line.getCoordinates()]
+      : line.getCoordinates();
+  const outside: Coordinate[][] = [];
+  let whole = true;
+  for (const path of paths) {
+    let part: Coordinate[] | undefined;
+    for (let i = 1; i < path.length; i++) {
+      const [p, q] = [path[i - 1], path[i]];
+      const cuts = [0, 1];
+      for (const [r, s] of outline) {
+        cuts.push(...crossings(p, q, r, s));
+      }
+      cuts.sort((a, b) => a - b);
+      for (let j = 1; j < cuts.length; j++) {
+        if (cuts[j] - cuts[j - 1] <= 0) {
+          continue;
+        }
+        const [x, y] = along(p, q, (cuts[j - 1] + cuts[j]) / 2);
+        if (covered(x, y, areas)) {
+          part = undefined;
+          whole = false;
+          continue;
+        }
+        if (!part) {
+          part = [along(p, q, cuts[j - 1])];
+          outside.push(part);
+        }
+        part.push(along(p, q, cuts[j]));
+      }
+    }
+  }
+  if (whole) {
+    return line;
+  }
+  return outside.length > 0 ? new MultiLineString(outside) : undefined;
 }
 
 const CIRCLE_SIDES = 64;
 
 /**
- * Whether all of a line or area lies inside `areas`: every vertex inside,
- * no edge crossing or touching the coverage's outline, and, for an area,
- * none of that outline inside it. What it cannot tell counts as outside.
+ * Whether all of an area lies inside `areas`: every vertex inside, no edge
+ * crossing or touching the coverage's outline, and none of that outline
+ * inside it. What it cannot tell counts as outside.
  */
 function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
   if (geometry instanceof Circle) {
@@ -403,12 +451,7 @@ function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
     return insideCoverage(fromCircle(around, CIRCLE_SIDES), areas);
   }
   let paths: Coordinate[][];
-  if (geometry instanceof LineString) {
-    paths = [geometry.getCoordinates()];
-  } else if (
-    geometry instanceof MultiLineString ||
-    geometry instanceof Polygon
-  ) {
+  if (geometry instanceof Polygon) {
     paths = geometry.getCoordinates();
   } else if (geometry instanceof MultiPolygon) {
     paths = geometry.getCoordinates().flat();
@@ -426,10 +469,7 @@ function insideCoverage(geometry: Geometry, areas: Polygon[]): boolean {
       }
     }
   }
-  if (geometry instanceof Polygon || geometry instanceof MultiPolygon) {
-    return !outline.some(([r]) => geometry.intersectsCoordinate(r));
-  }
-  return true;
+  return !outline.some(([r]) => geometry.intersectsCoordinate(r));
 }
 
 type Edge = [Coordinate, Coordinate];

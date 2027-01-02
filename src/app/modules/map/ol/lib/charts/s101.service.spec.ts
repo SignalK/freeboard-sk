@@ -23,6 +23,7 @@ import { DefaultOptions } from './s57.service';
 import Feature from 'ol/Feature';
 import Circle from 'ol/geom/Circle';
 import LineString from 'ol/geom/LineString';
+import MultiLineString from 'ol/geom/MultiLineString';
 import MultiPoint from 'ol/geom/MultiPoint';
 import MultiPolygon from 'ol/geom/MultiPolygon';
 import Point from 'ol/geom/Point';
@@ -430,7 +431,7 @@ describe('outsideCoverage', () => {
     expect(outsideCoverage(new MultiPoint([[10, 10]]), areas)).toBeUndefined();
   });
 
-  it('drops a line or area wholly inside and keeps one reaching out whole', () => {
+  it('drops a line or area wholly inside and keeps an area reaching out whole', () => {
     expect(
       outsideCoverage(
         new LineString([
@@ -444,7 +445,67 @@ describe('outsideCoverage', () => {
     expect(outsideCoverage(across, areas)).toBe(across);
   });
 
-  it('keeps everything where the coverage has a hole', () => {
+  it('cuts a line where it enters and leaves the coverage', () => {
+    const through = new LineString([
+      [-50, 50],
+      [50, 50],
+      [150, 50],
+      [150, 80],
+      [50, 80]
+    ]);
+    const kept = outsideCoverage(through, areas) as MultiLineString;
+    expect(kept.getCoordinates()).toEqual([
+      [
+        [-50, 50],
+        [0, 50]
+      ],
+      [
+        [100, 50],
+        [150, 50],
+        [150, 80],
+        [100, 80]
+      ]
+    ]);
+  });
+
+  it('cuts each line of a multi-line by itself', () => {
+    const lines = new MultiLineString([
+      [
+        [10, 10],
+        [90, 10]
+      ],
+      [
+        [110, 10],
+        [150, 10]
+      ],
+      [
+        [50, 50],
+        [50, 150]
+      ]
+    ]);
+    const kept = outsideCoverage(lines, areas) as MultiLineString;
+    expect(kept.getCoordinates()).toEqual([
+      [
+        [110, 10],
+        [150, 10]
+      ],
+      [
+        [50, 100],
+        [50, 150]
+      ]
+    ]);
+  });
+
+  it('keeps a line whole where none of it is covered', () => {
+    const beside = new LineString([
+      [90, 120],
+      [120, 120],
+      [120, 90]
+    ]);
+    expect(outsideCoverage(beside, areas)).toBe(beside);
+  });
+
+  it('keeps what lies in a hole in the coverage', () => {
     const ring = new Polygon([
       [
         [0, 0],
@@ -467,14 +528,30 @@ describe('outsideCoverage', () => {
       [10, 50],
       [90, 50]
     ]);
-    expect(outsideCoverage(overHole, [ring])).toBe(overHole);
+    expect(
+      (outsideCoverage(overHole, [ring]) as MultiLineString).getCoordinates()
+    ).toEqual([
+      [
+        [40, 50],
+        [60, 50]
+      ]
+    ]);
     const aroundHole = fromExtent([20, 20, 80, 80]);
     expect(outsideCoverage(aroundHole, [ring])).toBe(aroundHole);
     const circleOverHole = new Circle([50, 50], 20);
     expect(outsideCoverage(circleOverHole, [ring])).toBe(circleOverHole);
     expect(outsideCoverage(new Circle([20, 20], 10), [ring])).toBeUndefined();
     // The same hole in two cells is still a hole.
-    expect(outsideCoverage(overHole, [ring, ring])).toBe(overHole);
+    expect(
+      (
+        outsideCoverage(overHole, [ring, ring]) as MultiLineString
+      ).getCoordinates()
+    ).toEqual([
+      [
+        [40, 50],
+        [60, 50]
+      ]
+    ]);
   });
 
   it('keeps a circle whose arc reaches a hole between polygon vertices', () => {
@@ -527,13 +604,20 @@ describe('outsideCoverage', () => {
     ).toBeUndefined();
   });
 
-  it('keeps a line or area reaching over the gap between two cells', () => {
+  it('keeps an area, and the part of a line, over the gap between two cells', () => {
     const apart = [fromExtent([0, 0, 40, 100]), fromExtent([60, 0, 100, 100])];
     const line = new LineString([
       [10, 50],
       [90, 50]
     ]);
-    expect(outsideCoverage(line, apart)).toBe(line);
+    expect(
+      (outsideCoverage(line, apart) as MultiLineString).getCoordinates()
+    ).toEqual([
+      [
+        [40, 50],
+        [60, 50]
+      ]
+    ]);
     const area = fromExtent([10, 10, 90, 90]);
     expect(outsideCoverage(area, apart)).toBe(area);
   });
