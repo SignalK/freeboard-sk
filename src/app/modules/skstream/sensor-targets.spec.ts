@@ -431,6 +431,17 @@ describe('fusedVessels', () => {
     expect(v.position).toEqual([4.21, 52.11]);
   });
 
+  it("gives a vessel with no AIS position the linked target's", () => {
+    const v = new SKVessel();
+    v.id = VESSEL;
+    const targets = new Map<string, SKSensorTarget>();
+    target(targets, RADAR, VESSEL);
+    const fused = fusedVessels(new Map([[VESSEL, v]]), targets).get(VESSEL)!;
+    expect(fused.position).toEqual(targets.get(RADAR)!.position);
+    expect(fused.positionReceived).toBe(true);
+    expect(v.positionReceived).toBe(false);
+  });
+
   it('marks a vessel the linked target still tracks as recently updated', () => {
     const v = vessel(VESSEL);
     v.positionUpdatedAt = 1000;

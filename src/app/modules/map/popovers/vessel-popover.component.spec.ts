@@ -13,6 +13,8 @@ const vessel = (id: string, distance: number | null, timeTo: number | null) => {
   v.id = id;
   v.name = id;
   v.position = [24.95, 60.15];
+  v.positionReceived = true;
+  v.positionUpdatedAt = Date.now();
   v.lastUpdated = new Date();
   // SKVessel types these as numbers but starts them, and a vessel that does
   // not report them, at null.
@@ -20,7 +22,7 @@ const vessel = (id: string, distance: number | null, timeTo: number | null) => {
   return v;
 };
 
-const render = (radarTracked = false) => {
+const render = (radarTracked = false, self = new SKVessel()) => {
   TestBed.configureTestingModule({
     providers: [
       {
@@ -28,9 +30,13 @@ const render = (radarTracked = false) => {
         useValue: {
           config: {
             units: { positionFormat: 'XY' },
-            vessels: { aisShowTrack: false, trail: false }
+            vessels: {
+              aisShowTrack: false,
+              trail: false,
+              fixedLocationMode: false
+            }
           },
-          data: { vessels: { flagged: [], aisTracks: new Map() } },
+          data: { vessels: { self, flagged: [], aisTracks: new Map() } },
           featureFlags: signal({}),
           mapZoom: signal(10),
           isVesselTrackShown: () => false,
@@ -90,6 +96,38 @@ describe('VesselPopoverComponent — CPA and TCPA', () => {
       expect(text).toContain('296 s');
       expect(text).toContain('120 m');
     });
+  });
+});
+
+/** The range is measured from the own position, not only taken as reported. */
+describe('VesselPopoverComponent — range', () => {
+  const ownAt = (position: [number, number]) => {
+    const self = new SKVessel();
+    self.position = position;
+    self.positionReceived = true;
+    self.positionUpdatedAt = Date.now();
+    return self;
+  };
+
+  it('shows the range measured from the own position', () => {
+    const text = render(
+      false,
+      ownAt([24.95, 60.15 + 1 / 60])
+    )(vessel('vessels.a', null, null));
+    expect(text).toMatch(/Range:\s*1855 m/);
+  });
+
+  it('shows a range of 0 for a vessel alongside', () => {
+    const text = render(
+      false,
+      ownAt([24.95, 60.15])
+    )(vessel('vessels.a', null, null));
+    expect(text).toMatch(/Range:\s*0 m/);
+  });
+
+  it('shows no range while neither is known', () => {
+    const text = render()(vessel('vessels.a', null, null));
+    expect(text).not.toContain('Range:');
   });
 });
 
