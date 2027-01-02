@@ -24,6 +24,7 @@ import {
   SECTOR_ARC_PX,
   SECTOR_LEG_PX
 } from './s57Lights';
+import { s57TextShown } from './text-groups';
 import { Convert, TARGET_UNIT } from 'src/app/lib/convert';
 
 const DRGARE = 46; // Dredged area
@@ -1272,6 +1273,16 @@ export class S57Style {
               : instrParts[2]) +
             (onArea ? '_area' : '');
           const isText = instrParts[1] === 'TX' || instrParts[1] === 'TE';
+          if (
+            isText &&
+            !s57TextShown(
+              lup.name,
+              instrParts[2],
+              this.s57Service.options.s101Text
+            )
+          ) {
+            return;
+          }
           if (!isText) {
             style = this.s57Service.getStyle(cacheKey);
           }
@@ -1546,7 +1557,7 @@ export class S57Style {
       }
     }
     const description = lightDescription(properties, sector === null);
-    if (description) {
+    if (description && this.s57Service.options.s101Text.includes('lights')) {
       const style = this.getTextStyle(['3', '3']);
       style.getText()?.setText(description);
       styles.push(style);

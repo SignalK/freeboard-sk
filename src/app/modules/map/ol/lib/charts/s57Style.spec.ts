@@ -121,7 +121,7 @@ describe('S57Style lights', () => {
   const draw = (props: Record<string, unknown>, resolution = 2): Style[] => {
     const service = {
       lookupRevision: 0,
-      options: { otherLayers: [] },
+      options: { otherLayers: [], s101Text: ['lights'] },
       selectLookup: () => 0,
       getLookup: () => lights,
       getColor: (name: string) => name

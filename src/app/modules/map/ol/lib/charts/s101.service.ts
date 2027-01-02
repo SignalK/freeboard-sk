@@ -23,6 +23,7 @@ import type { GmlDataset } from '@dirkwa/s-100/gml';
 import type { DrawItem } from '@dirkwa/s-100/instructions';
 
 import type { Options as S57Options, S101PaletteSetting } from './s57.service';
+import { TEXT_GROUPS } from './text-groups';
 
 /** An S-101 chart's cell list, as the chart provider serves it. */
 export interface S101CellList {
@@ -153,21 +154,6 @@ export const S101_LAYER_GROUPS: Record<string, number[]> = {
   infoMarkers: [90020, 90021, 90022]
 };
 
-/** The S-101 text groups (viewing groups below 100), by the setting that draws them. */
-export const S101_TEXT_GROUPS: Record<string, number[]> = {
-  important: [11],
-  names: [21],
-  lights: [23],
-  supplementary: [24],
-  seabed: [25],
-  geographic: [26],
-  magvar: [27],
-  heights: [28],
-  berths: [29],
-  currents: [30],
-  otherNames: [32]
-};
-
 const TEXT_GROUPS_BELOW = 100;
 const OTHER_CATEGORY_FROM = 30000;
 
@@ -205,7 +191,7 @@ export function shownGroups(
       ...groupsOf(OTHER_LAYER_GROUPS, options.otherLayers),
       ...groupsOf(S101_LAYER_GROUPS, options.s101Layers)
     ]),
-    text: new Set(groupsOf(S101_TEXT_GROUPS, options.s101Text))
+    text: new Set(groupsOf(TEXT_GROUPS, options.s101Text))
   };
 }
 
