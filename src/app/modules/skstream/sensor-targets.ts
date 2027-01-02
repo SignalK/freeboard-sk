@@ -371,6 +371,7 @@ function placedAt<T extends SKVessel | SKSensorTarget>(
 ): T {
   return Object.assign(Object.create(Object.getPrototypeOf(item)), item, {
     position: target.position,
+    positionReceived: target.positionReceived,
     positionUpdatedAt: target.positionUpdatedAt,
     lastUpdated:
       target.lastUpdated > item.lastUpdated
