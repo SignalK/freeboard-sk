@@ -26,6 +26,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TrackHistoryService } from 'src/app/modules/skstream/track-history.service';
 import { AIS_TRACK_MIN_ZOOM } from 'src/app/modules/skstream/track-source';
 import { GPXExportService } from 'src/app/modules/gpx/gpx-export.service';
+import { rangeToSelf } from '../range-to-self';
 import {
   aisTrackDisplayed,
   TrackExportChoice,
@@ -221,7 +222,7 @@ import {
           </div>
         </div>
         @if (!isSelf()) {
-          @if (v.distanceToSelf) {
+          @if (distToSelf !== undefined) {
             <div style="display:flex;">
               <div style="font-weight:bold;">Range:</div>
               <div style="flex: 1 1 auto;text-align:right;">
@@ -397,11 +398,14 @@ export class VesselPopoverComponent {
       ).slice(-2)}`;
       const td = (new Date().valueOf() - vessel.lastUpdated.valueOf()) / 1000;
       this.timeAgo = td < 60 ? '' : `(${Math.floor(td / 60)} min ago)`;
-      this.distToSelf = this.app.formatValueForDisplay(
-        // formatValueForDisplay() renders a missing value itself
-        vessel.distanceToSelf as number,
-        'm'
-      );
+      const range = rangeToSelf(vessel, {
+        vessel: this.app.data.vessels.self,
+        fixedLocation: this.app.config.vessels.fixedLocationMode
+      });
+      this.distToSelf =
+        range === undefined
+          ? undefined
+          : this.app.formatValueForDisplay(range, 'm');
       // The popover stays open as its vessel updates or changes, so a value
       // that is no longer reported must not keep showing the last one.
       this.cpa = undefined;
